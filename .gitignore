@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Runtime data
+server/var/
+var/
+*.sqlite3
+
+# Node
+node_modules/
+web/dist/
+
+# Local env
+.env
+.env.*
+!.env.example
+
+# product-film-ai local folder (review pages, local notes)
+.pfa/local/
+
+# OS / editors
+.DS_Store
+.idea/

@@ -1,0 +1,24 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+const api = process.env.PFA_API_PROXY ?? "http://127.0.0.1:8010";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 5273,
+    proxy: {
+      "/api": api,
+      "/media": api,
+      "/f/": api,
+      "/embed/": api,
+      "/oembed": api,
+      "/skill.md": api,
+      "/llms.txt": api,
+      "/install.sh": api,
+    },
+  },
+  test: {
+    environment: "jsdom",
+  },
+});

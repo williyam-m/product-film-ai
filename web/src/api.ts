@@ -1,0 +1,225 @@
+// Typed client for the product-film-ai API (session cookie + CSRF).
+
+export type Status = "ready" | "rendering" | "failed" | "stale" | "draft" | "awaiting_publish";
+
+export interface Brand {
+  id: number;
+  name: string;
+  website: string;
+  logo_url: string | null;
+  colors: { primary: string; accent: string; background: string; text: string };
+  fonts: { heading: string; body: string };
+  style: FilmStyle;
+  badge: boolean;
+  repo_remotes: string[];
+  notify_webhook_url: string;
+  post_webhook_url: string;
+  read_status: string;
+  read_error: string;
+  github_webhook_secret?: string;
+}
+
+export interface FilmStyle {
+  voice: string;
+  music: string;
+  music_volume: number;
+  burn_captions: boolean;
+  zoom: string;
+  zoom_strength: number;
+  cursor: boolean;
+  click_sounds: boolean;
+  key_sounds: boolean;
+  title_card: boolean;
+  end_card: boolean;
+  background: string;
+  quality: string;
+}
+
+export interface Me {
+  id: number;
+  email: string;
+  name: string;
+  role: string | null;
+  workspace: { id: number; name: string };
+  brands: Brand[];
+  publicUrl: string;
+}
+
+export interface Segment {
+  kind: "title" | "beat" | "end";
+  out_start: number;
+  out_end: number;
+  beat_id: string | null;
+  say: string;
+  caption: string;
+  chapter: string | null;
+  payoff: boolean;
+}
+
+export interface Version {
+  id: number;
+  number: number;
+  take_number: number;
+  status: "queued" | "rendering" | "ready" | "failed";
+  progress: number;
+  stage: string;
+  error: string;
+  edits: Edits;
+  style: Partial<FilmStyle>;
+  duration: number;
+  timeline: { duration?: number; segments?: Segment[]; chapters?: { start: number; end: number; title: string }[] };
+  awaiting_publish: boolean;
+  video_url: string | null;
+  poster_url: string | null;
+  captions_url: string | null;
+  social_url: string | null;
+  gif_url: string | null;
+  created_at: string;
+}
+
+export interface BeatEdit { say?: string; caption?: string; hidden?: boolean; callout?: string; zoom?: "auto" | "off"; highlight?: boolean; chapter?: string }
+export interface Edits { title?: string; kicker?: string; subtitle?: string; beats?: Record<string, BeatEdit>; style?: Partial<FilmStyle>; unbooth?: string[] }
+
+export interface TakeBeat {
+  id: string;
+  say: string;
+  caption: string | null;
+  payoff: boolean;
+  chapter: string | null;
+  callout: string | null;
+  footage_start: number;
+  footage_end: number;
+  steps: { action: string; intent: string | null }[];
+}
+
+export interface FilmSummary {
+  id: string;
+  slug: string;
+  title: string;
+  kind: string;
+  brand: number;
+  visibility: "private" | "unlisted" | "public";
+  status: Status;
+  progress: { status: string; progress: number; stage: string; error: string } | null;
+  stale: boolean;
+  poster_url: string | null;
+  duration: number;
+  share_url: string;
+  studio_url: string;
+  views: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface Feature { id: string; title: string; description: string; routes: string[]; source: string; external_ref: string; films: { id: string; title: string; status: Status }[]; created_at: string }
+
+export interface Film extends FilmSummary {
+  published_version: Version | null;
+  latest_version: Version | null;
+  latest_take: { id: number; number: number; footage_seconds: number; beats: TakeBeat[]; created_at: string; token_kind: string } | null;
+  features: Feature[];
+  docs_sections: { id: string; heading: string; page_url: string }[];
+  watch_paths: string[];
+  stale_reasons: { type: string; commit?: string; message?: string; path?: string; heading?: string; at?: string }[];
+  embed_url: string;
+  embed_html: string;
+  booth: { id: number; beat_id: string; camera: boolean; url: string }[];
+}
+
+export interface Comment { id: string; version: number | null; t: number; beat_id: string; line: string; body: string; author: string; by_agent: string; sent_to_agent: boolean; resolved: boolean; replies: Comment[]; created_at: string }
+
+export interface DocsSource { id: string; url: string; platform: string; status: string; error: string; pages_read: number; last_read_at: string | null; sections: { total: number; show_action: number; with_film: number } }
+
+export interface Post { id: string; film: string; film_title: string; platform: string; account: string; text: string; scheduled_at: string | null; status: string; error: string; written_by: string; created_at: string; sent_at: string | null }
+
+export interface RecordRequest { id: string; film: string | null; features: string[]; agent: string; state: string; reason: string; note: string; check_summary: Record<string, string>; created_at: string; updated_at: string }
+
+export interface Runner { id: string; name: string; agents: string[]; repos: string[]; enabled: boolean; online: boolean; last_seen: string }
+export interface RunnerJob { id: string; runner: string; agent: string; repo: string; status: string; step: string; error: string; film: string | null; studio_url: string | null; created_at: string }
+
+export interface Token { id: number; name: string; kind: string; client: string; prefix: string; brand: number | null; brand_name: string | null; created_at: string; last_used_at: string | null; expires_at: string | null }
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
+    super(message);
+  }
+}
+
+let csrf: string | null = null;
+
+function cookie(name: string): string | null {
+  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+async function ensureCsrf(): Promise<string> {
+  csrf = cookie("csrftoken") ?? csrf;
+  if (csrf) return csrf;
+  const r = await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
+  csrf = (await r.json()).csrfToken as string;
+  return csrf;
+}
+
+function message(body: unknown, fallback: string): string {
+  if (body && typeof body === "object") {
+    const b = body as Record<string, unknown>;
+    if (typeof b.detail === "string") return b.detail;
+    const parts = Object.entries(b)
+      .filter(([k]) => k !== "code")
+      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(" ") : String(v)}`);
+    if (parts.length) return parts.join("; ");
+  }
+  return fallback;
+}
+
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
+  const method = opts.method ?? (opts.body || opts.form ? "POST" : "GET");
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (method !== "GET") headers["X-CSRFToken"] = await ensureCsrf();
+  let body: BodyInit | undefined;
+  if (opts.form) body = opts.form;
+  else if (opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(`/api/v1/${path}`, { method, headers, body, credentials: "same-origin" });
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : undefined;
+  if (!res.ok) throw new ApiError(res.status, message(data, res.statusText), data?.code);
+  return data as T;
+}
+
+export const VOICES = [
+  { id: "en-US-AndrewNeural", label: "Andrew (US, warm)" },
+  { id: "en-US-AvaNeural", label: "Ava (US, bright)" },
+  { id: "en-US-BrianNeural", label: "Brian (US, casual)" },
+  { id: "en-US-EmmaNeural", label: "Emma (US, clear)" },
+  { id: "en-GB-RyanNeural", label: "Ryan (UK)" },
+  { id: "en-GB-SoniaNeural", label: "Sonia (UK)" },
+  { id: "en-AU-WilliamNeural", label: "William (AU)" },
+  { id: "en-IN-NeerjaNeural", label: "Neerja (IN)" },
+  { id: "none", label: "No voice (step notes only)" },
+];
+
+export const MUSIC = [
+  { id: "calm", label: "Calm" },
+  { id: "upbeat", label: "Upbeat" },
+  { id: "focus", label: "Focus" },
+  { id: "none", label: "No music" },
+];
+
+export function fmtTime(s: number): string {
+  const m = Math.floor(s / 60);
+  const r = Math.floor(s % 60);
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+export function ago(iso: string | null): string {
+  if (!iso) return "never";
+  const d = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (d < 60) return "just now";
+  if (d < 3600) return `${Math.floor(d / 60)}m ago`;
+  if (d < 86400) return `${Math.floor(d / 3600)}h ago`;
+  return `${Math.floor(d / 86400)}d ago`;
+}

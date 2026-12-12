@@ -1,0 +1,159 @@
+"""Narrator voices.
+
+Engines, tried in order for ``auto``: Microsoft Edge neural voices (``edge-tts``, needs
+network), macOS ``say``, ``espeak-ng``/``espeak``. ``silent`` makes timing-only silence so a
+film still renders (with step notes instead of a voice) on a worker with no engine.
+
+Every line is cached by (engine, voice, text) so re-renders after an edit only voice the
+lines that changed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from .media import SR, MediaError, decode_audio
+
+log = logging.getLogger(__name__)
+
+VOICES = [
+    {"id": "en-US-AndrewNeural", "label": "Andrew (US, warm)", "engine": "edge"},
+    {"id": "en-US-AvaNeural", "label": "Ava (US, bright)", "engine": "edge"},
+    {"id": "en-US-BrianNeural", "label": "Brian (US, casual)", "engine": "edge"},
+    {"id": "en-US-EmmaNeural", "label": "Emma (US, clear)", "engine": "edge"},
+    {"id": "en-GB-RyanNeural", "label": "Ryan (UK)", "engine": "edge"},
+    {"id": "en-GB-SoniaNeural", "label": "Sonia (UK)", "engine": "edge"},
+    {"id": "en-AU-WilliamNeural", "label": "William (AU)", "engine": "edge"},
+    {"id": "en-IN-NeerjaNeural", "label": "Neerja (IN)", "engine": "edge"},
+]
+SAY_VOICE = {"en-GB": "Daniel", "en-AU": "Karen", "en-IN": "Rishi"}
+
+
+class TTSError(RuntimeError):
+    pass
+
+
+@dataclass
+class Line:
+    audio: np.ndarray  # mono float32 at SR
+    engine: str
+
+    @property
+    def seconds(self) -> float:
+        return len(self.audio) / SR
+
+
+def _trim(a: np.ndarray, thresh: float = 0.006) -> np.ndarray:
+    idx = np.where(np.abs(a) > thresh)[0]
+    if len(idx) == 0:
+        return a
+    start = max(0, idx[0] - int(0.02 * SR))
+    end = min(len(a), idx[-1] + int(0.06 * SR))
+    return a[start:end]
+
+
+def _normalize(a: np.ndarray, peak: float = 0.89) -> np.ndarray:
+    m = float(np.max(np.abs(a))) if len(a) else 0.0
+    return a * (peak / m) if m > 1e-4 else a
+
+
+async def _edge(text: str, voice: str, out: Path) -> None:
+    import edge_tts
+
+    last: Exception | None = None
+    for _ in range(4):
+        try:
+            com = edge_tts.Communicate(text, voice, rate="+4%")
+            await com.save(str(out))
+            if out.exists() and out.stat().st_size > 1000:
+                return
+        except Exception as exc:  # NoAudioReceived and network hiccups are retried
+            last = exc
+        await asyncio.sleep(0.8)
+    raise TTSError(f"edge-tts failed: {last}")
+
+
+def _say(text: str, voice: str, out: Path) -> None:
+    say = shutil.which("say")
+    if not say:
+        raise TTSError("macOS say is not available.")
+    v = SAY_VOICE.get(voice[:5], "Samantha")
+    res = subprocess.run([say, "-v", v, "-r", "185", "-o", str(out), "--data-format=LEF32@48000", text], capture_output=True)
+    if res.returncode != 0:
+        res = subprocess.run([say, "-o", str(out), "--data-format=LEF32@48000", text], capture_output=True)
+    if res.returncode != 0 or not out.exists():
+        raise TTSError("say failed")
+
+
+def _espeak(text: str, voice: str, out: Path) -> None:
+    exe = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not exe:
+        raise TTSError("espeak is not available.")
+    res = subprocess.run([exe, "-v", "en-us", "-s", "165", "-w", str(out), text], capture_output=True)
+    if res.returncode != 0:
+        raise TTSError("espeak failed")
+
+
+class Narrator:
+    def __init__(self, cache_dir: Path, engine: str = "auto"):
+        self.cache_dir = cache_dir
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.engine = engine
+        self._dead: set[str] = set()
+
+    def _order(self) -> list[str]:
+        if self.engine != "auto":
+            return [self.engine]
+        return ["edge", "say", "espeak", "silent"]
+
+    def _key(self, engine: str, voice: str, text: str) -> str:
+        return hashlib.sha256(f"{engine}|{voice}|{text}".encode()).hexdigest()[:24]
+
+    def voice_line(self, text: str, voice: str) -> Line:
+        errors = []
+        for engine in self._order():
+            if engine in self._dead:
+                continue
+            if engine == "silent":
+                from pfa.lint import speech_seconds
+
+                return Line(np.zeros(int(speech_seconds(text) * SR), dtype=np.float32), "silent")
+            key = self._key(engine, voice, text)
+            cached = self.cache_dir / f"{key}.f32"
+            if cached.exists():
+                return Line(np.fromfile(cached, dtype=np.float32), engine)
+            raw = self.cache_dir / f"{key}.{'mp3' if engine == 'edge' else ('aiff' if engine == 'say' else 'wav')}"
+            try:
+                if engine == "edge":
+                    asyncio.run(_edge(text, voice, raw))
+                elif engine == "say":
+                    _say(text, voice, raw)
+                elif engine == "espeak":
+                    _espeak(text, voice, raw)
+                audio = _normalize(_trim(decode_audio(raw)))
+                if len(audio) < SR * 0.2:
+                    raise TTSError("The voice came back empty.")
+                audio.astype(np.float32).tofile(cached)
+                raw.unlink(missing_ok=True)
+                return Line(audio, engine)
+            except (TTSError, MediaError, OSError) as exc:
+                errors.append(f"{engine}: {exc}")
+                log.warning("TTS engine %s failed: %s", engine, exc)
+                if engine != "edge":
+                    self._dead.add(engine)
+                raw.unlink(missing_ok=True)
+        raise TTSError("No voice engine worked: " + "; ".join(errors))
+
+
+def booth_line(path: Path) -> Line:
+    """A line the person read in the booth, cleaned up a little."""
+    a = decode_audio(path)
+    return Line(_normalize(_trim(a, 0.01), 0.85), "booth")

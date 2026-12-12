@@ -1,0 +1,183 @@
+"""Celery tasks: short background jobs on RabbitMQ."""
+
+from __future__ import annotations
+
+import logging
+
+from celery import shared_task
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.utils import timezone
+
+from . import brand_reader, docs_crawler, fetch
+
+log = logging.getLogger(__name__)
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=20)
+def read_brand(self, brand_id: int) -> dict:
+    from accounts.models import Brand
+
+    brand = Brand.objects.filter(pk=brand_id).first()
+    if not brand or not brand.website:
+        return {"skipped": True}
+    Brand.objects.filter(pk=brand_id).update(read_status="reading", read_error="")
+    try:
+        found = brand_reader.read_site(brand.website)
+    except fetch.FetchError as exc:
+        Brand.objects.filter(pk=brand_id).update(read_status="failed", read_error=str(exc)[:300])
+        return {"error": str(exc)}
+    except Exception as exc:  # network flake: retry, then record it
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc)
+        Brand.objects.filter(pk=brand_id).update(read_status="failed", read_error=str(exc)[:300])
+        return {"error": str(exc)}
+    brand.refresh_from_db()
+    brand.colors = found["colors"]
+    brand.fonts = found["fonts"]
+    if found["name"] and brand.name in ("", brand.website):
+        brand.name = found["name"]
+    if found["logo_png"] and not brand.logo:
+        brand.logo.save(f"logo-{brand.id}.png", ContentFile(found["logo_png"]), save=False)
+    brand.read_status = "done"
+    brand.save()
+    return {"colors": found["colors"], "fonts": found["fonts"], "logo": bool(found["logo_png"])}
+
+
+@shared_task(bind=True, max_retries=1, default_retry_delay=30)
+def crawl_docs(self, source_id: int) -> dict:
+    from films.models import DocsSection, DocsSource
+
+    src = DocsSource.objects.filter(pk=source_id).first()
+    if not src:
+        return {"skipped": True}
+    DocsSource.objects.filter(pk=source_id).update(status="reading", error="")
+    try:
+        sections = docs_crawler.crawl(src.url)
+    except fetch.FetchError as exc:
+        DocsSource.objects.filter(pk=source_id).update(status="failed", error=str(exc)[:300])
+        return {"error": str(exc)}
+    now = timezone.now()
+    changed = 0
+    with transaction.atomic():
+        existing = {(s.page_url, s.anchor or s.heading): s for s in DocsSection.objects.filter(source=src)}
+        seen = set()
+        for sec in sections:
+            key = (sec.page_url, sec.anchor or sec.heading)
+            if key in seen:
+                continue
+            seen.add(key)
+            row = existing.get(key)
+            if row is None:
+                DocsSection.objects.create(
+                    source=src, page_url=sec.page_url, page_title=sec.page_title, heading=sec.heading, anchor=sec.anchor,
+                    text=sec.text, text_hash=sec.text_hash, shows_action=sec.shows_action, order=sec.order, changed_at=now,
+                )
+            elif row.text_hash != sec.text_hash or row.removed:
+                row.previous_text = row.text
+                row.text, row.text_hash = sec.text, sec.text_hash
+                row.shows_action = sec.shows_action
+                row.changed_at = now
+                row.removed = False
+                row.order = sec.order
+                row.save()
+                changed += 1
+                # A film whose section changed may be out of date.
+                for film in row.films.filter(deleted_at__isnull=True):
+                    film.stale = True
+                    film.stale_reasons = (film.stale_reasons or []) + [
+                        {"type": "docs", "section": row.public_id, "heading": row.heading, "at": now.isoformat()}
+                    ]
+                    film.save(update_fields=["stale", "stale_reasons"])
+        for key, row in existing.items():
+            if key not in seen and not row.removed:
+                row.removed = True
+                row.save(update_fields=["removed"])
+        pages = len({s.page_url for s in sections})
+        DocsSource.objects.filter(pk=source_id).update(status="done", pages_read=pages, last_read_at=now)
+    return {"sections": len(sections), "changed": changed}
+
+
+@shared_task
+def notify_film_ready(version_id: int) -> None:
+    from films.models import Version
+
+    v = Version.objects.select_related("take__film__brand").filter(pk=version_id).first()
+    if not v:
+        return
+    film = v.take.film
+    url = film.brand.notify_webhook_url
+    if not url:
+        return
+    text = (
+        f"*{film.title}* is ready: {film.share_url}"
+        if not v.awaiting_publish
+        else f"A new take of *{film.title}* is ready to review: {film.studio_url}"
+    )
+    try:
+        fetch.post_json(url, {"text": text, "film": film.public_id, "shareUrl": film.share_url, "studioUrl": film.studio_url,
+                              "awaitingPublish": v.awaiting_publish, "duration": v.duration})
+    except Exception as exc:
+        log.warning("notify webhook failed: %s", exc)
+
+
+@shared_task
+def dispatch_due_posts() -> int:
+    """Send scheduled posts whose time has come to the brand's post webhook."""
+    from films.models import Post
+
+    n = 0
+    due = Post.objects.select_related("film__brand", "film__published_version").filter(status=Post.SCHEDULED, scheduled_at__lte=timezone.now())[:50]
+    for p in due:
+        brand = p.film.brand
+        if not brand.post_webhook_url:
+            p.status, p.error = Post.FAILED, "No post webhook is set for this brand (Settings > Integrations)."
+            p.save(update_fields=["status", "error"])
+            continue
+        v = p.film.published_version
+        payload = {
+            "platform": p.platform, "account": p.account, "text": p.text, "film": p.film.public_id,
+            "shareUrl": p.film.share_url,
+            "clipUrl": f"{settings.PFA_PUBLIC_URL}/f/{p.film.slug}/social.mp4" if v and v.social_clip else None,
+            "posterUrl": f"{settings.PFA_PUBLIC_URL}/f/{p.film.slug}/poster.jpg",
+        }
+        try:
+            code = fetch.post_json(brand.post_webhook_url, payload)
+            ok = 200 <= code < 300
+            p.status = Post.SENT if ok else Post.FAILED
+            p.error = "" if ok else f"Webhook answered {code}"
+            p.sent_at = timezone.now() if ok else None
+        except Exception as exc:
+            p.status, p.error = Post.FAILED, str(exc)[:300]
+        p.save(update_fields=["status", "error", "sent_at"])
+        n += 1
+    return n
+
+
+@shared_task
+def purge_trash() -> int:
+    from films.models import Film
+    from films.services import purge_cutoff
+
+    qs = Film.objects.filter(deleted_at__lt=purge_cutoff())
+    n = qs.count()
+    for f in qs:
+        for t in f.takes.all():
+            for field in (t.footage, t.poster):
+                field.delete(save=False)
+        f.delete()
+    return n
+
+
+@shared_task
+def expire_stale_requests() -> int:
+    from datetime import timedelta
+
+    from accounts.models import AgentSignupRequest, DeviceAuthorization
+
+    now = timezone.now()
+    a = AgentSignupRequest.objects.filter(status="pending", expires_at__lt=now).update(status="expired")
+    b = DeviceAuthorization.objects.filter(status="pending", expires_at__lt=now).update(status="expired")
+    DeviceAuthorization.objects.filter(created_at__lt=now - timedelta(days=2)).delete()
+    return a + b

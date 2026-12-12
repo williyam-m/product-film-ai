@@ -1,0 +1,166 @@
+"""The take manifest: the contract between the local recorder and the render server.
+
+A take is uploaded as three files: ``manifest.json`` (this schema), ``footage.mp4`` (the
+raw beats, concatenated, constant frame rate, no cursor) and ``poster.jpg``. The server
+adds everything else: voice, cursor, zoom, captions, cards, music and sound.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+SCHEMA_VERSION = 1
+
+# Limits of one take (enforced by the recorder and again by the server).
+MAX_BEATS = 40
+MAX_LINE_CHARS = 400
+MAX_TITLE_CHARS = 120
+MAX_DURATION_S = 600
+MAX_STEPS_PER_BEAT = 24
+
+Kind = Literal["web", "terminal"]
+FrameStyle = Literal["browser", "terminal", "none"]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+
+class Box(_Model):
+    """A rectangle in viewport CSS pixels."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+
+    @property
+    def center(self) -> tuple[float, float]:
+        return (self.x + self.w / 2, self.y + self.h / 2)
+
+
+class StepEvent(_Model):
+    """One action performed on camera, with when and where it happened."""
+
+    index: int
+    action: str
+    intent: str | None = None
+    t_start: float = Field(ge=0, description="Seconds from the start of the beat's footage.")
+    t_end: float = Field(ge=0)
+    t_act: float | None = Field(None, description="When the click/keypress itself happened.")
+    box: Box | None = None
+    point: tuple[float, float] | None = None
+    key_display: str | None = Field(None, description="Key cap text for press steps, e.g. '⌘ K'.")
+    keystrokes: list[float] = Field(default_factory=list, description="Times of key presses.")
+
+
+class Beat(_Model):
+    """One narrated line and the footage that covers it."""
+
+    id: str
+    say: str = Field(max_length=MAX_LINE_CHARS)
+    caption: str | None = Field(None, max_length=MAX_LINE_CHARS)
+    payoff: bool = False
+    chapter: str | None = None
+    docs_section: str | None = None
+    callout: str | None = Field(None, max_length=120)
+    focus: Box | None = None
+    url_path: str | None = None
+    footage_start: float = Field(ge=0)
+    footage_end: float = Field(ge=0)
+    steps: list[StepEvent] = Field(default_factory=list, max_length=MAX_STEPS_PER_BEAT)
+    screen_text: str = Field("", description="Visible text at the end of the beat, for the secret scan.")
+
+    @property
+    def footage_duration(self) -> float:
+        return max(0.0, self.footage_end - self.footage_start)
+
+    @property
+    def caption_text(self) -> str:
+        return self.caption or self.say
+
+
+class Cta(_Model):
+    label: str = Field(max_length=60)
+    url: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _https_only(cls, v: str | None) -> str | None:
+        if v and not v.startswith("https://"):
+            raise ValueError("cta.url must be an https link")
+        return v
+
+
+class Viewport(_Model):
+    width: int = 1440
+    height: int = 900
+
+
+class Check(_Model):
+    name: str
+    status: Literal["ok", "warn", "fail"]
+    detail: str = ""
+
+
+class GuardStats(_Model):
+    blocked: int = 0
+    hosts: list[str] = Field(default_factory=list)
+
+
+class GitInfo(_Model):
+    branch: str | None = None
+    commit: str | None = None
+    remote: str | None = None
+    dirty_files: int = 0
+
+
+class Manifest(_Model):
+    schema_version: int = SCHEMA_VERSION
+    kind: Kind = "web"
+    frame: FrameStyle = "browser"
+    title: str = Field(max_length=MAX_TITLE_CHARS)
+    kicker: str | None = Field(None, max_length=60)
+    subtitle: str | None = Field(None, max_length=160)
+    cta: Cta | None = None
+    app_name: str | None = None
+    display_host: str | None = Field(None, description="Host shown in the browser frame's address bar.")
+    viewport: Viewport = Field(default_factory=Viewport)
+    fps: int = 30
+    beats: list[Beat] = Field(min_length=1, max_length=MAX_BEATS)
+    checks: list[Check] = Field(default_factory=list)
+    guard: GuardStats = Field(default_factory=GuardStats)
+    persona_swaps: int = 0
+    git: GitInfo = Field(default_factory=GitInfo)
+    film_id: str | None = Field(None, description="Re-record: the film this take becomes a new version of.")
+    feature_ids: list[str] = Field(default_factory=list, max_length=8)
+    docs_section_ids: list[str] = Field(default_factory=list, max_length=24)
+    watch_paths: list[str] = Field(default_factory=list, max_length=32)
+    footage_sha256: str = ""
+    confirmation_code: str = ""
+    recorder_version: str = ""
+    recorded_at: str = ""
+
+    @property
+    def footage_duration(self) -> float:
+        return sum(b.footage_duration for b in self.beats)
+
+    def canonical_json(self) -> str:
+        """JSON used for the confirmation code: everything except the code itself."""
+        data = self.model_dump(mode="json", exclude={"confirmation_code"})
+        return json.dumps(data, sort_keys=True, separators=(",", ":"))
+
+    def compute_confirmation_code(self) -> str:
+        return hashlib.sha256(self.canonical_json().encode()).hexdigest()[:12]
+
+
+def file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()

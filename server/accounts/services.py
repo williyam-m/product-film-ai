@@ -1,0 +1,150 @@
+"""Account helpers shared by views, tasks and management commands."""
+
+from __future__ import annotations
+
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import NotFound, PermissionDenied
+
+from .models import ApiToken, Brand, LoginCode, Membership, Workspace, sha256
+
+User = get_user_model()
+
+DISPOSABLE_DOMAINS = {
+    "mailinator.com", "10minutemail.com", "guerrillamail.com", "tempmail.com", "yopmail.com",
+    "trashmail.com", "sharklasers.com", "getnada.com", "dispostable.com", "maildrop.cc",
+}
+
+
+def six_digit_code() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def is_disposable(email: str) -> bool:
+    return email.rsplit("@", 1)[-1].lower() in DISPOSABLE_DOMAINS
+
+
+@transaction.atomic
+def get_or_create_account(email: str, name: str = "") -> tuple[User, Workspace, bool]:
+    """The user for ``email`` and their first workspace, creating both if needed."""
+    email = email.strip().lower()
+    user = User.objects.filter(email__iexact=email).first()
+    created = False
+    if not user:
+        user = User.objects.create_user(username=email[:150], email=email, first_name=name[:150])
+        user.set_unusable_password()
+        user.save()
+        created = True
+    m = Membership.objects.filter(user=user).select_related("workspace").order_by("id").first()
+    if m:
+        return user, m.workspace, created
+    company = email.split("@")[-1].split(".")[0].capitalize()
+    ws = Workspace.objects.create(name=f"{name or company}'s workspace" if name else company)
+    Membership.objects.create(user=user, workspace=ws, role=Membership.OWNER)
+    Brand.objects.create(workspace=ws, name=company)
+    return user, ws, created
+
+
+def membership(user, workspace) -> Membership:
+    m = Membership.objects.filter(user=user, workspace=workspace).first()
+    if not m:
+        raise NotFound("Not found.")
+    return m
+
+
+def workspace_for(request) -> Workspace:
+    """The workspace a request acts in: the token's, or the user's first."""
+    tok = request.auth if isinstance(request.auth, ApiToken) else None
+    if tok:
+        return tok.workspace
+    wid = request.headers.get("X-Workspace")
+    qs = Membership.objects.filter(user=request.user).select_related("workspace")
+    if wid:
+        m = qs.filter(workspace_id=wid).first()
+        if m:
+            return m.workspace
+    m = qs.order_by("id").first()
+    if not m:
+        _, ws, _ = get_or_create_account(request.user.email or f"{request.user.username}@localhost")
+        return ws
+    return m.workspace
+
+
+def brands_for(request):
+    tok = request.auth if isinstance(request.auth, ApiToken) else None
+    qs = Brand.objects.filter(workspace=workspace_for(request))
+    if tok and tok.brand_id:
+        qs = qs.filter(pk=tok.brand_id)
+    return qs
+
+
+def brand_for(request, brand_id=None, repo_remote: str | None = None) -> Brand:
+    qs = brands_for(request)
+    if brand_id:
+        b = qs.filter(pk=brand_id).first()
+        if not b:
+            raise NotFound("Brand not found.")
+        return b
+    if repo_remote:
+        norm = normalize_remote(repo_remote)
+        for b in qs:
+            if norm and norm in [normalize_remote(r) for r in (b.repo_remotes or [])]:
+                return b
+    b = qs.order_by("id").first()
+    if not b:
+        raise NotFound("No brand in this workspace.")
+    return b
+
+
+def normalize_remote(url: str) -> str:
+    u = (url or "").strip().lower()
+    for prefix in ("git@", "https://", "http://", "ssh://"):
+        if u.startswith(prefix):
+            u = u[len(prefix):]
+    u = u.replace(":", "/").removesuffix(".git").rstrip("/")
+    return u
+
+
+def require_publisher(request) -> None:
+    tok = request.auth if isinstance(request.auth, ApiToken) else None
+    if tok and tok.kind == ApiToken.CAPTURE:
+        raise PermissionDenied("A prompt's capture token cannot do this. Use your own login (pfa login).")
+    m = membership(request.user, workspace_for(request))
+    if not m.can_publish:
+        raise PermissionDenied("Your role cannot publish films (owner or editor needed).")
+
+
+def send_login_code(email: str) -> str:
+    code = six_digit_code()
+    LoginCode.objects.create(email=email.lower(), code_hash=sha256(code), expires_at=timezone.now() + timedelta(minutes=15))
+    send_mail(
+        "Your product-film-ai sign-in code",
+        f"Your sign-in code is:\n\n{code}\n\nIt works for 15 minutes. If you did not ask for it, ignore this email.",
+        settings.DEFAULT_FROM_EMAIL,
+        [email],
+        fail_silently=True,
+    )
+    return code
+
+
+def check_login_code(email: str, code: str) -> bool:
+    lc = LoginCode.objects.filter(email=email.lower(), used=False, expires_at__gt=timezone.now()).order_by("-id").first()
+    if not lc or lc.attempts >= 5:
+        return False
+    if not secrets.compare_digest(lc.code_hash, sha256(code.strip())):
+        lc.attempts += 1
+        lc.save(update_fields=["attempts"])
+        return False
+    lc.used = True
+    lc.save(update_fields=["used"])
+    return True
+
+
+def mint_capture_token(user, workspace, brand, client="prompt") -> tuple[ApiToken, str]:
+    return ApiToken.mint(user, workspace, kind=ApiToken.CAPTURE, brand=brand, name="Record prompt", client=client, days=14)

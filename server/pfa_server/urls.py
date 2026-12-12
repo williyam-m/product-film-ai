@@ -1,0 +1,86 @@
+from django.contrib import admin
+from django.urls import include, path, re_path
+
+from accounts import views as acc
+from films import public
+from films import views as fv
+from integrations.views import github_webhook
+
+from . import site
+
+api = [
+    # health & agents
+    path("health", site.health),
+    path("agent/sign-up", acc.agent_sign_up),
+    path("agent/sign-up/<str:public_id>", acc.agent_sign_up_status),
+    path("agent/verify", acc.agent_verify),
+    path("agent/approve", acc.agent_approve),
+    path("agent/context", fv.agent_context),
+    path("agent/status", fv.agent_status),
+    path("device/start", acc.device_start),
+    path("device/poll", acc.device_poll),
+    path("device/approve", acc.device_approve),
+    # web sign-in
+    path("auth/csrf", acc.csrf),
+    path("auth/login", acc.login_request),
+    path("auth/verify", acc.login_verify),
+    path("auth/logout", acc.logout_view),
+    path("me", acc.me),
+    path("tokens", acc.tokens),
+    path("tokens/<int:pk>", acc.token_revoke),
+    path("brands", acc.brands),
+    path("brands/<int:pk>", acc.brand_detail),
+    path("brands/<int:pk>/read", acc.brand_read),
+    path("members", acc.members),
+    # features & docs
+    path("features", fv.features),
+    path("features/<str:feature_id>", fv.feature_detail),
+    path("docs/sources", fv.docs_sources),
+    path("docs/sources/<str:source_id>", fv.docs_source_action),
+    path("docs/todo", fv.docs_todo),
+    path("docs/embeds", fv.docs_embeds),
+    # films
+    path("takes", fv.take_upload),
+    path("films", fv.films),
+    path("films/<str:film_id>", fv.film_detail),
+    path("films/<str:film_id>/restore", fv.film_restore),
+    path("films/<str:film_id>/versions", fv.versions),
+    path("films/<str:film_id>/versions/<int:version_id>/publish", fv.version_publish),
+    path("films/<str:film_id>/share", fv.film_share),
+    path("films/<str:film_id>/stats", fv.film_stats),
+    path("films/<str:film_id>/changes", fv.film_changes),
+    path("films/<str:film_id>/still-accurate", fv.film_still_accurate),
+    path("films/<str:film_id>/comments", fv.comments),
+    path("films/<str:film_id>/comments/watch", fv.comments_watch),
+    path("films/<str:film_id>/comments/<str:comment_id>", fv.comment_action),
+    path("films/<str:film_id>/booth", fv.booth),
+    path("versions/<int:version_id>", fv.version_detail),
+    # prompts, runners, posts
+    path("record/prompt", fv.record_prompt),
+    path("record/requests", fv.record_requests),
+    path("runners", fv.runners),
+    path("runners/<str:runner_id>/heartbeat", fv.runner_heartbeat),
+    path("runner-jobs", fv.runner_jobs),
+    path("runner-jobs/<str:job_id>", fv.runner_job_detail),
+    path("posts/postable", fv.postable),
+    path("posts", fv.posts),
+    path("posts/<str:post_id>", fv.post_detail),
+    # integrations
+    path("integrations/github/<int:brand_id>", github_webhook),
+]
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/v1/", include(api)),
+    path("f/<str:slug>", public.share_page, name="share"),
+    path("f/<str:slug>/event", public.event),
+    path("f/<str:slug>/<str:name>", public.film_asset),
+    path("embed/<str:slug>", public.embed_page, name="embed"),
+    path("oembed", public.oembed),
+    path("unfurl", public.unfurl),
+    re_path(r"^media/(?P<path>.+)$", public.media),
+    path("skill.md", site.skill_md),
+    path("llms.txt", site.llms_txt),
+    path("install.sh", site.install_sh),
+    re_path(r"^(?!api/|admin/|static/|media/).*$", site.spa),
+]

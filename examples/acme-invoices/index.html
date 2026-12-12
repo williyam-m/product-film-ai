@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acme Invoices</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="signin" class="signin" hidden>
+    <form id="signin-form" class="card narrow">
+      <div class="logo-row"><img src="favicon.svg" alt="" width="28"> <b>Acme</b></div>
+      <h1>Sign in</h1>
+      <label>Email <input name="email" type="email" autocomplete="username" value="demo@acme.test"></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+      <p id="signin-error" class="error" hidden>Wrong password.</p>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </div>
+
+  <div id="app" class="shell" hidden>
+    <aside class="side">
+      <div class="logo-row"><img src="favicon.svg" alt="" width="24"> <b>Acme</b></div>
+      <nav>
+        <a href="#/invoices" class="active">Invoices</a>
+        <a href="#/customers">Customers</a>
+        <a href="#/settings">Settings</a>
+      </nav>
+      <div class="me"><span class="avatar" id="me-avatar">D</span><span id="me-name">Demo User</span></div>
+    </aside>
+    <main id="view"></main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

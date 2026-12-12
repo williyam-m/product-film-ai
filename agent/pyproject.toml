@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "product-film-ai"
+version = "0.1.0"
+description = "Record narrated product and feature films with the coding agent you already use."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [{ name = "product-film-ai contributors" }]
+keywords = ["mcp", "coding-agent", "product-demo", "video", "playwright"]
+dependencies = [
+  "pydantic>=2.7",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+# The local recorder + MCP server. The render server only needs the base package
+# (shared manifest schema and secret scanner).
+agent = [
+  "mcp>=2.0,<3",
+  "playwright>=1.45",
+  "pyte>=0.8",
+  "pillow>=10",
+]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+pfa = "pfa.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pfa*"]
+
+[tool.setuptools.package-data]
+pfa = ["assets/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = ["e2e: drives a real browser and ffmpeg (slow)"]

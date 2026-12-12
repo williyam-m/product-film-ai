@@ -1,0 +1,62 @@
+---
+name: product-film-ai
+description: Sign your person up for product-film-ai and record narrated product and feature films of the app you are building, with the LLM you already are.
+---
+
+# product-film-ai for coding agents
+
+product-film-ai turns the app on this computer into narrated product films. You drive a
+throwaway demo instance of the app with product-film-ai's MCP tools and write the script
+yourself; the server adds the voice, captions, cursor, zoom, music and the brand's look.
+
+Server: {{PUBLIC_URL}} · Web app: {{WEB_URL}}
+
+## 1. Install the tools (once per machine)
+
+```bash
+pipx install "product-film-ai[agent]"        # or: pip install "product-film-ai[agent]"
+python -m playwright install chromium        # the recorder's browser
+```
+
+ffmpeg must be on the PATH (`brew install ffmpeg`, `apt install ffmpeg`).
+
+## 2. Sign your person up (no browser needed)
+
+Ask which email to use, then:
+
+```bash
+curl -sS -X POST {{PUBLIC_URL}}/api/v1/agent/sign-up \
+  -H 'content-type: application/json' \
+  -d '{"email": "person@company.com", "name": "Their Name", "client": "claude-code"}'
+```
+
+The answer has `requestId` and `statusUrl`. product-film-ai emails your person a 6-digit
+code and an Approve link (both valid 60 minutes). Tell them:
+"Check your inbox for 'Your product-film-ai sign-up code': click Approve, or read me the code."
+
+* With the code:
+  `curl -sS -X POST {{PUBLIC_URL}}/api/v1/agent/verify -H 'content-type: application/json' -d '{"email": "person@company.com", "code": "123456"}'`
+* Or poll `statusUrl` every 5 s until `{"status": "approved", "token": "pfa_..."}`
+  (`denied` or `expired`: stop).
+
+The token is shown once. Then:
+
+```bash
+pfa install --token pfa_... --api-url {{PUBLIC_URL}}
+```
+
+It saves `~/.pfa/config.json` (mode 600) and adds the `product-film-ai` MCP server to every
+coding agent it finds (Claude Code, VS Code / GitHub Copilot, Cursor, Codex). `pfa install --print`
+shows the config for any other MCP client. Already have an account? `pfa login`.
+
+## 3. Record a film
+
+Reload your MCP servers and call `film_guide`. The usual run:
+
+`film_guide` → `film_check` (tell your person) → start a demo instance → `film_start` →
+`film_beat` × N → `film_review` → `film_upload` → `film_finish` → `film_app_note_save`.
+
+## More
+
+* Every tool: {{PUBLIC_URL}}/llms.txt
+* `pfa doctor` checks ffmpeg, Chromium, the token and the server.

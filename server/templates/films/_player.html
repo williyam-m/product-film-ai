@@ -1,0 +1,31 @@
+<div class="player" id="player" style="--brand: {{ color }}">
+  {% if video_url %}
+  <video id="video" playsinline controls preload="metadata" poster="{{ poster_url }}" crossorigin="anonymous">
+    <source src="{{ video_url }}" type="video/mp4">
+    {% if captions_url %}<track kind="captions" src="{{ captions_url }}" srclang="en" label="English">{% endif %}
+    {% if chapters_url %}<track kind="chapters" src="{{ chapters_url }}" srclang="en" label="Chapters">{% endif %}
+  </video>
+  {% if chapters %}
+  <ol class="chapters">
+    {% for c in chapters %}<li><button type="button" data-t="{{ c.start }}"><span>{{ c.title }}</span><time>{{ c.start|floatformat:0 }}s</time></button></li>{% endfor %}
+  </ol>
+  {% endif %}
+  {% else %}
+  <div class="pending"><img src="{{ poster_url }}" alt=""><p>This film is still being made. Check back in a few minutes.</p></div>
+  {% endif %}
+</div>
+<script>
+(() => {
+  const v = document.getElementById("video");
+  if (!v) return;
+  const slug = "{{ film.slug|escapejs }}", surface = "{{ embed|yesno:'embed,share' }}";
+  const start = {{ start }};
+  const ping = (k) => { try { navigator.sendBeacon(`/f/${slug}/event?k=${k}&s=${surface}`); } catch (e) {} };
+  let played = false, done = false;
+  v.addEventListener("loadedmetadata", () => { if (start > 0) v.currentTime = start; });
+  v.addEventListener("play", () => { if (!played) { played = true; ping("play"); } });
+  v.addEventListener("timeupdate", () => { if (!done && v.duration && v.currentTime / v.duration > 0.92) { done = true; ping("complete"); } });
+  document.querySelectorAll(".chapters button").forEach((b) => b.addEventListener("click", () => { v.currentTime = parseFloat(b.dataset.t); v.play(); }));
+  if (v.textTracks[0]) v.textTracks[0].mode = "hidden";
+})();
+</script>
