@@ -94,7 +94,7 @@ USE_I18N = False
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATIC_ROOT = VAR_DIR / "static"
+STATIC_ROOT = Path(os.environ.get("PFA_STATIC_ROOT", VAR_DIR / "static"))
 WEB_DIST = Path(os.environ.get("PFA_WEB_DIST", BASE_DIR.parent / "web" / "dist"))
 # The built React app (web/dist) is served from the site root; unknown paths fall back to index.html.
 WHITENOISE_ROOT = WEB_DIST if WEB_DIST.exists() else None
@@ -105,6 +105,10 @@ MEDIA_URL = "/media/"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 PFA_MAX_FOOTAGE_BYTES = int(os.environ.get("PFA_MAX_FOOTAGE_BYTES", str(800 * 1024 * 1024)))
+# The `pfa` agent that install.sh installs: this server's own wheel in PFA_DIST_DIR (built by
+# `manage.py build_agent_wheel`), unless PFA_AGENT_PACKAGE names another (e.g. a PyPI release).
+PFA_DIST_DIR = Path(os.environ.get("PFA_DIST_DIR", VAR_DIR / "dist"))
+PFA_AGENT_PACKAGE = os.environ.get("PFA_AGENT_PACKAGE", "")
 PFA_UPLOADS_PER_HOUR = int(os.environ.get("PFA_UPLOADS_PER_HOUR", "12"))
 
 SESSION_COOKIE_HTTPONLY = True

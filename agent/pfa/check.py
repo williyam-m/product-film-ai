@@ -252,7 +252,7 @@ def run_check(repo: Path, kind: str = "web", env_file: Path | None = None) -> di
         if chromium_available():
             t_lines.append("Playwright Chromium found.")
         else:
-            t_lines.append("Chromium missing: run `python -m playwright install chromium`.")
+            t_lines.append("Chromium missing: run `pfa install-browser`.")
             t_status = "stop"
     if kind == "electron":
         apps = electron_apps(repo)

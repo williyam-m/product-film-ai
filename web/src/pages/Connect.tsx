@@ -10,7 +10,7 @@ export default function Connect() {
     const out = await api<{ token: string }>("tokens", { body: { name: "pfa install", client: "web", brand: brand?.id } });
     setToken(out.token);
   };
-  const install = `pipx install "product-film-ai[agent]" && python -m playwright install chromium\npfa install --token ${token ?? "<token>"} --api-url ${origin}`;
+  const install = `curl -fsSL ${origin}/install.sh | PFA_TOKEN=${token ?? "<token>"} bash`;
   const Block = ({ title, code }: { title: string; code: string }) => (
     <div className="stack" style={{ gap: 6 }}>
       <div className="row"><b>{title}</b><span className="spacer" /><button className="btn small" onClick={async () => { await copy(code); toast("Copied"); }}>Copy</button></div>
@@ -32,7 +32,7 @@ export default function Connect() {
         <div className="card stack">
           <div className="kicker">Step 2</div>
           <Block title="Install and configure every agent it finds" code={install} />
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>Adds the <code>product-film-ai</code> server to Claude Code, VS Code (GitHub Copilot), Cursor and Codex.</p>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>Installs the <code>pfa</code> CLI and MCP server (the build that matches this server) and Chromium, then adds the <code>product-film-ai</code> server to Claude Code, VS Code (GitHub Copilot), Cursor and Codex. Needs Python 3.11+ and ffmpeg.</p>
         </div>
         <div className="card stack">
           <div className="kicker">Or by hand</div>

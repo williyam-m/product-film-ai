@@ -321,6 +321,7 @@ def me(request):
     out["token"] = {"kind": tok.kind, "brand": tok.brand_id, "expires_at": tok.expires_at} if tok else None
     out["brands"] = BrandSerializer(brands_for(request), many=True).data
     out["publicUrl"] = settings.PFA_PUBLIC_URL
+    out["webUrl"] = settings.PFA_WEB_URL
     return Response(out)
 
 

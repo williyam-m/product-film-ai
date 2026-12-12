@@ -2,6 +2,7 @@
 
     pfa serve                     run the MCP server on stdio (what coding agents launch)
     pfa install [--token T]       save the token and add the MCP server to your coding agents
+    pfa install-browser           download Chromium for the web recorder (Playwright's build)
     pfa login                     sign this machine in with a code you approve in the browser
     pfa doctor                    check ffmpeg, Chromium, the token and the server
     pfa check                     the safety checklist for the current repo
@@ -135,6 +136,8 @@ def cmd_install(a) -> int:
         print(f"Signed in as {me['email']} ({me['workspace']['name']}).")
         if not cfg.brand_id and me.get("brands"):
             cfg.brand_id = str(me["brands"][0]["id"])
+        if not cfg.web_base_url and me.get("webUrl"):
+            cfg.web_base_url = me["webUrl"]
     except ApiError as exc:
         print(f"Warning: {exc}")
     path = save_config(cfg)
@@ -152,6 +155,11 @@ def cmd_install(a) -> int:
         print_setup()
     print("\nReload your coding agent's MCP servers, then ask it: \"Use product-film-ai to record a film of <a feature>\".")
     return 0
+
+
+def cmd_install_browser(a) -> int:
+    """Chromium for the web recorder, installed with the Python that runs `pfa` (pipx venvs included)."""
+    return subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False).returncode
 
 
 # ---------------------------------------------------------------------------- login
@@ -203,7 +211,7 @@ def cmd_doctor(a) -> int:
 
     row("python", sys.version_info >= (3, 11), platform.python_version())
     row("ffmpeg", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "install ffmpeg")
-    row("chromium", chromium_available(), "found" if chromium_available() else "run: python -m playwright install chromium")
+    row("chromium", chromium_available(), "found" if chromium_available() else "run: pfa install-browser")
     cfg = load_config()
     row("config", bool(cfg.token), f"{config_path()} {describe(cfg)}")
     if cfg.token:
@@ -409,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--project", help="Write project-level config (.vscode/mcp.json, .cursor/mcp.json) in this folder.")
     s.add_argument("--print", action="store_true", help="Only print the setup for each client.")
     s.add_argument("--no-browser", action="store_true")
+    sub.add_parser("install-browser", help="Download Chromium for the web recorder.")
     s = sub.add_parser("login", help="Sign this machine in with a code you approve.")
     s.add_argument("--api-url")
     s.add_argument("--no-browser", action="store_true")
@@ -461,7 +470,8 @@ def main(argv: list[str] | None = None) -> int:
         print(__version__)
         return 0
     return {
-        "install": cmd_install, "login": cmd_login, "doctor": cmd_doctor, "check": cmd_check, "tools": cmd_tools,
+        "install": cmd_install, "install-browser": cmd_install_browser, "login": cmd_login, "doctor": cmd_doctor,
+        "check": cmd_check, "tools": cmd_tools,
         "call": cmd_call, "daemon": cmd_daemon, "run": cmd_run, "watch-comments": cmd_watch_comments, "runner": cmd_runner,
     }[a.cmd](a)
 

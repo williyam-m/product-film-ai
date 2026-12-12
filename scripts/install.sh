@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # product-film-ai installer: the `pfa` CLI + MCP server, Chromium for the recorder, and
-# your coding agents' MCP config.
+# your coding agents' MCP config. Served by your product-film-ai server, which fills in its
+# own address and the agent package that matches it.
 #   curl -fsSL {{PUBLIC_URL}}/install.sh | bash
 #   curl -fsSL {{PUBLIC_URL}}/install.sh | PFA_TOKEN=pfa_... bash
+#   PFA_PACKAGE=./agent bash scripts/install.sh      (from a checkout)
 set -euo pipefail
 
 API_URL="${PFA_API_URL:-{{PUBLIC_URL}}}"
-PKG="${PFA_PACKAGE:-product-film-ai[agent]}"
+PKG="${PFA_PACKAGE:-{{AGENT_PACKAGE}}}"
+case "$API_URL" in *"{{"*) API_URL="http://localhost:8010" ;; esac
+case "$PKG" in *"{{"*) PKG="product-film-ai[agent]" ;; esac
 
 say() { printf '\033[1;38;5;208m==>\033[0m %s\n' "$*"; }
 
@@ -28,7 +32,7 @@ else
 fi
 
 say "Installing Chromium for the recorder"
-"$PY" -m playwright install chromium
+"$PY" -m pfa install-browser
 
 say "Configuring your coding agents"
 if [ -n "${PFA_TOKEN:-}" ]; then

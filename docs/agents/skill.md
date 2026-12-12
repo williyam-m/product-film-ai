@@ -14,8 +14,15 @@ Server: {{PUBLIC_URL}} · Web app: {{WEB_URL}}
 ## 1. Install the tools (once per machine)
 
 ```bash
-pipx install "product-film-ai[agent]"        # or: pip install "product-film-ai[agent]"
-python -m playwright install chromium        # the recorder's browser
+curl -fsSL {{PUBLIC_URL}}/install.sh | bash
+```
+
+It installs the `pfa` CLI and MCP server (the build that matches this server), Chromium for the
+recorder, and adds the MCP server to the coding agents it finds. By hand instead:
+
+```bash
+pipx install "{{AGENT_PACKAGE}}"
+pfa install-browser                          # Chromium for the recorder
 ```
 
 ffmpeg must be on the PATH (`brew install ffmpeg`, `apt install ffmpeg`).

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import connection
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_GET
 
 DOCS_DIR = Path(settings.BASE_DIR).parent / "docs"
@@ -33,8 +33,11 @@ def health(request):
 
 
 def _text(body: str, ctype: str = "text/markdown; charset=utf-8") -> HttpResponse:
-    resp = HttpResponse(body.replace("{{PUBLIC_URL}}", settings.PFA_PUBLIC_URL).replace("{{WEB_URL}}", settings.PFA_WEB_URL),
-                        content_type=ctype)
+    from .agent_dist import package_spec
+
+    body = (body.replace("{{PUBLIC_URL}}", settings.PFA_PUBLIC_URL).replace("{{WEB_URL}}", settings.PFA_WEB_URL)
+            .replace("{{AGENT_PACKAGE}}", package_spec()))
+    resp = HttpResponse(body, content_type=ctype)
     resp["Access-Control-Allow-Origin"] = "*"
     return resp
 
@@ -52,6 +55,20 @@ def llms_txt(request):
 @require_GET
 def install_sh(request):
     return _text((Path(settings.BASE_DIR).parent / "scripts" / "install.sh").read_text(), "text/x-shellscript; charset=utf-8")
+
+
+@require_GET
+def agent_wheel(request, name: str):
+    """The `pfa` agent wheel install.sh installs (public: it is the open-source agent, nothing secret)."""
+    from .agent_dist import wheel
+
+    w = wheel()
+    if not w or w.name != name:
+        raise Http404("No such agent build. Run `manage.py build_agent_wheel` on the server.")
+    resp = FileResponse(open(w, "rb"), content_type="application/zip")
+    resp["Content-Disposition"] = f'attachment; filename="{w.name}"'
+    resp["Cache-Control"] = "public, max-age=300"
+    return resp
 
 
 @require_GET

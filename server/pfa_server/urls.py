@@ -92,5 +92,6 @@ urlpatterns = [
     path("skill.md", site.skill_md),
     path("llms.txt", site.llms_txt),
     path("install.sh", site.install_sh),
-    re_path(r"^(?!api/|admin/|static/|media/).*$", site.spa),
+    path("dist/<str:name>", site.agent_wheel),
+    re_path(r"^(?!api/|admin/|static/|media/|dist/).*$", site.spa),
 ]
