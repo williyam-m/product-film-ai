@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 import pytest
 from django.core import mail
+from django.core.files.base import ContentFile
 from django.utils import timezone
 
 from accounts.models import ApiToken
@@ -282,11 +284,19 @@ def test_a_ready_film_pings_the_brands_webhook(owner, monkeypatch):
     assert sent[0]["text"] == f"*{film.title}* is ready: {film.share_url}"
 
 
-def test_the_trash_empties_after_thirty_days(owner):
-    film = film_with_take(owner)
-    Film.objects.filter(pk=film.pk).update(deleted_at=timezone.now() - timedelta(days=31))
+def test_the_trash_empties_after_thirty_days_with_every_file(owner, settings):
+    old = film_with_take(owner)
+    v = old.published_version
+    v.video.save("film.mp4", ContentFile(b"rendered film"), save=True)
+    folder = Path(settings.MEDIA_ROOT) / "films" / old.public_id
+    assert (folder / "takes").is_dir() and Path(v.video.path).exists()
+    recent = film_with_take(owner, title="Recent")
+    Film.objects.filter(pk=old.pk).update(deleted_at=timezone.now() - timedelta(days=31))
+    Film.objects.filter(pk=recent.pk).update(deleted_at=timezone.now() - timedelta(days=29))
     assert tasks.purge_trash() == 1
-    assert not Film.objects.filter(pk=film.pk).exists()
+    assert not Film.objects.filter(pk=old.pk).exists()
+    assert not folder.exists()  # the render and the take, not only the database rows
+    assert Film.objects.filter(pk=recent.pk).exists()
 
 
 def test_outbound_fetches_refuse_private_addresses(settings):

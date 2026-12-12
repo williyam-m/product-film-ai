@@ -189,16 +189,23 @@ def dispatch_due_posts() -> int:
 
 @shared_task
 def purge_trash() -> int:
+    """Delete films that sat in the trash for 30 days, with every file they had.
+
+    Takes, renders and booth recordings all live under ``films/<film id>/`` in the media root, so the
+    whole folder goes (deleting the take files alone left the rendered films on disk).
+    """
+    import shutil
+    from pathlib import Path
+
     from films.models import Film
     from films.services import purge_cutoff
 
-    qs = Film.objects.filter(deleted_at__lt=purge_cutoff())
-    n = qs.count()
-    for f in qs:
-        for t in f.takes.all():
-            for field in (t.footage, t.poster):
-                field.delete(save=False)
+    n = 0
+    for f in Film.objects.filter(deleted_at__lt=purge_cutoff()):
+        folder = Path(settings.MEDIA_ROOT) / "films" / f.public_id
         f.delete()
+        shutil.rmtree(folder, ignore_errors=True)
+        n += 1
     return n
 
 

@@ -30,10 +30,14 @@ x-django: &django
     REDIS_URL: redis://redis:6379/0
     CELERY_BROKER_URL: amqp://pfa:${RABBITMQ_PASSWORD:-pfa}@rabbitmq:5672//
     CELERY_RESULT_BACKEND: redis://redis:6379/1
-    # The services below, never values from .env: a .env made for native development points at
-    # localhost, which inside a container is the container itself.
-    TEMPORAL_ADDRESS: temporal:7233
-    TEMPORAL_NAMESPACE: default
+    # The temporal service below, never TEMPORAL_ADDRESS from .env: a .env made for native development
+    # points at localhost, which inside a container is the container itself. PFA_TEMPORAL_ADDRESS
+    # points at a Temporal cluster of your own instead.
+    TEMPORAL_ADDRESS: ${PFA_TEMPORAL_ADDRESS:-temporal:7233}
+    TEMPORAL_NAMESPACE: ${PFA_TEMPORAL_NAMESPACE:-default}
+    # Brand reads, docs crawls and webhooks refuse private addresses (SSRF protection). Turn this on
+    # to read docs or call webhooks on your own network.
+    PFA_ALLOW_PRIVATE_FETCH: ${PFA_ALLOW_PRIVATE_FETCH:-false}
     PFA_RENDER_BACKEND: temporal
     PFA_RENDER_PARALLELISM: ${PFA_RENDER_PARALLELISM:-2}
     PFA_TTS: ${PFA_TTS:-auto}
@@ -138,7 +142,8 @@ services:
       start_period: 20s
 
   # Temporal's single-binary server with a SQLite store in its volume: right for one machine.
-  # At larger scale point TEMPORAL_ADDRESS at a Temporal cluster or Temporal Cloud instead.
+  # At larger scale run a Temporal cluster and set PFA_TEMPORAL_ADDRESS (plain gRPC: TLS and API
+  # keys, which Temporal Cloud needs, are not supported yet).
   temporal:
     image: temporalio/temporal:1.10.2
     restart: unless-stopped
