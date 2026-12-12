@@ -59,8 +59,9 @@ def github_webhook(request, brand_id: int):
                     job, queued = queue_pr_film(brand, info)
                     out.update({"job": job.public_id, "queued": queued})
                 except ValidationError as exc:
+                    detail = exc.detail.get("runner", exc.detail) if isinstance(exc.detail, dict) else exc.detail
                     out["job"] = None
-                    out["note"] = str(exc.detail.get("runner", exc.detail)) if isinstance(exc.detail, dict) else str(exc.detail)
+                    out["note"] = str(detail[0] if isinstance(detail, list) and detail else detail)
             return JsonResponse(out)
         return JsonResponse({"ignored": payload.get("action")})
     return JsonResponse({"ignored": event})

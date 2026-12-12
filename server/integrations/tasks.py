@@ -54,10 +54,19 @@ def crawl_docs(self, source_id: int) -> dict:
         return {"skipped": True}
     DocsSource.objects.filter(pk=source_id).update(status="reading", error="")
     try:
-        sections = docs_crawler.crawl(src.url)
+        result = docs_crawler.crawl_site(src.url)
     except fetch.FetchError as exc:
         DocsSource.objects.filter(pk=source_id).update(status="failed", error=str(exc)[:300])
         return {"error": str(exc)}
+    sections = result.sections
+    if not sections:
+        DocsSource.objects.filter(pk=source_id).update(
+            status="failed", error="No pages with headings were found at this address (is it the docs' home page?)."
+        )
+        return {"sections": 0}
+    if src.platform in ("", "website") and result.platform != "website":
+        # Embeds come in the platform's own form (MDX for Docusaurus and Mintlify, GitBook's embed block).
+        DocsSource.objects.filter(pk=source_id).update(platform=result.platform)
     now = timezone.now()
     changed = 0
     stale_films: dict[int, list[str]] = {}

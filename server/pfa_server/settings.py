@@ -131,6 +131,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "signup": "10/hour", "verify": "30/hour"},
     "EXCEPTION_HANDLER": "pfa_server.errors.exception_handler",
     "UNAUTHENTICATED_USER": "django.contrib.auth.models.AnonymousUser",
+    # The API only speaks JSON, and ?format= is ours (docs/embeds?format=mdx), not a renderer switch:
+    # with DRF's default, ?format=mdx found no renderer and answered 404.
+    "URL_FORMAT_OVERRIDE": None,
 }
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")

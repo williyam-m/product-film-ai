@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -16,6 +17,7 @@ from rest_framework.response import Response
 
 from accounts.models import ApiToken
 from accounts.services import brand_for, brands_for, require_publisher, workspace_for
+from integrations import docs_crawler
 from pfa.secrets import SecretScanner
 
 from . import services
@@ -462,7 +464,10 @@ def docs_sources(request):
         url = str(request.data.get("url", "")).strip()
         if not url.startswith(("https://", "http://")):
             raise ValidationError({"url": "The docs address, starting with https://"})
-        src, _ = DocsSource.objects.get_or_create(brand=brand, url=url, defaults={"platform": request.data.get("platform") or "website"})
+        platform = request.data.get("platform") or "website"  # read from the site itself when not given
+        if platform not in ("website", *docs_crawler.PLATFORMS):
+            raise ValidationError({"platform": "website, " + ", ".join(docs_crawler.PLATFORMS)})
+        src, _ = DocsSource.objects.get_or_create(brand=brand, url=url, defaults={"platform": platform})
         src.status = "queued"
         src.save(update_fields=["status"])
         from integrations.queue import enqueue
@@ -568,7 +573,8 @@ def docs_embeds(request):
         srcs = srcs.filter(public_id=sid)
     out: dict[str, list[dict]] = {}
     private: set[str] = set()
-    platform_fmt = {"mintlify": "mdx", "docusaurus": "mdx", "gitbook": "gitbook"}
+    # Each docs platform's own form; a plain website takes HTML (an MDX style object breaks an HTML page).
+    platform_fmt = {"mintlify": "mdx", "docusaurus": "mdx", "gitbook": "gitbook", "website": "html"}
     for s in DocsSection.objects.filter(source__in=srcs, removed=False).select_related("source").prefetch_related("films").order_by(
             "source_id", "page_index", "page_url", "order"):
         films = [f for f in s.films.all() if f.deleted_at is None and f.published_version_id]
@@ -578,7 +584,7 @@ def docs_embeds(request):
         if film.visibility == Film.PRIVATE:
             private.add(film.public_id)
             continue
-        use = fmt or platform_fmt.get(s.source.platform, "mdx")
+        use = fmt or platform_fmt.get(s.source.platform, "html")
         out.setdefault(s.page_url, []).append({
             "heading": s.heading, "anchor": s.anchor, "section": s.public_id, "film": film.public_id,
             "title": film.title, "format": use, "snippet": embed_snippet(film, use, s.public_id),
@@ -741,9 +747,10 @@ def runner_jobs(request):
                                      (brand.repo_remotes or [None])[0] if not request.data.get("runner") else None)
         if not runner:
             raise ValidationError({"runner": "No runner is registered. Start `pfa runner` on a machine with your repo."})
-        req = services.create_request(request, brand, feature_ids=fids, section_ids=sids, film=film,
-                                      instructions=str(request.data.get("instructions") or ""), source=RecordRequest.RUNNER)
-        job = services.queue_job(req, runner, request.data.get("agent"), str(request.data.get("repo") or ""))
+        with transaction.atomic():  # an agent the runner does not have leaves no request behind
+            req = services.create_request(request, brand, feature_ids=fids, section_ids=sids, film=film,
+                                          instructions=str(request.data.get("instructions") or ""), source=RecordRequest.RUNNER)
+            job = services.queue_job(req, runner, request.data.get("agent"), str(request.data.get("repo") or ""))
         return Response(RunnerJobSerializer(job).data, status=201)
     qs = (RunnerJob.objects.filter(runner__workspace=ws, request__brand__in=brands_for(request))
           .select_related("runner", "film", "request"))

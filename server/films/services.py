@@ -572,15 +572,16 @@ def queue_pr_film(brand: Brand, pr: dict, *, user=None, runner_id: str | None = 
     if not runner:
         raise ValidationError({"runner": "No runner with this repo is registered. Start `pfa runner` in a checkout of it.",
                                "code": "no_runner"})
-    feature, _ = Feature.objects.get_or_create(
-        brand=brand, external_ref=(pr.get("url") or "")[:200],
-        defaults={"title": (pr.get("title") or f"Pull request #{number}")[:160],
-                  "description": (pr.get("body") or "")[:4000], "source": Feature.GITHUB},
-    )
-    req = create_request(None, brand, feature_ids=[feature.public_id], source=RecordRequest.GITHUB, pull_request=pr)
-    req.created_by = user
-    req.save(update_fields=["created_by"])
-    return queue_job(req, runner, agent, repo=repo_on_runner(runner, pr.get("repo"))), True
+    with transaction.atomic():
+        feature, _ = Feature.objects.get_or_create(
+            brand=brand, external_ref=(pr.get("url") or "")[:200],
+            defaults={"title": (pr.get("title") or f"Pull request #{number}")[:160],
+                      "description": (pr.get("body") or "")[:4000], "source": Feature.GITHUB},
+        )
+        req = create_request(None, brand, feature_ids=[feature.public_id], source=RecordRequest.GITHUB, pull_request=pr)
+        req.created_by = user
+        req.save(update_fields=["created_by"])
+        return queue_job(req, runner, agent, repo=repo_on_runner(runner, pr.get("repo"))), True
 
 
 def job_user(job: RunnerJob, fallback):

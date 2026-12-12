@@ -122,11 +122,45 @@ def discover(base: str) -> list[str]:
     return []
 
 
+PLATFORMS = ("docusaurus", "gitbook", "mintlify")
+_ASSET_HOSTS = re.compile(r"""(?:src|href)=["'][^"']*(mintlify|mintcdn)""", re.I)
+
+
+def detect_platform(html: str) -> str:
+    """The docs platform a page was built with: docusaurus, gitbook, mintlify or website.
+
+    It decides the form of the embeds (MDX for Docusaurus and Mintlify, GitBook's own embed block,
+    plain HTML for any other site). Read from the generator tag, then from tell-tale markup.
+    """
+    head = html[:200_000]
+    gen = BeautifulSoup(head, "html.parser").find("meta", attrs={"name": "generator"})
+    content = str(gen.get("content", "")).lower() if gen else ""
+    for name in PLATFORMS:
+        if name in content:
+            return name
+    if 'id="__docusaurus"' in head:
+        return "docusaurus"
+    if _ASSET_HOSTS.search(head):
+        return "mintlify"
+    return "website"
+
+
+@dataclass
+class CrawlResult:
+    sections: list[Section]
+    platform: str = "website"
+
+
 def crawl(base: str) -> list[Section]:
+    return crawl_site(base).sections
+
+
+def crawl_site(base: str) -> CrawlResult:
     pages = discover(base)
     seen: set[str] = set()
     queue = deque(pages or [base])
     sections: list[Section] = []
+    platform = None
     while queue and len(seen) < MAX_PAGES:
         url = urldefrag(queue.popleft())[0]
         if url in seen:
@@ -138,6 +172,8 @@ def crawl(base: str) -> list[Section]:
             continue
         if r.status_code >= 400 or "html" not in r.headers.get("content-type", "text/html"):
             continue
+        if platform is None:
+            platform = detect_platform(r.text)
         sections.extend(split_sections(url, r.text))
         if not pages:
             soup = BeautifulSoup(r.text, "html.parser")
@@ -145,4 +181,4 @@ def crawl(base: str) -> list[Section]:
                 nxt = urldefrag(urljoin(url, a["href"]))[0]
                 if _within(base, nxt) and nxt not in seen and not re.search(r"\.(png|jpe?g|gif|svg|pdf|zip|css|js)$", nxt, re.I):
                     queue.append(nxt)
-    return sections
+    return CrawlResult(sections, platform or "website")
