@@ -337,9 +337,9 @@ class SessionManager:
                 items.append((f"{b.id} step {s.index}", s.intent or ""))
         findings = [f.as_dict() for f in sess.scanner.scan_many(items)]
 
-        # Repo unchanged?
+        # Repo unchanged? (The .pfa folder is ours: review pages and notes.)
         now = gitutil.status_lines(sess.repo_dir)
-        changed = sorted(now - sess.git_start)
+        changed = sorted(line for line in now - sess.git_start if ".pfa/" not in line)
 
         blocked, hosts = sess.recorder.guard_stats
         checks = [

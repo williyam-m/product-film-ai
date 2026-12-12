@@ -55,11 +55,24 @@ class Api:
             return
         try:
             body = resp.json()
-            msg = body.get("detail") or body.get("error") or str(body)
-            code = body.get("code")
         except ValueError:
-            msg, code = resp.text[:300], None
-        raise ApiError(resp.status_code, f"{resp.status_code}: {msg}", code)
+            raise ApiError(resp.status_code, f"{resp.status_code}: {resp.text[:300]}", None) from None
+        if not isinstance(body, dict):
+            raise ApiError(resp.status_code, f"{resp.status_code}: {str(body)[:300]}", None)
+        code = body.get("code")
+        msg = body.get("detail") or body.get("error")
+        if not msg:
+            # A field error: {"manifest": ["Not a valid take manifest..."], "code": "..."}
+            parts = []
+            for k, v in body.items():
+                if k == "code":
+                    continue
+                text = " ".join(map(str, v)) if isinstance(v, list) else str(v)
+                parts.append(f"{k}: {text}")
+            msg = "; ".join(parts) or "request failed"
+        elif isinstance(msg, list):
+            msg = " ".join(map(str, msg))
+        raise ApiError(resp.status_code, f"{resp.status_code}: {msg}", code if isinstance(code, str) else None)
 
     def request(self, method: str, path: str, *, auth: bool = True, timeout: float | None = None, **kw: Any) -> Any:
         try:
