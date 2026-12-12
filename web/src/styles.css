@@ -204,3 +204,6 @@ footer.site .tag { font-family: var(--serif); font-size: 26px; color: var(--ink)
   .main { padding: 20px; }
   .agent-buttons { grid-template-columns: 1fr 1fr; }
 }
+
+/* ----------------------------------------------------------------- runner logs */
+pre.code.log { max-height: 420px; font-size: 12px; line-height: 1.5; }

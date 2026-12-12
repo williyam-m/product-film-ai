@@ -14,6 +14,10 @@ export interface Brand {
   repo_remotes: string[];
   notify_webhook_url: string;
   post_webhook_url: string;
+  auto_refresh: "off" | "docs" | "all";
+  auto_refresh_publish: boolean;
+  pr_films: boolean;
+  embed_key: string;
   read_status: string;
   read_error: string;
   github_webhook_secret?: string;
@@ -32,6 +36,7 @@ export interface FilmStyle {
   title_card: boolean;
   end_card: boolean;
   background: string;
+  frame: "auto" | "browser" | "window" | "none";
   quality: string;
 }
 
@@ -130,14 +135,35 @@ export interface Comment { id: string; version: number | null; t: number; beat_i
 
 export interface DocsSource { id: string; url: string; platform: string; status: string; error: string; pages_read: number; last_read_at: string | null; sections: { total: number; show_action: number; with_film: number } }
 
+export type SectionState = "covered" | "in_progress" | "docs_changed" | "unfinished" | "no_video" | "not_needed";
+export interface DocsSection {
+  id: string; source: string; page_url: string; page_title: string; heading: string; anchor: string; text: string;
+  shows_action: boolean; detected: boolean; overridden: boolean; state: SectionState;
+  films: { id: string; title: string; slug: string }[];
+}
+export interface DocsTodoItem {
+  kind: "retake" | "new"; title: string; page?: string; reason?: string; sections: string[];
+  start: { title: string; docsSectionIds: string[]; filmId?: string };
+}
+export interface DocsTodo {
+  sources: DocsSource[]; toRecord: DocsTodoItem[]; more: number; reading: boolean;
+  counts: Record<Exclude<SectionState, "not_needed">, number>; sectionsShowingAction: number;
+}
+
 export interface Post { id: string; film: string; film_title: string; platform: string; account: string; text: string; scheduled_at: string | null; status: string; error: string; written_by: string; created_at: string; sent_at: string | null }
 
-export interface RecordRequest { id: string; film: string | null; features: string[]; agent: string; state: string; reason: string; note: string; check_summary: Record<string, string>; created_at: string; updated_at: string }
+export interface PullRequestInfo { number?: number; title?: string; url?: string; repo?: string; mergeCommit?: string; author?: string }
 
-export interface Runner { id: string; name: string; agents: string[]; repos: string[]; enabled: boolean; online: boolean; last_seen: string }
-export interface RunnerJob { id: string; runner: string; agent: string; repo: string; status: string; step: string; error: string; film: string | null; studio_url: string | null; created_at: string }
+export interface RecordRequest { id: string; film: string | null; film_title: string | null; features: string[]; source: "prompt" | "runner" | "auto" | "github"; pull_request: PullRequestInfo; agent: string; state: string; reason: string; note: string; check_summary: Record<string, string>; instructions: string; created_at: string; updated_at: string }
 
-export interface Token { id: number; name: string; kind: string; client: string; prefix: string; brand: number | null; brand_name: string | null; created_at: string; last_used_at: string | null; expires_at: string | null }
+export interface Runner { id: string; name: string; agents: string[]; repos: string[]; remotes: string[]; enabled: boolean; online: boolean; last_seen: string }
+export interface RunnerJob {
+  id: string; runner: string; runner_name: string; agent: string; repo: string; status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "skipped";
+  step: string; error: string; film: string | null; request: string; source: RecordRequest["source"]; pull_request: PullRequestInfo;
+  studio_url: string | null; share_url: string | null; log: string; created_at: string; updated_at: string; started_at: string | null; finished_at: string | null;
+}
+
+export interface Token { id: number; name: string; kind: "personal" | "capture" | "ci"; client: string; prefix: string; brand: number | null; brand_name: string | null; created_at: string; last_used_at: string | null; expires_at: string | null }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {

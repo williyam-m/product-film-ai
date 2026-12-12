@@ -215,7 +215,7 @@ export default function Studio() {
               })}
             </div>
           )}
-          {tab === "look" && <LookPanel style={style} onChange={(patch) => setEdits({ ...edits, style: { ...(edits.style ?? {}), ...patch } })} />}
+          {tab === "look" && <LookPanel style={style} kind={f.kind} onChange={(patch) => setEdits({ ...edits, style: { ...(edits.style ?? {}), ...patch } })} />}
           {tab === "comments" && <CommentsPanel filmId={filmId} t={t} line={activeSeg?.say} seek={seek} />}
           {tab === "booth" && take && <BoothPanel film={f} onDone={() => void film.reload()} />}
           {tab === "share" && <SharePanel film={f} onChange={() => void film.reload()} />}
@@ -233,7 +233,21 @@ export default function Studio() {
   );
 }
 
-function LookPanel({ style, onChange }: { style: Partial<FilmStyle>; onChange: (p: Partial<FilmStyle>) => void }) {
+export function FrameSelect({ value, kind, onChange }: { value: FilmStyle["frame"] | undefined; kind?: string; onChange: (v: FilmStyle["frame"]) => void }) {
+  const recorded = kind === "electron" ? " (app window)" : kind === "terminal" ? " (terminal)" : kind === "web" ? " (browser)" : "";
+  return (
+    <label className="field">Window frame
+      <select className="select" value={value ?? "auto"} onChange={(e) => onChange(e.target.value as FilmStyle["frame"])}>
+        <option value="auto">As recorded{recorded}</option>
+        {kind !== "electron" && kind !== "terminal" && <option value="browser">Browser with address bar</option>}
+        <option value="window">Plain window</option>
+        <option value="none">No frame</option>
+      </select>
+    </label>
+  );
+}
+
+function LookPanel({ style, kind, onChange }: { style: Partial<FilmStyle>; kind: string; onChange: (p: Partial<FilmStyle>) => void }) {
   return (
     <div className="stack">
       <label className="field">Narrator
@@ -263,6 +277,7 @@ function LookPanel({ style, onChange }: { style: Partial<FilmStyle>; onChange: (
           </select>
         </label>
       </div>
+      <FrameSelect value={style.frame} kind={kind} onChange={(frame) => onChange({ frame })} />
       <label className="field">Zoom strength
         <input type="range" min={0} max={1.5} step={0.1} value={style.zoom_strength ?? 1} onChange={(e) => onChange({ zoom_strength: Number(e.target.value) })} />
       </label>

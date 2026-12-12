@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { api, MUSIC, VOICES, type Brand as BrandT, type FilmStyle } from "../api";
-import { useInterval, useSession } from "../hooks";
+import { Link } from "react-router-dom";
+import { api, MUSIC, VOICES, type Brand as BrandT, type FilmStyle, type Runner } from "../api";
+import FrameSelect from "../components/FrameSelect";
+import { copy, useInterval, useLoad, useSession } from "../hooks";
 
 export default function Brand() {
   const { me, brand, refresh, toast } = useSession();
   const [b, setB] = useState<BrandT | null>(brand);
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const runners = useLoad<Runner[]>("runners");
   useEffect(() => setB(brand), [brand]);
   useEffect(() => {
     if (brand) void api<BrandT>(`brands/${brand.id}`).then((x) => setSecret(x.github_webhook_secret ?? null)).catch(() => {});
@@ -15,11 +18,19 @@ export default function Brand() {
   if (!b) return null;
   const st = b.style;
   const setStyle = (p: Partial<FilmStyle>) => setB({ ...b, style: { ...st, ...p } });
+  const noRunner = runners.data?.length === 0;
 
   const save = async () => {
     setError(null);
     try {
-      await api(`brands/${b.id}`, { method: "PATCH", body: { name: b.name, website: b.website, colors: b.colors, style: b.style, badge: b.badge, repo_remotes: b.repo_remotes, notify_webhook_url: b.notify_webhook_url, post_webhook_url: b.post_webhook_url } });
+      await api(`brands/${b.id}`, {
+        method: "PATCH",
+        body: {
+          name: b.name, website: b.website, colors: b.colors, style: b.style, badge: b.badge, repo_remotes: b.repo_remotes,
+          notify_webhook_url: b.notify_webhook_url, post_webhook_url: b.post_webhook_url,
+          auto_refresh: b.auto_refresh, auto_refresh_publish: b.auto_refresh_publish, pr_films: b.pr_films,
+        },
+      });
       await refresh();
       toast("Saved");
     } catch (e) {
@@ -29,9 +40,12 @@ export default function Brand() {
   const uploadLogo = async (file: File) => {
     const form = new FormData();
     form.append("logo", file);
-    const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] ?? "";
-    await fetch(`/api/v1/brands/${b.id}`, { method: "PATCH", body: form, headers: { "X-CSRFToken": csrf }, credentials: "same-origin" });
-    await refresh();
+    try {
+      await api(`brands/${b.id}`, { method: "PATCH", form });
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
   const hook = `${me?.publicUrl ?? location.origin}/api/v1/integrations/github/${b.id}`;
 
@@ -66,6 +80,7 @@ export default function Brand() {
           <div className="muted" style={{ fontSize: 13 }}>Fonts on your site: {b.fonts.heading} / {b.fonts.body}</div>
           <label className="check"><input type="checkbox" checked={b.badge} onChange={(e) => setB({ ...b, badge: e.target.checked })} />“Made with product-film-ai” on the end card</label>
         </div>
+
         <div className="card stack">
           <h3>Film defaults</h3>
           <label className="field">Narrator<select className="select" value={st.voice} onChange={(e) => setStyle({ voice: e.target.value })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
@@ -73,24 +88,57 @@ export default function Brand() {
             <label className="field">Music<select className="select" value={st.music} onChange={(e) => setStyle({ music: e.target.value })}>{MUSIC.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
             <label className="field">Background<select className="select" value={st.background} onChange={(e) => setStyle({ background: e.target.value })}><option value="brand">Brand gradient</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
           </div>
+          <FrameSelect value={st.frame} onChange={(frame) => setStyle({ frame })} />
           {([["burn_captions", "Burned-in captions"], ["cursor", "Smooth cursor"], ["click_sounds", "Click sounds"], ["key_sounds", "Key sounds"], ["title_card", "Title card"], ["end_card", "End card"]] as [keyof FilmStyle, string][]).map(([k, l]) => (
             <label key={k} className="check"><input type="checkbox" checked={!!st[k]} onChange={(e) => setStyle({ [k]: e.target.checked } as Partial<FilmStyle>)} />{l}</label>
           ))}
           <label className="check"><input type="checkbox" checked={st.zoom !== "off"} onChange={(e) => setStyle({ zoom: e.target.checked ? "auto" : "off" })} />Auto zoom</label>
         </div>
+
+        <div className="card stack">
+          <h3>Keep films current</h3>
+          <p className="muted" style={{ fontSize: 14, margin: 0 }}>
+            A film goes out of date when a push touches the code it watches or a docs section it shows changes. A <Link to="/runners">runner</Link> can record the new take with its own coding agent, nobody at the keyboard.
+          </p>
+          <label className="field">When a film goes out of date
+            <select className="select" value={b.auto_refresh} onChange={(e) => setB({ ...b, auto_refresh: e.target.value as BrandT["auto_refresh"] })}>
+              <option value="off">Flag it; we re-record by hand</option>
+              <option value="docs">Re-record films in the docs on a runner</option>
+              <option value="all">Re-record every film on a runner</option>
+            </select>
+          </label>
+          <label className="check"><input type="checkbox" checked={b.auto_refresh_publish} disabled={b.auto_refresh === "off"} onChange={(e) => setB({ ...b, auto_refresh_publish: e.target.checked })} />Publish re-recorded takes as soon as they are ready (otherwise they wait for you)</label>
+          <label className="check"><input type="checkbox" checked={b.pr_films} onChange={(e) => setB({ ...b, pr_films: e.target.checked })} />A film of every merged pull request (GitHub webhook or GitHub Action)</label>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>The agent reads the change first and records nothing for refactors, tests or CI. The GitHub Action needs a key from <Link to="/settings">Settings</Link>.</p>
+          {noRunner && (b.auto_refresh !== "off" || b.pr_films) && <div className="notice">No runner yet: start <code>pfa runner</code> on a machine with your repo, or nothing is recorded.</div>}
+        </div>
+
         <div className="card stack">
           <h3>Integrations</h3>
           <label className="field">Repos for this brand (git remotes, one per line)
             <textarea className="textarea mono" value={b.repo_remotes.join("\n")} onChange={(e) => setB({ ...b, repo_remotes: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })} placeholder="git@github.com:acme/app.git" />
           </label>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>Takes recorded in these repos are filed under this brand, and runners with them get its jobs.</p>
           <label className="field">“Film ready” webhook (Slack-compatible)<input className="input" type="url" value={b.notify_webhook_url} onChange={(e) => setB({ ...b, notify_webhook_url: e.target.value })} placeholder="https://hooks.slack.com/…" /></label>
           <label className="field">Post webhook (Zapier, Make, n8n, Buffer…)<input className="input" type="url" value={b.post_webhook_url} onChange={(e) => setB({ ...b, post_webhook_url: e.target.value })} /></label>
         </div>
+
         <div className="card stack">
-          <h3>GitHub: stale films & new features</h3>
-          <p className="muted" style={{ fontSize: 14 }}>Add a webhook to your repo (Settings → Webhooks) for <b>push</b> and <b>pull request</b> events, content type JSON. Pushes that touch a film's watched paths flag it; merged PRs become features.</p>
-          <label className="field">Payload URL<input className="input mono" readOnly value={hook} /></label>
-          <label className="field">Secret<input className="input mono" readOnly value={secret ?? "(owners and editors only)"} /></label>
+          <h3>GitHub webhook</h3>
+          <p className="muted" style={{ fontSize: 14, margin: 0 }}>In your repo: Settings → Webhooks → Add webhook, content type <code>application/json</code>, events <b>push</b> and <b>pull requests</b>. Pushes that touch a film's watched paths flag it; merged pull requests become features (and films, when turned on above).</p>
+          <label className="field">Payload URL
+            <div className="row"><input className="input mono" readOnly value={hook} /><button className="btn small" onClick={async () => { await copy(hook); toast("Copied"); }}>Copy</button></div>
+          </label>
+          <label className="field">Secret
+            <div className="row"><input className="input mono" readOnly value={secret ?? "(owners and editors only)"} />{secret && <button className="btn small" onClick={async () => { await copy(secret); toast("Copied"); }}>Copy</button>}</div>
+          </label>
+        </div>
+
+        <div className="card stack">
+          <h3>Docs embeds</h3>
+          <p className="muted" style={{ fontSize: 14, margin: 0 }}>One script tag on your docs site places every docs film under its heading and keeps it current. The key only lists this brand's published, non-private docs films.</p>
+          <pre className="code" style={{ fontSize: 11.5 }}>{`<script async src="${me?.publicUrl ?? location.origin}/embed.js" data-key="${b.embed_key}"></script>`}</pre>
+          <div><Link className="btn small" to="/docs">Open docs films</Link></div>
         </div>
       </div>
     </div>

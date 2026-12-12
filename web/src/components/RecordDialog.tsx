@@ -3,6 +3,7 @@ import { api } from "../api";
 import { copy, useSession } from "../hooks";
 
 interface PromptOut { prompt: string; requestId: string; token: string | null; install: string }
+type Mode = "film" | "docs" | "missing";
 
 const AGENTS = [
   { id: "claude", label: "Claude Code", cmd: (p: string) => `claude ${shq(p)}` },
@@ -10,6 +11,12 @@ const AGENTS = [
   { id: "cursor", label: "Cursor", cmd: (p: string) => p },
   { id: "codex", label: "Codex", cmd: (p: string) => `codex ${shq(p)}` },
 ];
+
+const HEADINGS: Record<Mode, string> = {
+  film: "A film of your product",
+  docs: "The films your docs need",
+  missing: "Films of every feature without one",
+};
 
 function shq(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
@@ -21,12 +28,14 @@ export default function RecordDialog({
   docsSectionIds = [],
   film,
   title,
+  mode = "film",
 }: {
   onClose: () => void;
   featureIds?: string[];
   docsSectionIds?: string[];
   film?: string;
   title?: string;
+  mode?: Mode;
 }) {
   const { brand, toast } = useSession();
   const [out, setOut] = useState<PromptOut | null>(null);
@@ -39,7 +48,7 @@ export default function RecordDialog({
     setBusy(true);
     setError(null);
     try {
-      setOut(await api<PromptOut>("record/prompt", { body: { brand: brand?.id, featureIds, docsSectionIds, film, instructions: notes, ownLogin } }));
+      setOut(await api<PromptOut>("record/prompt", { body: { brand: brand?.id, featureIds, docsSectionIds, film, instructions: notes, ownLogin, mode } }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -53,11 +62,13 @@ export default function RecordDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const heading = title ? (film ? `A new take of “${title}”` : `Film “${title}”`) : film ? "Record a new take" : HEADINGS[mode];
+
   return (
     <div className="backdrop" onClick={onClose}>
       <div className="dialog" role="dialog" aria-modal="true" aria-label="Record a film" onClick={(e) => e.stopPropagation()}>
-        <div className="kicker">Record a film</div>
-        <h2>{title ? `Film “${title}”` : film ? "Record a new take" : "A film of your product"}</h2>
+        <div className="kicker">Record {mode === "film" ? "a film" : "films"}</div>
+        <h2>{heading}</h2>
         <p className="muted">
           Paste the prompt into the coding agent you already use. It records a throwaway copy of your app on your machine, writes the
           voiceover with its own model, and uploads a take that passed every check. product-film-ai voices and renders it.
@@ -99,6 +110,7 @@ export default function RecordDialog({
             </div>
             <p className="muted" style={{ fontSize: 13, margin: 0 }}>
               Claude Code and Codex: the button copies a terminal command. Copilot and Cursor: paste the prompt into agent chat.
+              In Claude Code or Copilot with the tools installed you can also type <code>/record_film</code> (the server's slash commands).
               Follow the agent's progress on the Films page under “Agents at work”.
             </p>
             <div className="row"><button className="btn" onClick={onClose}>Done</button></div>

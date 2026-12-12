@@ -1,15 +1,41 @@
 import { useState } from "react";
 import { api, ago, type Token } from "../api";
-import { useLoad, useSession } from "../hooks";
+import { copy, useLoad, useSession } from "../hooks";
 
 interface Member { id: number; email: string; name: string; role: string }
 
+const KIND_LABEL: Record<Token["kind"], string> = { personal: "personal", capture: "prompt", ci: "GitHub Action" };
+
+function workflow(apiUrl: string): string {
+  return `# .github/workflows/product-film.yml
+name: Product film
+on:
+  pull_request:
+    types: [closed]
+jobs:
+  film:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write   # to comment the film's link on the PR
+    steps:
+      - uses: product-film-ai/product-film-ai/github-action@main
+        with:
+          api-url: ${apiUrl}
+          key: \${{ secrets.PFA_KEY }}
+          wait: "true"        # wait for the film and comment its link`;
+}
+
 export default function Settings() {
-  const { me, toast } = useSession();
+  const { me, brand, toast } = useSession();
   const tokens = useLoad<Token[]>("tokens");
+  const ciKeys = useLoad<Token[]>("ci/keys");
   const members = useLoad<Member[]>("members");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("editor");
+  const [newKey, setNewKey] = useState<string | null>(null);
+  const canPublish = me?.role === "owner" || me?.role === "editor";
+  const apiUrl = me?.publicUrl ?? location.origin;
 
   const invite = async () => {
     try {
@@ -17,6 +43,26 @@ export default function Settings() {
       setEmail("");
       toast("Invited");
       void members.reload();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const mintKey = async () => {
+    try {
+      const out = await api<Token & { token: string }>("ci/keys", { body: { brand: brand?.id, name: `GitHub Action (${brand?.name ?? "brand"})` } });
+      setNewKey(out.token);
+      void ciKeys.reload();
+      void tokens.reload();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const revoke = async (t: Token) => {
+    if (!confirm(`Revoke ${t.name} (${t.prefix}…)? Anything using it stops working.`)) return;
+    try {
+      await api(`tokens/${t.id}`, { method: "DELETE" });
+      void tokens.reload();
+      void ciKeys.reload();
     } catch (e) {
       toast((e as Error).message);
     }
@@ -37,20 +83,62 @@ export default function Settings() {
             </div>
           )}
         </div>
+
         <div className="card stack">
           <h3>Tokens</h3>
-          <p className="muted" style={{ fontSize: 13 }}>Personal tokens act as you. Prompt tokens are scoped to one brand, expire in 14 days, and their re-records wait for someone to publish.</p>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>Personal tokens act as you. Prompt tokens are scoped to one brand, expire in 14 days, and their re-records wait for someone to publish. GitHub Action keys can only queue pull-request films.</p>
           <table className="t">
             <tbody>
-              {tokens.data?.map((t) => (
+              {tokens.data?.filter((t) => t.kind !== "ci").map((t) => (
                 <tr key={t.id}>
-                  <td className="mono">{t.prefix}…<div className="muted" style={{ fontFamily: "var(--sans)" }}>{t.name} · {t.kind}{t.brand_name ? ` · ${t.brand_name}` : ""}</div></td>
+                  <td className="mono">{t.prefix}…<div className="muted" style={{ fontFamily: "var(--sans)" }}>{t.name} · {KIND_LABEL[t.kind] ?? t.kind}{t.brand_name ? ` · ${t.brand_name}` : ""}</div></td>
                   <td className="muted">used {ago(t.last_used_at)}</td>
-                  <td><button className="btn small ghost danger" onClick={async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); void tokens.reload(); }}>Revoke</button></td>
+                  <td style={{ textAlign: "right" }}><button className="btn small ghost danger" onClick={() => revoke(t)}>Revoke</button></td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {tokens.data?.filter((t) => t.kind !== "ci").length === 0 && <p className="muted">No tokens. <code>pfa login</code> makes one for a machine.</p>}
+        </div>
+
+        <div className="card stack" style={{ gridColumn: "1 / -1" }}>
+          <h3>GitHub Action: a film of every merged pull request</h3>
+          <p className="muted" style={{ fontSize: 14, margin: 0 }}>
+            The Action tells product-film-ai when a pull request is merged; a runner with the repo records the film with its own coding agent and the Action comments the link on the pull request. Nothing from your repo leaves GitHub except the pull request's title, description and merge commit.
+          </p>
+          <div className="grid2" style={{ alignItems: "start" }}>
+            <div className="stack">
+              <b style={{ fontSize: 13 }}>1. Make a key for {brand?.name ?? "this brand"}</b>
+              {newKey ? (
+                <div className="notice ok stack" style={{ gap: 6 }}>
+                  <span>Add it to your repo as the secret <code>PFA_KEY</code> (Settings → Secrets and variables → Actions). It is shown once.</span>
+                  <div className="row"><code className="mono" style={{ wordBreak: "break-all" }}>{newKey}</code><button className="btn small" onClick={async () => { await copy(newKey); toast("Copied"); }}>Copy</button></div>
+                </div>
+              ) : (
+                <div><button className="btn primary" disabled={!canPublish} onClick={mintKey}>Make a GitHub Action key</button></div>
+              )}
+              {!canPublish && <p className="muted" style={{ fontSize: 13 }}>Owners and editors make keys.</p>}
+              {(ciKeys.data?.length ?? 0) > 0 && (
+                <table className="t">
+                  <tbody>
+                    {ciKeys.data?.map((t) => (
+                      <tr key={t.id}>
+                        <td className="mono">{t.prefix}…<div className="muted" style={{ fontFamily: "var(--sans)" }}>{t.name}{t.brand_name ? ` · ${t.brand_name}` : ""}</div></td>
+                        <td className="muted">used {ago(t.last_used_at)}</td>
+                        <td style={{ textAlign: "right" }}>{canPublish && <button className="btn small ghost danger" onClick={() => revoke(t)}>Revoke</button>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <b style={{ fontSize: 13, marginTop: 6 }}>3. Start a runner</b>
+              <p className="muted" style={{ fontSize: 13, margin: 0 }}>On a machine with a checkout of the repo and a coding agent: <code>pfa runner</code>. See Runners.</p>
+            </div>
+            <div className="stack" style={{ gap: 6 }}>
+              <div className="row"><b style={{ fontSize: 13 }}>2. Add the workflow</b><span className="spacer" /><button className="btn small" onClick={async () => { await copy(workflow(apiUrl)); toast("Copied"); }}>Copy</button></div>
+              <pre className="code" style={{ fontSize: 11.5 }}>{workflow(apiUrl)}</pre>
+            </div>
+          </div>
         </div>
       </div>
     </div>

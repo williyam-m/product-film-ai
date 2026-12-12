@@ -5,6 +5,14 @@ import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { useInterval, useLoad, useSession } from "../hooks";
 
+const SOURCE: Record<RecordRequest["source"], string> = { prompt: "Prompt", runner: "Runner", auto: "Auto-refresh", github: "Pull request" };
+
+function what(r: RecordRequest): string {
+  if (r.pull_request?.number) return `#${r.pull_request.number} ${r.pull_request.title ?? ""}`.trim();
+  if (r.film_title) return `New take of “${r.film_title}”`;
+  return r.features.join(", ");
+}
+
 export default function Films() {
   const { brand, toast } = useSession();
   const [filter, setFilter] = useState<"all" | "stale" | "trash">("all");
@@ -18,14 +26,14 @@ export default function Films() {
   const films = useLoad<FilmSummary[]>(`films?${q}`);
   const requests = useLoad<RecordRequest[]>("record/requests");
   const busy = films.data?.some((f) => f.status === "rendering");
-  useInterval(() => { void films.reload(); void requests.reload(); }, busy ? 2500 : 10000);
+  const active = (requests.data ?? []).filter((r) => r.state && r.state !== "done" && Date.now() - new Date(r.updated_at).getTime() < 86400000);
+  useInterval(() => { void films.reload(); void requests.reload(); }, busy || active.length ? 2500 : 10000);
 
   const restore = async (id: string) => {
     await api(`films/${id}/restore`, { method: "POST" });
     toast("Restored");
     void films.reload();
   };
-  const active = (requests.data ?? []).filter((r) => r.state && r.state !== "done" && Date.now() - new Date(r.updated_at).getTime() < 86400000);
 
   return (
     <div>
@@ -47,7 +55,9 @@ export default function Films() {
                 <tr key={r.id}>
                   <td style={{ width: 150 }}><StatusPill status={r.state} /></td>
                   <td>
-                    <b>{r.agent || "Coding agent"}</b> {r.features.length ? `· ${r.features.join(", ")}` : ""}
+                    <b>{r.agent || "Coding agent"}</b>
+                    <span className="muted"> · {SOURCE[r.source] ?? r.source}</span>
+                    {what(r) && <span> · {what(r)}</span>}
                     {r.reason && <span className="muted"> · {r.reason.replace(/_/g, " ")}</span>}
                     {r.note && <div className="muted">{r.note}</div>}
                     {Object.keys(r.check_summary || {}).length > 0 && (
@@ -58,7 +68,10 @@ export default function Films() {
                       </div>
                     )}
                   </td>
-                  <td className="muted" style={{ width: 110, textAlign: "right" }}>{ago(r.updated_at)}</td>
+                  <td className="muted" style={{ width: 130, textAlign: "right" }}>
+                    {ago(r.updated_at)}
+                    {(r.source === "runner" || r.source === "auto" || r.source === "github") && <div><Link to="/runners">Runner log</Link></div>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -81,7 +94,7 @@ export default function Films() {
       {films.error && <div className="notice err">{films.error}</div>}
       {films.data && films.data.length === 0 && (
         <div className="card empty">
-          <h3 className="serif" style={{ fontSize: 26 }}>{filter === "trash" ? "Trash is empty." : "No films yet."}</h3>
+          <h3 className="serif" style={{ fontSize: 26 }}>{filter === "trash" ? "Trash is empty." : filter === "stale" ? "Nothing is out of date." : "No films yet."}</h3>
           {filter === "all" && (
             <>
               <p>Ask your coding agent: <i>“Use product-film-ai to record a film of the feature I just built.”</i></p>
