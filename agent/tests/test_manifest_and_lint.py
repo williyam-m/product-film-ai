@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from pfa.lint import lint_line, speech_seconds
+from pfa.manifest import MAX_BEATS, Manifest
+
+
+def _manifest(**over) -> Manifest:
+    data = {
+        "kind": "web",
+        "title": "Send your first invoice",
+        "beats": [
+            {"id": "b1", "say": "Open a new invoice for Northwind.", "footage_start": 0, "footage_end": 2.0},
+            {"id": "b2", "say": "Send it, and Northwind gets a payment link.", "payoff": True,
+             "footage_start": 2.0, "footage_end": 4.5},
+        ],
+    }
+    data.update(over)
+    return Manifest.model_validate(data)
+
+
+def test_confirmation_code_is_stable_and_covers_the_content():
+    m = _manifest()
+    code = m.compute_confirmation_code()
+    assert len(code) == 12
+    assert code == _manifest().compute_confirmation_code()
+    # The code itself is not part of what it signs.
+    m.confirmation_code = code
+    assert m.compute_confirmation_code() == code
+    # Any change to what the film shows or says changes it.
+    assert _manifest(title="Another title").compute_confirmation_code() != code
+    changed = _manifest()
+    changed.beats[0].say = "Open a new invoice for Globex."
+    assert changed.compute_confirmation_code() != code
+
+
+def test_footage_duration_sums_the_beats():
+    assert _manifest().footage_duration == pytest.approx(4.5)
+
+
+def test_cta_must_be_https():
+    with pytest.raises(ValidationError):
+        _manifest(cta={"label": "Try it", "url": "http://acme.test"})
+    assert _manifest(cta={"label": "Try it", "url": "https://acme.test"}).cta.url == "https://acme.test"
+
+
+def test_a_take_has_limits():
+    beat = {"id": "b", "say": "A line.", "footage_start": 0, "footage_end": 1}
+    with pytest.raises(ValidationError):
+        _manifest(beats=[beat] * (MAX_BEATS + 1))
+    with pytest.raises(ValidationError):
+        _manifest(beats=[])
+    with pytest.raises(ValidationError):
+        _manifest(beats=[{**beat, "say": "x" * 401}])
+
+
+def test_lint_nudges_lines_toward_speech():
+    assert lint_line("") == ["The line is empty."]
+    assert any("filler" in n for n in lint_line("Now we open the invoice."))
+    assert any("Let's" in n for n in lint_line("Let's open the invoice."))
+    assert any("not where to click" in n for n in lint_line("Click on the button to save."))
+    assert any("URL" in n for n in lint_line("Open https://acme.test/invoices to start."))
+    assert any("caption" in n for n in lint_line("Type /approve in the box."))
+    assert lint_line("Type slash approve in the box.", caption="/approve") == []
+    assert lint_line("Send it, and Northwind gets a payment link.") == []
+
+
+def test_lint_warns_when_the_line_outruns_the_footage():
+    line = "Every invoice you send lives here, with its status, its due date and who owes you what."
+    assert speech_seconds(line) > 4
+    assert any("last frame will hold" in n for n in lint_line(line, footage_seconds=1.0))
+    assert not any("last frame will hold" in n for n in lint_line(line, footage_seconds=10.0))

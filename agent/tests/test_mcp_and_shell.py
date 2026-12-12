@@ -1,0 +1,83 @@
+"""The MCP surface coding agents see, and the shell route (`pfa call`) for agents without MCP."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from pfa import mcp_server
+
+
+async def test_tools_are_annotated_for_agents():
+    tools = await mcp_server.server.list_tools()
+    names = {t.name for t in tools}
+    assert len(tools) == 33
+    assert {"film_guide", "film_check", "film_start", "film_beat", "film_review", "film_upload", "film_finish",
+            "film_docs", "film_record_on_runner", "film_list"} <= names
+    for t in tools:
+        assert t.description, t.name
+        assert t.annotations is not None, t.name
+    read_only = {t.name for t in tools if t.annotations.read_only_hint}
+    assert {"film_guide", "film_check", "film_features", "film_list"} <= read_only
+    assert "film_upload" not in read_only and "film_start" not in read_only
+
+
+async def test_prompts_become_slash_commands():
+    prompts = {p.name: p for p in await mcp_server.server.list_prompts()}
+    assert set(prompts) == {"record_film", "films_needed", "docs_films", "launch_posts"}
+    out = await mcp_server.server.get_prompt("record_film", {"feature": "Recurring invoices"})
+    text = " ".join(m.content.text for m in out.messages)
+    assert "Recurring invoices" in text and "film_check" in text
+
+
+async def test_recording_tools_explain_what_to_do_first():
+    ok, text, images = await mcp_server.call("film_beat", {"say": "Too early."})
+    assert not ok and "Call film_start first" in text and images == []
+    ok, text, _ = await mcp_server.call("film_upload", {"confirm": "000000000000"})
+    assert not ok and "film_review" in text
+
+
+async def test_arguments_are_checked_like_mcp_does():
+    ok, text, _ = await mcp_server.call("film_start", {"kind": "mobile", "title": "x"})
+    assert not ok and "kind" in text
+
+
+async def test_guide_works_offline_and_says_how_to_sign_in():
+    ok, text, _ = await mcp_server.call("film_guide", {})
+    assert ok and "film_check" in text and "Not signed in" in text
+    ok, text, _ = await mcp_server.call("film_guide", {"topic": "electron"})
+    assert ok and "Desktop apps (Electron)" in text
+    ok, text, _ = await mcp_server.call("film_guide", {"topic": "nope"})
+    assert ok and "No topic" in text
+
+
+def _pfa(*args: str, home: Path, cwd: Path) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PFA_")}
+    env.update({"PFA_HOME": str(home), "PFA_DAEMON_IDLE": "60"})
+    return subprocess.run([sys.executable, "-m", "pfa", *args], cwd=cwd, env=env, capture_output=True, text=True,
+                          timeout=120, check=False)
+
+
+def test_shell_route_runs_the_same_tools_through_a_daemon(tmp_path: Path, repo: Path):
+    home = tmp_path / "pfa-home"
+    listed = _pfa("tools", home=home, cwd=repo)
+    assert listed.returncode == 0 and "film_start(kind, title" in listed.stdout
+    one = _pfa("tools", "film_beat", home=home, cwd=repo)
+    assert one.returncode == 0 and json.loads(one.stdout.split("Arguments (JSON schema):", 1)[1])["required"] == ["say"]
+    try:
+        res = _pfa("call", "film_guide", '{"topic": "limits"}', home=home, cwd=repo)
+        assert res.returncode == 0, res.stderr
+        assert "Limits of one take" in res.stdout
+        # The daemon keeps state between calls, exactly like an MCP session.
+        status = _pfa("daemon", "status", home=home, cwd=repo)
+        assert "No film is recording" in status.stdout
+        bad = _pfa("call", "film_beat", '{"say": "Too early."}', home=home, cwd=repo)
+        assert bad.returncode == 1 and "Call film_start first" in bad.stderr
+        notjson = _pfa("call", "film_guide", "{oops", home=home, cwd=repo)
+        assert notjson.returncode != 0 and "not valid JSON" in notjson.stderr
+    finally:
+        stopped = _pfa("daemon", "stop", home=home, cwd=repo)
+    assert "Stopped 1 daemon" in stopped.stdout
