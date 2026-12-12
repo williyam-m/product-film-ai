@@ -1,0 +1,13 @@
+{
+  "name": "acme-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A tiny Electron app for product-film-ai's desktop-app films and end-to-end tests.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^39.2.0"
+  }
+}

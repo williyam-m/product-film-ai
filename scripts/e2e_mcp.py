@@ -103,7 +103,7 @@ async def main() -> int:
         await call("film_still_accurate", {"filmId": film_id, "reason": "Only a copy fix in a part the film never visits."})
         await call("film_postable")
         await call("film_plan_posts", {"posts": [
-            {"film": film_id, "platform": "x", "text": f"Invoices in Acme now take 30 seconds, start to payment link."}]})
+            {"film": film_id, "platform": "x", "text": "Invoices in Acme now take 30 seconds, start to payment link."}]})
         await call("film_whoami")
         print(f"\nE2E OK · film {film_id}")
         Path("/tmp/pfa-e2e-film").write_text(film_id)

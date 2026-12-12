@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; style-src 'self'; script-src 'self'">
+  <title>Acme Tasks</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <div class="logo"><span class="mark">A</span> Acme Tasks</div>
+      <nav aria-label="Lists">
+        <button class="list active" data-list="today">Today <span class="count" data-count="today"></span></button>
+        <button class="list" data-list="upcoming">Upcoming <span class="count" data-count="upcoming"></span></button>
+        <button class="list" data-list="done">Done <span class="count" data-count="done"></span></button>
+      </nav>
+      <div class="me"><span class="avatar" id="avatar">?</span><span>Signed in as <b id="user">someone</b></span></div>
+    </aside>
+    <main>
+      <header class="top">
+        <div>
+          <h1 id="list-title">Today</h1>
+          <p class="muted" id="progress-text"></p>
+        </div>
+        <div class="ring" role="img" aria-label="Progress"><svg viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15.5"></circle><circle class="fg" id="ring" cx="18" cy="18" r="15.5"></circle></svg><span id="ring-label">0%</span></div>
+      </header>
+      <form id="add-form" class="add">
+        <input id="new-task" aria-label="New task" placeholder="Add a task, then press Enter" autocomplete="off">
+        <button type="submit" class="primary">Add task</button>
+      </form>
+      <ul id="tasks" class="tasks" aria-label="Tasks"></ul>
+      <footer class="foot">
+        <button id="share" class="ghost">Share list</button>
+        <span id="share-status" role="status" class="muted"></span>
+      </footer>
+    </main>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>
