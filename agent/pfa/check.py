@@ -119,6 +119,36 @@ def free_port(start: int = 5199) -> int:
         return s.getsockname()[1]
 
 
+def electron_binary(app_dir: Path) -> str | None:
+    """The Electron binary an app in ``app_dir`` would launch with.
+
+    Prefers the real binary from the ``electron`` npm package (``node_modules/electron/path.txt``)
+    over the ``.bin/electron`` Node wrapper, looking in the folder and up to three parents
+    (workspaces hoist node_modules), then on the PATH.
+    """
+    for base in [app_dir, *app_dir.parents][:4]:
+        pkg = base / "node_modules" / "electron"
+        path_txt = pkg / "path.txt"
+        if path_txt.exists():
+            exe = pkg / "dist" / path_txt.read_text().strip()
+            if exe.exists():
+                return str(exe)
+        for cand in (pkg / "dist" / "Electron.app" / "Contents" / "MacOS" / "Electron", pkg / "dist" / "electron",
+                     pkg / "dist" / "electron.exe", base / "node_modules" / ".bin" / "electron"):
+            if cand.exists():
+                return str(cand)
+    return shutil.which("electron")
+
+
+def electron_apps(repo: Path) -> list[Path]:
+    """Folders in the repo (two levels deep) whose node_modules has Electron installed."""
+    found = []
+    for pattern in ("node_modules/electron/package.json", "*/node_modules/electron/package.json",
+                    "*/*/node_modules/electron/package.json"):
+        found += [p.parent.parent.parent for p in repo.glob(pattern)]
+    return sorted(set(found))
+
+
 def chromium_available() -> bool:
     cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / "Library/Caches/ms-playwright")
     if not cache.exists():
@@ -224,18 +254,30 @@ def run_check(repo: Path, kind: str = "web", env_file: Path | None = None) -> di
         else:
             t_lines.append("Chromium missing: run `python -m playwright install chromium`.")
             t_status = "stop"
+    if kind == "electron":
+        apps = electron_apps(repo)
+        exe = electron_binary(apps[0] if apps else repo)
+        if exe:
+            where = ", ".join(str(a.relative_to(repo)) or "." for a in apps[:4]) if apps else None
+            t_lines.append(f"Electron found: {exe}" + (f" (apps: {where}; pass electron.appDir)." if where else "."))
+        else:
+            t_lines.append("No Electron binary in node_modules: run `npm install` in the app, or pass electron.executablePath "
+                           "(or attach to a build started with --remote-debugging-port).")
+            if t_status == "ok":
+                t_status = "check"
     rows.append(Row("Tools", t_status, t_lines))
 
     order = {"ok": 0, "check": 1, "stop": 2}
     worst = max(rows, key=lambda r: order[r.status]).status
-    tell = _what_to_tell(rows, worst)
-    return {"rows": [r.as_dict() for r in rows], "overall": worst, "demo_port": demo_port, "tell": tell}
+    dict_rows = [r.as_dict() for r in rows]
+    return {"rows": dict_rows, "overall": worst, "demo_port": demo_port, "tell": what_to_tell(dict_rows, worst)}
 
 
-def _what_to_tell(rows: list[Row], worst: str) -> str:
+def what_to_tell(rows: list[dict], worst: str) -> str:
+    """What the agent says to its person before it starts anything."""
     if worst == "ok":
         return "Everything is local and in test mode. You may carry on without asking."
-    items = [f"{r.name}: {r.lines[0] if r.lines else r.status}" for r in rows if r.status != "ok"]
+    items = [f"{r['name']}: {r['lines'][0] if r['lines'] else r['status']}" for r in rows if r["status"] != "ok"]
     head = (
         "STOP and ask your person before starting anything:"
         if worst == "stop"

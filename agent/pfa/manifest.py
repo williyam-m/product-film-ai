@@ -22,8 +22,8 @@ MAX_TITLE_CHARS = 120
 MAX_DURATION_S = 600
 MAX_STEPS_PER_BEAT = 24
 
-Kind = Literal["web", "terminal"]
-FrameStyle = Literal["browser", "terminal", "none"]
+Kind = Literal["web", "terminal", "electron"]
+FrameStyle = Literal["browser", "terminal", "window", "none"]
 
 
 class _Model(BaseModel):
@@ -137,6 +137,8 @@ class Manifest(_Model):
     persona_swaps: int = 0
     git: GitInfo = Field(default_factory=GitInfo)
     film_id: str | None = Field(None, description="Re-record: the film this take becomes a new version of.")
+    brand_id: str | None = Field(None, description="The brand to file the film under (else the request's, the repo's or the token's).")
+    request_id: str | None = Field(None, description="The Record request (req_...) this take answers, from the prompt.")
     feature_ids: list[str] = Field(default_factory=list, max_length=8)
     docs_section_ids: list[str] = Field(default_factory=list, max_length=24)
     watch_paths: list[str] = Field(default_factory=list, max_length=32)

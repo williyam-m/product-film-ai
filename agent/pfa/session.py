@@ -101,6 +101,8 @@ class SessionManager:
                     "A film is already recording. Call film_review/film_upload, or film_finish to close it."
                 )
             kind = args.get("kind") or "web"
+            if kind not in ("web", "terminal", "electron"):
+                raise SessionError(f"kind is web, electron or terminal, not {kind!r}.")
             title = (args.get("title") or "").strip()
             if not title:
                 raise SessionError("title is required: the title card's headline.")
@@ -353,7 +355,7 @@ class SessionManager:
             Check(name="Length", status="ok" if t <= MAX_DURATION_S else "fail", detail=f"{t:.1f}s of footage."),
         ]
         vw, vh = sess.recorder.viewport
-        frame = "terminal" if sess.kind == "terminal" else (sess.options.get("frame") or "browser")
+        frame = {"terminal": "terminal", "electron": "window"}.get(sess.kind, sess.options.get("frame") or "browser")
         git_info = GitInfo(
             branch=gitutil.branch(sess.repo_dir),
             commit=gitutil.head_commit(sess.repo_dir),
@@ -379,6 +381,8 @@ class SessionManager:
                 persona_swaps=sess.persona_swaps,
                 git=git_info,
                 film_id=sess.options.get("filmId"),
+                brand_id=str(sess.options["brandId"]) if sess.options.get("brandId") else None,
+                request_id=sess.options.get("requestId"),
                 feature_ids=list(sess.options.get("featureIds") or [])[:8],
                 docs_section_ids=list(sess.options.get("docsSectionIds") or [])[:24],
                 watch_paths=list(sess.options.get("watchPaths") or [])[:32],
@@ -451,6 +455,9 @@ class SessionManager:
 
 
 def _display_host(sess: Session) -> str | None:
+    if sess.kind == "electron":
+        # The window frame shows the app's title, not a host.
+        return getattr(sess.recorder, "window_title", None) or sess.options.get("appName")
     if sess.kind != "web":
         return None
     web = sess.options.get("web") or {}

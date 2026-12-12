@@ -10,7 +10,11 @@ def make_recorder(kind: str, env: EnvResolver) -> Recorder:
         from .terminal import TerminalRecorder
 
         return TerminalRecorder(env)
-    raise StepError(f"Unsupported kind {kind!r}. product-film-ai records 'web' and 'terminal' apps.")
+    if kind == "electron":
+        from .electron import ElectronRecorder
+
+        return ElectronRecorder(env)
+    raise StepError(f"Unsupported kind {kind!r}. product-film-ai records 'web', 'electron' and 'terminal' apps.")
 
 
 __all__ = ["BeatResult", "EnvResolver", "Recorder", "Step", "StepError", "Target", "make_recorder"]

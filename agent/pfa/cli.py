@@ -5,10 +5,12 @@
     pfa login                     sign this machine in with a code you approve in the browser
     pfa doctor                    check ffmpeg, Chromium, the token and the server
     pfa check                     the safety checklist for the current repo
+    pfa tools [tool]              the film tools and their arguments (for agents without MCP)
+    pfa call <tool> [json|-]      call one tool; the recording stays open between calls
+    pfa daemon status|stop        the background process behind `pfa call`
     pfa run plan.json [--yes]     run a list of tool calls without an agent (CI, scripted re-records)
     pfa watch-comments <filmId>   print new team comments as they arrive (2 h max)
     pfa runner                    record films on request with this machine's coding agent
-    pfa call <tool> [json]        call one tool once and print the answer
     pfa skill | version
 """
 
@@ -45,7 +47,7 @@ def _merge_json(path: Path, key: str, entry: dict) -> None:
         try:
             data = json.loads(path.read_text() or "{}")
         except ValueError:
-            raise SystemExit(f"{path} is not valid JSON; not touching it. Add the server by hand (see `pfa install --print`).")
+            raise SystemExit(f"{path} is not valid JSON; not touching it. Add the server by hand (see `pfa install --print`).") from None
     data.setdefault(key, {})[SERVER_NAME] = entry
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n")
@@ -66,8 +68,9 @@ def add_to_client(client: str, project: Path | None) -> str:
         exe = shutil.which("claude")
         if not exe:
             return "claude: not found (skipped)"
-        subprocess.run([exe, "mcp", "remove", SERVER_NAME, "--scope", "user"], capture_output=True)
-        res = subprocess.run([exe, "mcp", "add", SERVER_NAME, "--scope", "user", "--", *cmd], capture_output=True, text=True)
+        subprocess.run([exe, "mcp", "remove", SERVER_NAME, "--scope", "user"], capture_output=True, check=False)
+        res = subprocess.run([exe, "mcp", "add", SERVER_NAME, "--scope", "user", "--", *cmd], capture_output=True, text=True,
+                             check=False)
         return "claude: added" if res.returncode == 0 else f"claude: failed ({res.stderr.strip()[:200]})"
     if client == "vscode":
         path = (project / ".vscode" / "mcp.json") if project else (_vscode_user_dir() / "mcp.json")
@@ -108,8 +111,10 @@ def print_setup() -> None:
     print("\nClaude Code:  claude mcp add product-film-ai --scope user -- " + shlex.join(cmd))
     print('VS Code (GitHub Copilot), .vscode/mcp.json:\n  {"servers": {"product-film-ai": {"type": "stdio", "command": '
           + json.dumps(cmd[0]) + ', "args": ' + json.dumps(cmd[1:]) + "}}}")
-    print('Cursor, ~/.cursor/mcp.json:\n  {"mcpServers": {"product-film-ai": {"command": ' + json.dumps(cmd[0]) + ', "args": ' + json.dumps(cmd[1:]) + "}}}")
+    print('Cursor, ~/.cursor/mcp.json:\n  {"mcpServers": {"product-film-ai": {"command": ' + json.dumps(cmd[0]) + ', "args": '
+          + json.dumps(cmd[1:]) + "}}}")
     print(f"Codex, ~/.codex/config.toml:\n  [mcp_servers.product-film-ai]\n  command = {json.dumps(cmd[0])}\n  args = {json.dumps(cmd[1:])}")
+    print("\nNo MCP? The same tools run from a shell: `pfa tools`, then `pfa call <tool> '<json>'`.")
 
 
 def cmd_install(a) -> int:
@@ -166,7 +171,7 @@ def cmd_login(a) -> int:
             import webbrowser
 
             webbrowser.open(start["verificationUrl"])
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - no browser on this machine: the URL is printed above
             pass
     deadline = time.time() + start["expiresIn"]
     while time.time() < deadline:
@@ -191,10 +196,10 @@ def cmd_doctor(a) -> int:
 
     ok = True
 
-    def row(name: str, good: bool, detail: str) -> None:
+    def row(name: str, good: bool, detail: str, required: bool = True) -> None:
         nonlocal ok
-        ok = ok and good
-        print(f"[{'ok' if good else 'FAIL'}] {name}: {detail}")
+        ok = ok and (good or not required)
+        print(f"[{'ok' if good else 'FAIL' if required else 'info'}] {name}: {detail}")
 
     row("python", sys.version_info >= (3, 11), platform.python_version())
     row("ffmpeg", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "install ffmpeg")
@@ -207,10 +212,12 @@ def cmd_doctor(a) -> int:
             row("server", True, f"{cfg.api_url} as {me['email']}")
         except ApiError as exc:
             row("server", False, str(exc))
+    agents = [n for n in ("claude", "codex", "copilot") if shutil.which(n)]
+    row("coding agents (runner)", bool(agents), ", ".join(agents) or "none on the PATH (only needed for `pfa runner`)", required=False)
     return 0 if ok else 1
 
 
-# ---------------------------------------------------------------------------- check / call / run
+# ---------------------------------------------------------------------------- check / tools / call / run
 def cmd_check(a) -> int:
     from .check import format_check, run_check
 
@@ -219,76 +226,102 @@ def cmd_check(a) -> int:
     return 0 if res["overall"] != "stop" else 2
 
 
-def _tool_dispatch():
-    from .tools import Toolbox
+def _schema(tool) -> dict:
+    """A tool's JSON schema (``input_schema`` in MCP SDK 2, ``inputSchema`` before)."""
+    return getattr(tool, "input_schema", None) or getattr(tool, "inputSchema", None) or {}
 
-    box = Toolbox()
 
-    async def call(name: str, args: dict):
-        snake = {
-            "film_guide": lambda: box.film_guide(args.get("topic"), args.get("repoDir")),
-            "film_app_notes": lambda: box.film_app_notes(args.get("appKey"), args.get("repoDir")),
-            "film_app_note_save": lambda: box.film_app_note_save(args["appKey"], args["body"], args.get("keep", "repo"), args.get("repoDir")),
-            "film_check": lambda: box.film_check(args.get("repoDir"), args.get("kind", "web"), args.get("envFile"), args.get("offline", False)),
-            "film_status": lambda: box.film_status(args["state"], args.get("reason"), args.get("note"), args.get("requestId"), args.get("agent"), args.get("repoDir")),
-            "film_features": lambda: box.film_features(args.get("without"), args.get("search"), args.get("limit", 10), args.get("brandId"), args.get("repoDir")),
-            "film_add_feature": lambda: box.film_add_feature(args["title"], args.get("description", ""), args.get("routes"), args.get("brandId")),
-            "film_docs": lambda: box.film_docs(args.get("sourceId"), args.get("brandId")),
-            "film_embed_docs": lambda: box.film_embed_docs(args.get("format"), args.get("sourceId"), args.get("brandId")),
-            "film_changes": lambda: box.film_changes(args["filmId"]),
-            "film_still_accurate": lambda: box.film_still_accurate(args["filmId"], args["reason"], args.get("checkedAt")),
-            "film_comments": lambda: box.film_comments(args["filmId"], args.get("includeResolved", False)),
-            "film_comments_watch": lambda: box.film_comments_watch(args["filmId"], args.get("cursor"), args.get("waitSeconds", 25), args.get("agent")),
-            "film_comment_reply": lambda: box.film_comment_reply(args["filmId"], args["commentId"], args["body"], args.get("resolve", False), args.get("agent")),
-            "film_share": lambda: box.film_share(args["filmId"], args.get("publish", False)),
-            "film_start": lambda: box.film_start(args),
-            "film_beat": lambda: box.film_beat(args),
-            "film_fill": lambda: box.film_fill(args["replacements"], args.get("wholeWords", True)),
-            "film_view": lambda: box.film_view(args.get("do")),
-            "film_discard_beat": lambda: box.film_discard_beat(args.get("beat")),
-            "film_worktree": lambda: box.film_worktree(args["ref"], args.get("repoDir")),
-            "film_temp_file": lambda: box.film_temp_file(args["path"]),
-            "film_review": lambda: box.film_review(),
-            "film_upload": lambda: box.film_upload(args["confirm"], args.get("waitSeconds", 240)),
-            "film_finish": lambda: box.film_finish(),
-            "film_postable": lambda: box.film_postable(args.get("brandId")),
-            "film_plan_posts": lambda: box.film_plan_posts(args["posts"], args.get("schedule", False), args.get("agent")),
-            "film_runners": lambda: box.film_runners(),
-            "film_record_on_runner": lambda: box.film_record_on_runner(
-                args.get("featureIds"), args.get("docsSectionIds"), args.get("filmId"), args.get("runnerId"),
-                args.get("agent"), args.get("repo"), args.get("instructions")),
-            "film_runner_job": lambda: box.film_runner_job(args.get("jobId")),
-            "film_stop_runner_job": lambda: box.film_stop_runner_job(args["jobId"]),
-            "film_whoami": lambda: box.film_whoami(),
-        }
-        if name not in snake:
-            raise SystemExit(f"Unknown tool {name}. Tools: {', '.join(snake)}")
-        return await snake[name]()
+def _signature(tool) -> str:
+    schema = _schema(tool)
+    required = set(schema.get("required") or [])
+    args = [p if p in required else f"{p}?" for p in schema.get("properties") or {}]
+    return f"{tool.name}({', '.join(args)})"
 
-    return box, call
+
+def cmd_tools(a) -> int:
+    from . import mcp_server
+
+    tools = asyncio.run(mcp_server.server.list_tools())
+    if a.tool:
+        t = next((t for t in tools if t.name == a.tool), None)
+        if not t:
+            print(f"No tool {a.tool!r}. Tools: {', '.join(t.name for t in tools)}", file=sys.stderr)
+            return 1
+        print(f"{_signature(t)}\n\n{t.description}\n\nArguments (JSON schema):")
+        print(json.dumps(_schema(t), indent=2))
+        return 0
+    print("product-film-ai tools. Call one with: pfa call <tool> '<json args>'  (pfa tools <tool> shows its arguments)\n")
+    for t in tools:
+        desc = (t.description or "").split(". ")[0].rstrip(".")
+        print(f"{_signature(t)}\n    {desc}.")
+    print("\nThe recording stays open between calls (a background daemon holds it); pictures are saved to files.")
+    return 0
+
+
+def _read_args(raw: str | None) -> dict:
+    if not raw:
+        return {}
+    text = sys.stdin.read() if raw == "-" else raw
+    try:
+        args = json.loads(text)
+    except ValueError as exc:
+        raise SystemExit(f"The arguments are not valid JSON: {exc}") from None
+    if not isinstance(args, dict):
+        raise SystemExit("The arguments must be a JSON object, e.g. '{\"topic\": \"web\"}'.")
+    return args
+
+
+def _print_result(ok: bool, text: str, images: list[str]) -> int:
+    print(text, file=sys.stdout if ok else sys.stderr)
+    for p in images:
+        print(f"Picture of the screen: {p}")
+    return 0 if ok else 1
 
 
 def cmd_call(a) -> int:
-    from .tools import ToolFailure
+    args = _read_args(a.json)
+    if a.no_daemon:
+        from . import daemon, mcp_server
 
-    args = json.loads(a.json) if a.json else {}
-    _, call = _tool_dispatch()
+        ok, text, images = asyncio.run(mcp_server.call(a.tool, args))
+        return _print_result(ok, text, daemon.save_images(a.tool, images))
+    from .daemon import DaemonError
+    from .daemon import call as daemon_call
+
     try:
-        text, _ = asyncio.run(call(a.tool, args))
-    except ToolFailure as exc:
+        out = daemon_call(a.tool, args)
+    except (DaemonError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    print(text)
+    return _print_result(bool(out.get("ok")), out.get("text", ""), out.get("images") or [])
+
+
+def cmd_daemon(a) -> int:
+    from . import daemon
+
+    if a.action == "run":
+        asyncio.run(daemon.serve(a.identity or daemon.identity()))
+        return 0
+    if a.action == "stop":
+        n = daemon.stop_all() if a.all else int(daemon.stop())
+        print(f"Stopped {n} daemon(s)." if n else "No pfa daemon was running.")
+        return 0
+    print(daemon.status())
     return 0
 
 
 def cmd_run(a) -> int:
     """Run a plan: {"calls": [{"tool": "film_start", "args": {...}}, ...]}. Review and upload are added if missing."""
-    from .tools import ToolFailure
+    from . import mcp_server
 
     plan = json.loads(Path(a.plan).read_text())
     calls = plan["calls"] if isinstance(plan, dict) else plan
-    box, call = _tool_dispatch()
+
+    async def call(name: str, args: dict) -> str:
+        ok, text, _ = await mcp_server.call(name, args)
+        if not ok:
+            raise RuntimeError(f"{name}: {text}")
+        return text
 
     async def go() -> int:
         try:
@@ -296,13 +329,10 @@ def cmd_run(a) -> int:
                 name, args = c["tool"], c.get("args") or {}
                 if name in ("film_upload", "film_finish"):
                     continue
-                text, _ = await call(name, args)
-                print(f"[{i}/{len(calls)}] {name}\n{text}\n")
-            names = [c["tool"] for c in calls]
-            if "film_review" not in names:
-                text, _ = await call("film_review", {})
-                print(f"film_review\n{text}\n")
-            r = box.sm.last_review
+                print(f"[{i}/{len(calls)}] {name}\n{await call(name, args)}\n")
+            if "film_review" not in [c["tool"] for c in calls]:
+                print(f"film_review\n{await call('film_review', {})}\n")
+            r = mcp_server.box.sm.last_review
             if not r or r["blocking"]:
                 print("The review blocked the upload.", file=sys.stderr)
                 return 2
@@ -314,14 +344,13 @@ def cmd_run(a) -> int:
                 if typed != r["code"]:
                     print("Not uploaded.")
                     return 1
-            text, _ = await call("film_upload", {"confirm": r["code"], "waitSeconds": a.wait})
-            print(f"film_upload\n{text}\n")
+            print(f"film_upload\n{await call('film_upload', {'confirm': r['code'], 'waitSeconds': a.wait})}\n")
             return 0
-        except ToolFailure as exc:
+        except RuntimeError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
         finally:
-            text, _ = await call("film_finish", {})
+            _, text, _ = await mcp_server.call("film_finish", {})
             print(f"film_finish\n{text}")
 
     return asyncio.run(go())
@@ -351,59 +380,25 @@ def cmd_watch_comments(a) -> int:
 
 
 # ---------------------------------------------------------------------------- runner
-DEFAULT_AGENT_CMDS = {
-    "claude": ["claude", "-p", "{prompt}", "--allowedTools", "mcp__product-film-ai", "Bash", "Read", "Write", "Edit"],
-    "codex": ["codex", "exec", "{prompt}"],
-    "copilot": ["copilot", "-p", "{prompt}", "--allow-all-tools"],
-}
-
-
 def cmd_runner(a) -> int:
-    api = Api()
-    agents = [n for n in DEFAULT_AGENT_CMDS if shutil.which(DEFAULT_AGENT_CMDS[n][0])]
-    if a.agent_cmd:
-        agents = ["custom"] + agents
-    repo = str(Path(a.repo).resolve())
-    r = api.post("runners", {"name": a.name or socket.gethostname().split(".")[0], "agents": agents, "repos": [repo]})
-    print(f"Runner {r['name']} [{r['id']}] online. Agents: {agents or 'none found'}. Repo: {repo}", flush=True)
-    while True:
-        try:
-            hb = api.post(f"runners/{r['id']}/heartbeat", {"agents": agents, "repos": [repo]})
-        except ApiError as exc:
-            print(f"heartbeat failed: {exc}", file=sys.stderr, flush=True)
-            time.sleep(15)
-            continue
-        job = hb.get("job")
-        if not job:
-            if a.once:
-                return 0
-            time.sleep(a.interval)
-            continue
-        print(f"Job {job['id']}: recording with {job['agent']}", flush=True)
-        template = shlex.split(a.agent_cmd) if a.agent_cmd else DEFAULT_AGENT_CMDS.get(job["agent"])
-        if not template:
-            api.patch(f"runner-jobs/{job['id']}", {"status": "failed", "error": f"No command for agent {job['agent']}"})
-            continue
-        argv = [part.replace("{prompt}", job["prompt"]) for part in template]
-        env = {**os.environ, "PFA_TOKEN": hb.get("token") or api.cfg.token or "", "PFA_API_URL": api.cfg.api_base_url}
-        api.patch(f"runner-jobs/{job['id']}", {"status": "running", "step": f"{job['agent']} is recording"})
-        try:
-            proc = subprocess.run(argv, cwd=job.get("repo") or repo, env=env, capture_output=True, text=True, timeout=a.timeout)
-            ok = proc.returncode == 0
-            err = "" if ok else (proc.stderr or proc.stdout)[-3000:]
-        except subprocess.TimeoutExpired:
-            ok, err = False, f"The agent did not finish within {a.timeout}s."
-        except OSError as exc:
-            ok, err = False, str(exc)
-        api.patch(f"runner-jobs/{job['id']}", {"status": "succeeded" if ok else "failed", "step": "done" if ok else "failed", "error": err})
-        print(f"Job {job['id']}: {'succeeded' if ok else 'failed'}", flush=True)
-        if a.once:
-            return 0 if ok else 1
+    from .runner import Runner
+
+    runner = Runner(Api(), [Path(r) for r in (a.repo or ["."])], name=a.name, agent_cmd=a.agent_cmd,
+                    interval=a.interval, timeout=a.timeout, once=a.once)
+    try:
+        return runner.run()
+    except ApiError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nRunner stopped.")
+        return 130
 
 
 # ---------------------------------------------------------------------------- main
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="pfa", description="product-film-ai: product films your coding agent records.")
+    p.add_argument("--version", action="version", version=f"pfa {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve", help="Run the MCP server on stdio.")
     s = sub.add_parser("install", help="Save a token and add the MCP server to your coding agents.")
@@ -420,27 +415,34 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("doctor", help="Check tools, token and server.")
     s = sub.add_parser("check", help="Safety checklist for a repo.")
     s.add_argument("--repo", default=".")
-    s.add_argument("--kind", default="web", choices=["web", "terminal"])
+    s.add_argument("--kind", default="web", choices=["web", "electron", "terminal"])
     s.add_argument("--env-file")
+    s = sub.add_parser("tools", help="List the film tools (or one tool's arguments).")
+    s.add_argument("tool", nargs="?")
+    s = sub.add_parser("call", help="Call one tool and print the answer (the recording stays open between calls).")
+    s.add_argument("tool")
+    s.add_argument("json", nargs="?", help="The arguments as a JSON object, or - to read them from stdin.")
+    s.add_argument("--no-daemon", action="store_true", help="Run in this process (nothing stays open afterwards).")
+    s = sub.add_parser("daemon", help="The background process behind `pfa call`.")
+    s.add_argument("action", choices=["status", "stop", "run"])
+    s.add_argument("--all", action="store_true", help="stop: every pfa daemon on this machine.")
+    s.add_argument("--identity", help=argparse.SUPPRESS)
     s = sub.add_parser("run", help="Run a plan of tool calls without an agent.")
     s.add_argument("plan")
     s.add_argument("--yes", action="store_true", help="Upload a clean take without asking.")
     s.add_argument("--no-upload", action="store_true")
     s.add_argument("--wait", type=int, default=300)
-    s = sub.add_parser("call", help="Call one tool and print the answer.")
-    s.add_argument("tool")
-    s.add_argument("json", nargs="?")
     s = sub.add_parser("watch-comments", help="Print new team comments on a film.")
     s.add_argument("film_id")
     s.add_argument("--hours", type=float, default=2.0)
     s.add_argument("--agent", default="coding agent")
     s = sub.add_parser("runner", help="Record films on request with this machine's coding agent.")
-    s.add_argument("--repo", default=".")
+    s.add_argument("--repo", action="append", help="A checkout to record in (repeat for several). Default: this folder.")
     s.add_argument("--name")
     s.add_argument("--agent-cmd", help="Command template, e.g. 'claude -p {prompt}'.")
     s.add_argument("--interval", type=int, default=10)
     s.add_argument("--timeout", type=int, default=3600)
-    s.add_argument("--once", action="store_true")
+    s.add_argument("--once", action="store_true", help="Check in once, run at most one job, then exit.")
     sub.add_parser("skill", help="Print the agent instructions.")
     sub.add_parser("version")
     a = p.parse_args(argv)
@@ -459,8 +461,8 @@ def main(argv: list[str] | None = None) -> int:
         print(__version__)
         return 0
     return {
-        "install": cmd_install, "login": cmd_login, "doctor": cmd_doctor, "check": cmd_check, "run": cmd_run,
-        "call": cmd_call, "watch-comments": cmd_watch_comments, "runner": cmd_runner,
+        "install": cmd_install, "login": cmd_login, "doctor": cmd_doctor, "check": cmd_check, "tools": cmd_tools,
+        "call": cmd_call, "daemon": cmd_daemon, "run": cmd_run, "watch-comments": cmd_watch_comments, "runner": cmd_runner,
     }[a.cmd](a)
 
 

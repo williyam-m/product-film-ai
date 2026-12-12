@@ -17,14 +17,18 @@ The usual order:
    Call film_status(waiting, needs_ok_on_check) while you wait, and film_status(continuing) after.
 3. Start a throwaway *demo instance* of the app yourself: a second copy on the free port film_check
    printed, with its own database seeded with made-up data. Never restart or reuse their dev server.
-4. film_start (kind, title, the demo instance URL, sign-in steps that run off camera).
+4. film_start (kind web, electron or terminal; title; how to reach the app; sign-in steps that run off camera).
+   Pass the prompt's requestId, and featureIds / docsSectionIds / filmId when it names them.
 5. film_beat, once per narrated line. Look at the picture each answer carries.
    film_view to look around or reset off camera, film_fill to swap real-looking data, film_discard_beat to redo.
 6. film_review. Fix whatever it blocks on, then film_upload with its confirmation code.
-7. film_finish (closes the browser, removes temp files and worktrees, checks the repo).
+7. film_finish (closes the browser, app or terminal, removes temp files and worktrees, checks the repo).
 8. film_app_note_save so the next film starts the same way. Stop the demo instance you started.
 
-Topics: overview, script, beats, web, terminal, data, docs, rerecord, comments, posts, limits.
+No MCP in this session? The same tools run from a shell: `pfa tools` lists them, `pfa call <tool> '<json>'`
+calls one, and the recording stays open between calls.
+
+Topics: overview, script, beats, web, electron, terminal, data, docs, rerecord, comments, posts, runners, limits.
 """
 
 TOPICS["script"] = """\
@@ -76,6 +80,24 @@ film_start {kind:"web", title, web:{appUrl, path?, signIn?:[steps], storageState
   (value = pixels), press (Enter, Meta+K), drag (target -> to), upload (value = file path), wait (ms or target).
 """
 
+TOPICS["electron"] = """\
+# Desktop apps (Electron)
+
+film_start {kind:"electron", title, appName?, electron:{appDir?, executablePath?, args?, env?, attach?, window?,
+            waitFor?, signIn?, allowHosts?, scratchProfile?}}
+
+* product-film-ai launches the app with the repo's own Electron (node_modules/electron) and a throwaway
+  profile, so no real sessions or settings show. appDir is the folder with the app's package.json; with
+  one Electron app in the repo you can leave it out. executablePath films a built app instead.
+* attach {port} films an app you started yourself with --remote-debugging-port=<port> (it keeps running).
+* window picks the window by part of its title or URL; waitFor waits for an element before recording.
+* Steps and targets are the web ones: click, type, press, select, scroll, drag, hover, wait... `open`
+  takes a #route or a full URL; otherwise click through the app's own navigation.
+* The frame shows the window's title; the outbound guard covers the window's requests, not what the
+  app's main process sends, so use test keys and a scratch data folder (pass it with args or env).
+* The window's size is the app's own: set it in the app (or with env the app reads) for a 16:10 frame.
+"""
+
 TOPICS["terminal"] = """\
 # Terminal and CLI tools
 
@@ -106,11 +128,15 @@ film_start refuses a data.url that is not on this machine unless data.allowRemot
 TOPICS["docs"] = """\
 # Films for the docs
 
-film_docs lists the docs sections that show something being done in the app and have no film yet,
-grouped into suggested films, each with its docsSectionIds. Record one film per suggestion: pass
-docsSectionIds to film_start and `docsSection` on the first beat that shows each section, so each
-section's embed starts at its own beat. Then film_embed_docs gives the snippet to paste under each
-heading in this repo's docs (mdx, html, gitbook, markdown or link). Embeds play the newest take forever.
+film_docs lists the films the docs need, each with its exact film_start arguments: first re-takes of
+films whose docs section changed since the take (they carry filmId), then new films page by page in
+the docs' own order, each covering up to six sections of one page. Record one film per entry: pass its
+arguments to film_start and `docsSection` on the first beat that shows each section, so each section's
+embed opens at its own line (embeds name the section, not a timestamp, so they survive re-records).
+
+Start ONE demo instance and reset its data before each film. Then film_embed_docs gives the snippet to
+paste under each heading in this repo's docs (mdx, html, gitbook, markdown or link), or one script tag
+(embed.js) that places every player on the live site by itself. Embeds play the newest take forever.
 """
 
 TOPICS["rerecord"] = """\
@@ -140,6 +166,19 @@ film_postable lists finished films and what was already posted. Write the posts 
 feature from the code. One hook line, what it does for the reader, the share link. X <= 280 chars,
 LinkedIn can be longer. film_plan_posts saves them as drafts on the Planner (schedule=true only when
 your person asked). Each post carries the film's 30-second social clip.
+"""
+
+TOPICS["runners"] = """\
+# Runners: films with nobody at the keyboard
+
+`pfa runner` in a checkout of the repo turns a machine into a runner: it picks up Record requests (from
+the web app, film_record_on_runner, auto-refresh of out-of-date films, or a merged pull request) and
+records each with that machine's coding agent (Claude Code, Codex, Copilot CLI or --agent-cmd).
+
+When you run as a runner's agent, nobody answers questions: if film_check reports a STOP row, call
+film_status(blocked, needs_ok_on_check) and stop. For a pull request with nothing a user can see, call
+film_status(blocked, nothing_to_show) with why, and record nothing. A take from a prompt token waits for
+a person to publish it, unless the request asked for it to go live (auto-refresh with auto-publish).
 """
 
 TOPICS["limits"] = """\

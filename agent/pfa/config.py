@@ -59,11 +59,12 @@ def load_config() -> Config:
     return cfg
 
 
-def save_config(cfg: Config) -> Path:
-    home = pfa_home()
+def save_config(cfg: Config, home: Path | None = None) -> Path:
+    """Write the config (folder 0700, file 0600) to ``home`` (default: this machine's pfa home)."""
+    home = home or pfa_home()
     home.mkdir(parents=True, exist_ok=True)
     os.chmod(home, 0o700)
-    path = config_path()
+    path = home / "config.json"
     data = {
         "token": cfg.token,
         "apiBaseUrl": cfg.api_base_url,

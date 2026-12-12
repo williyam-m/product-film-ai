@@ -122,3 +122,19 @@ class SecretScanner:
         for where, text in items:
             out.extend(self.scan(text, where))
         return out
+
+
+def redact(text: str, scanner: SecretScanner | None = None) -> str:
+    """``text`` with every known secret format (and the scanner's env values) blanked out.
+
+    Used on logs that leave the machine (a runner's agent output), where blocking is not an
+    option but a key must never travel.
+    """
+    if not text:
+        return text
+    for kind, pattern in PATTERNS:
+        text = pattern.sub(f"[redacted {kind}]", text)
+    if scanner:
+        for name, value in sorted(scanner.env_values.items(), key=lambda kv: -len(kv[1])):
+            text = text.replace(value, f"[redacted {name}]")
+    return text

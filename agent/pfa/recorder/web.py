@@ -164,7 +164,8 @@ class WebRecorder(Recorder):
 
     # ---------------------------------------------------------------- capture
     async def _start_screencast(self) -> None:
-        self._cdp = await self._context.new_cdp_session(self.page)
+        if self._cdp is None:
+            self._cdp = await self._context.new_cdp_session(self.page)
 
         def on_frame(ev: dict) -> None:
             ts = ev.get("metadata", {}).get("timestamp") or time.time()
@@ -288,8 +289,7 @@ class WebRecorder(Recorder):
         if a == "open":
             if not value:
                 raise StepError("open needs a value: a path like /invoices or a full URL.")
-            url = value if value.startswith(("http://", "https://")) else urljoin(self.app_url, value)
-            await p.goto(url, wait_until="domcontentloaded")
+            await p.goto(self._open_url(value), wait_until="domcontentloaded")
         elif a in ("click", "dblclick", "hover"):
             if not step.target:
                 raise StepError(f"{a} needs a target.")
@@ -421,7 +421,7 @@ class WebRecorder(Recorder):
         t1 = time.time()
         await asyncio.sleep(0.12)  # let the last screencast frames arrive
         start, times, frames = self.buffer.close_window()
-        keep = [(t, f) for t, f in zip(times, frames) if t <= t1]
+        keep = [(t, f) for t, f in zip(times, frames, strict=True) if t <= t1]
         return BeatResult(
             t0=start,
             t1=t1,
@@ -430,8 +430,16 @@ class WebRecorder(Recorder):
             steps=events,
             screen_text=await self.screen_text(),
             focus=focus_box,
-            url_path=urlparse(self.page.url).path or "/",
+            url_path=self._url_path(),
         )
+
+    def _url_path(self) -> str | None:
+        """The path the address bar shows for this beat."""
+        return urlparse(self.page.url).path or "/"
+
+    def _open_url(self, value: str) -> str:
+        """Where an ``open`` step goes: a full URL as is, a path against the demo instance."""
+        return value if value.startswith(("http://", "https://")) else urljoin(self.app_url, value)
 
     async def run_off_camera(self, steps: list[Step]) -> None:
         for i, step in enumerate(steps):

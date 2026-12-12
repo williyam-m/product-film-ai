@@ -37,7 +37,9 @@ class Api:
         return bool(self.cfg.token)
 
     def _headers(self, auth: bool = True) -> dict[str, str]:
-        h = {"Accept": "application/json", "User-Agent": "pfa-agent/0.1"}
+        from . import __version__
+
+        h = {"Accept": "application/json", "User-Agent": f"pfa-agent/{__version__}"}
         if auth:
             if not self.cfg.token:
                 raise NotConfigured()
@@ -80,10 +82,13 @@ class Api:
         return self.request("PATCH", path, json=json, **kw)
 
     def upload_take(self, manifest_path: Path, footage_path: Path, poster_path: Path) -> dict:
+        """Upload a reviewed take. The machine's default brand goes along as a hint; the manifest's
+        brandId, its Record request and the repo's git remote take precedence on the server."""
         with open(manifest_path, "rb") as m, open(footage_path, "rb") as f, open(poster_path, "rb") as p:
             files = {
                 "manifest": ("manifest.json", m, "application/json"),
                 "footage": ("footage.mp4", f, "video/mp4"),
                 "poster": ("poster.jpg", p, "image/jpeg"),
             }
-            return self.request("POST", "takes", files=files, timeout=600)
+            data = {"brand": str(self.cfg.brand_id)} if self.cfg.brand_id else None
+            return self.request("POST", "takes", files=files, data=data, timeout=600)

@@ -1,8 +1,10 @@
 """Every film tool, as plain async methods.
 
-The MCP server (``pfa serve``) exposes these to coding agents; ``pfa run plan.json`` calls
-them without an agent (CI, scripted re-records). Methods return ``(text, image_jpeg|None)``.
-Failures raise :class:`ToolFailure` with a message written for the agent to act on.
+The MCP server (``pfa serve``) exposes these to coding agents. The shell route (``pfa call``
+through the local daemon) and ``pfa run plan.json`` go through the MCP server's own
+``call_tool``, so every route validates arguments the same way. Methods return
+``(text, image_jpeg|None)``. Failures raise :class:`ToolFailure` with a message written for
+the agent to act on.
 """
 
 from __future__ import annotations
@@ -34,6 +36,11 @@ def _j(data: Any) -> str:
 def _repo_remote(repo_dir: str | None) -> str | None:
     root = gitutil.repo_root(Path(repo_dir or os.getcwd()).expanduser())
     return gitutil.remote_url(root) if root else None
+
+
+def _mmss(seconds: float | None) -> str:
+    s = int(seconds or 0)
+    return f"{s // 60}:{s % 60:02d}"
 
 
 class Toolbox:
@@ -71,7 +78,8 @@ class Toolbox:
                     ctx = await asyncio.to_thread(self.api.get, "agent/context", params=self._brand_params(None, repo_dir))
                     text += (
                         f"\n\n# Account\nBrand: {ctx['brand']['name']} (id {ctx['brand']['id']}) · {ctx['films']} film(s), "
-                        f"{ctx['stale']} stale · {ctx['featuresWithoutFilm']} feature(s) without a film · token: {ctx['token']['kind']}."
+                        f"{ctx['stale']} out of date · {ctx['featuresWithoutFilm']} feature(s) without a film · "
+                        f"token: {ctx['token']['kind']} · {ctx['limits'].get('uploadsLeftThisHour', '?')} upload(s) left this hour."
                     )
                 except ApiError as exc:
                     text += f"\n\n# Account\nCould not reach the server: {exc}"
@@ -98,6 +106,8 @@ class Toolbox:
                          offline: bool = False) -> Result:
         repo = Path(repo_dir or os.getcwd()).expanduser().resolve()
         result = await asyncio.to_thread(check_mod.run_check, repo, kind, Path(env_file).expanduser() if env_file else None)
+        if not offline:
+            result = await self._server_row(result, repo_dir)
         self.sm.last_check = result
         if self.api.configured and not offline:
             summary = {r["name"]: r["status"] for r in result["rows"]}
@@ -108,9 +118,30 @@ class Toolbox:
                 pass
         return check_mod.format_check(result), None
 
+    async def _server_row(self, result: dict, repo_dir: str | None) -> dict:
+        """The product-film-ai row: signed in, which brand, uploads left this hour."""
+        if not self.api.configured:
+            row = {"name": "product-film-ai", "status": "stop",
+                   "lines": ["Not signed in on this machine: run `pfa login` (or `pfa install --token <token>`)."]}
+        else:
+            try:
+                ctx = await asyncio.to_thread(self.api.get, "agent/context", params=self._brand_params(None, repo_dir))
+                left = ctx["limits"].get("uploadsLeftThisHour")
+                row = {"name": "product-film-ai", "status": "ok" if left != 0 else "stop", "lines": [
+                    f"Signed in ({ctx['token']['kind']} token) · brand {ctx['brand']['name']} (id {ctx['brand']['id']}).",
+                    f"{left} upload(s) left this hour." if left is not None else "Uploads: no limit reported.",
+                ]}
+            except ApiError as exc:
+                row = {"name": "product-film-ai", "status": "stop", "lines": [f"The server refused or is unreachable: {exc}"]}
+        rows = result["rows"] + [row]
+        order = {"ok": 0, "check": 1, "stop": 2}
+        worst = max(rows, key=lambda r: order[r["status"]])["status"]
+        return {**result, "rows": rows, "overall": worst, "tell": check_mod.what_to_tell(rows, worst)}
+
     async def film_status(self, state: str, reason: str | None = None, note: str | None = None,
                           request_id: str | None = None, agent: str | None = None, repo_dir: str | None = None) -> Result:
-        body = {"state": state, "reason": reason or "", "note": note or "", "requestId": request_id, "agent": agent or "",
+        body = {"state": state, "reason": reason or "", "note": note or "",
+                "requestId": request_id or os.environ.get("PFA_REQUEST_ID"), "agent": agent or "",
                 **self._brand_params(None, repo_dir)}
         out = await asyncio.to_thread(self._call, self.api.post, "agent/status", body)
         return f"Status sent: {out['state']}{' (' + out['reason'] + ')' if out.get('reason') else ''}. Your person sees it on the Films page.", None
@@ -131,30 +162,59 @@ class Toolbox:
         return ("Features, newest first:\n" + "\n".join(lines)) if out["features"] else lines[-1].strip() + "\nNo features yet: add one with film_add_feature.", None
 
     async def film_add_feature(self, title: str, description: str = "", routes: list[str] | None = None,
-                               brand_id: str | None = None) -> Result:
+                               brand_id: str | None = None, repo_dir: str | None = None) -> Result:
         body = {"title": title, "description": description, "routes": routes or [], "source": "agent"}
         if brand_id or self.api.cfg.brand_id:
             body["brand"] = brand_id or self.api.cfg.brand_id
+        elif remote := _repo_remote(repo_dir):
+            body["repoRemote"] = remote
         f = await asyncio.to_thread(self._call, self.api.post, "features", body)
         return f"Feature added: {f['title']} [{f['id']}]. Pass featureIds: [\"{f['id']}\"] to film_start.", None
 
-    async def film_docs(self, source_id: str | None = None, brand_id: str | None = None) -> Result:
-        params = {**self._brand_params(brand_id, None)}
+    async def film_list(self, stale: bool = False, search: str | None = None, limit: int = 20,
+                        brand_id: str | None = None, repo_dir: str | None = None) -> Result:
+        params = {**self._brand_params(brand_id, repo_dir)}
+        if stale:
+            params["stale"] = "1"
+        if search:
+            params["search"] = search
+        out = await asyncio.to_thread(self._call, self.api.get, "films", params=params)
+        if not out:
+            return ("No out-of-date films." if stale else "No films yet. Record one with film_start."), None
+        lines = []
+        for f in out[: max(1, min(limit, 50))]:
+            line = f"- {f['title']} [{f['id']}] {f['status']} · {_mmss(f['duration'])} · {f['visibility']} · {f['share_url']}"
+            if f.get("stale"):
+                line += " · OUT OF DATE (film_changes to see why)"
+            lines.append(line)
+        tail = ("\nFor each: film_changes(filmId), then film_still_accurate or a new take with filmId."
+                if stale else "\nA new take of a film: film_start with its filmId.")
+        return ("Out-of-date films:\n" if stale else "Films, newest first:\n") + "\n".join(lines) + tail, None
+
+    async def film_docs(self, source_id: str | None = None, brand_id: str | None = None, repo_dir: str | None = None) -> Result:
+        params = {**self._brand_params(brand_id, repo_dir)}
         if source_id:
             params["sourceId"] = source_id
         out = await asyncio.to_thread(self._call, self.api.get, "docs/todo", params=params)
         srcs = "\n".join(
-            f"- {s['url']} [{s['id']}] {s['status']}: {s['sections']['show_action']} of {s['sections']['total']} sections show something being done, {s['sections']['with_film']} have a film"
+            f"- {s['url']} [{s['id']}] {s['status']}: {s['sections']['show_action']} of {s['sections']['total']} sections show "
+            f"something being done, {s['sections']['with_film']} have a film"
             for s in out["sources"]
-        ) or "No docs connected. Your person can connect them on the Docs page (or POST docs/sources)."
-        todo = "\n".join(
-            f"{i}. {s['title']} — {len(s['docsSectionIds'])} section(s): {'; '.join(s['sections'][:6])}\n   film_start(..., docsSectionIds={json.dumps(s['docsSectionIds'])})"
-            for i, s in enumerate(out["toRecord"], 1)
-        )
-        return f"Docs sites:\n{srcs}\n\nFilms to record ({len(out['toRecord'])}):\n{todo or 'None: every section that shows an action has a film.'}\n\n{out['howTo']}", None
+        ) or "No docs connected. Your person can connect them on the Docs page (or POST docs/sources). Record the app's main flow instead."
+        c = out.get("counts") or {}
+        states = (f"Sections: {c.get('covered', 0)} covered · {c.get('in_progress', 0)} in progress · "
+                  f"{c.get('docs_changed', 0)} docs changed · {c.get('unfinished', 0)} unfinished · {c.get('no_video', 0)} no video")
+        todo = []
+        for i, item in enumerate(out["toRecord"], 1):
+            head = f"{i}. [re-take] {item['title']} — {item.get('reason', '')}" if item["kind"] == "retake" else (
+                f"{i}. {item['title']} — {len(item['sections'])} section(s): {'; '.join(item['sections'][:6])}")
+            todo.append(f"{head}\n   film_start arguments: {json.dumps(item['start'])}")
+        body = "\n".join(todo) or "None: every section that shows an action has a current film."
+        return f"Docs sites:\n{srcs}\n{states}\n\nFilms to record ({len(out['toRecord'])}):\n{body}\n\n{out['howTo']}", None
 
-    async def film_embed_docs(self, format: str | None = None, source_id: str | None = None, brand_id: str | None = None) -> Result:
-        params = {**self._brand_params(brand_id, None)}
+    async def film_embed_docs(self, format: str | None = None, source_id: str | None = None, brand_id: str | None = None,
+                              repo_dir: str | None = None) -> Result:
+        params = {**self._brand_params(brand_id, repo_dir)}
         if format:
             params["format"] = format
         if source_id:
@@ -164,8 +224,10 @@ class Toolbox:
         for page in out["pages"]:
             parts.append(f"## {page['page']}")
             for e in page["embeds"]:
-                parts.append(f"Under '{e['heading']}':\n{e['snippet']}")
-        return ("\n\n".join(parts) or "No finished docs films yet.") + f"\n\n{out['howTo']}", None
+                parts.append(f"Under '{e['heading']}' ({e['format']}):\n{e['snippet']}")
+        if out.get("private"):
+            parts.append(f"Left out (private films play in no embed): {', '.join(out['private'])}")
+        return ("\n\n".join(parts) or "No finished docs films yet.") + f"\n\nOne script instead: {out['script']}\n{out['howTo']}", None
 
     async def film_changes(self, film_id: str) -> Result:
         out = await asyncio.to_thread(self._call, self.api.get, f"films/{film_id}/changes")
@@ -210,14 +272,18 @@ class Toolbox:
 
     # ------------------------------------------------------------------ recording
     async def film_start(self, args: dict) -> Result:
+        args = dict(args)
+        if not args.get("requestId") and os.environ.get("PFA_REQUEST_ID"):
+            args["requestId"] = os.environ["PFA_REQUEST_ID"]  # set by `pfa runner` for the job it runs
         try:
             sess, warnings = await self.sm.start(args)
         except SessionError as exc:
             raise ToolFailure(str(exc))
         shot = await sess.recorder.screenshot()
+        guard = "on (the app's windows)" if sess.kind in ("web", "electron") else "n/a"
         lines = [
             f"Recording started: a {sess.kind} film \"{sess.title}\".",
-            f"Persona: {sess.persona_swaps} swap(s) on screen. Outbound guard: {'on' if sess.kind == 'web' else 'n/a'}.",
+            f"Persona: {sess.persona_swaps} swap(s) on screen. Outbound guard: {guard}.",
         ]
         lines += [f"Warning: {w}" for w in warnings]
         lines.append("Now record one film_beat per narrated line. The picture is the screen as the first beat will start.")
@@ -347,15 +413,15 @@ class Toolbox:
         return "\n".join(lines), None
 
     # ------------------------------------------------------------------ posts & runners
-    async def film_postable(self, brand_id: str | None = None) -> Result:
-        out = await asyncio.to_thread(self._call, self.api.get, "posts/postable", params=self._brand_params(brand_id, None))
+    async def film_postable(self, brand_id: str | None = None, repo_dir: str | None = None) -> Result:
+        out = await asyncio.to_thread(self._call, self.api.get, "posts/postable", params=self._brand_params(brand_id, repo_dir))
         if not out["films"]:
             return "No finished films yet.", None
         lines = []
         for f in out["films"]:
             lines.append(f"- {f['title']} [{f['film']}] {f['shareUrl']} · clip {'ready' if f['socialClipReady'] else 'missing'} · "
                          f"{len(f['posts'])} post(s) · lines: {' / '.join(f['lines'][:6])}")
-        lines.append(f"\nPost webhook {'configured' if out['postWebhookConfigured'] else 'NOT configured (Settings > Integrations)'}.")
+        lines.append(f"\nPost webhook {'configured' if out['postWebhookConfigured'] else 'NOT configured (Brand & look > Integrations)'}.")
         return "\n".join(lines) + "\n" + out["howTo"], None
 
     async def film_plan_posts(self, posts: list[dict], schedule: bool = False, agent: str | None = None) -> Result:
@@ -367,7 +433,10 @@ class Toolbox:
         out = await asyncio.to_thread(self._call, self.api.get, "runners")
         if not out:
             return "No runners. Start one on a machine with `pfa runner` (it records with that machine's coding agent).", None
-        return "\n".join(f"- {r['name']} [{r['id']}] {'online' if r['online'] else 'offline'} · agents {r['agents']} · repos {r['repos']}" for r in out), None
+        return "\n".join(
+            f"- {r['name']} [{r['id']}] {'online' if r['online'] else 'offline'}{'' if r['enabled'] else ' (paused)'} · "
+            f"agents {r['agents']} · repos {r['repos']}" for r in out
+        ), None
 
     async def film_record_on_runner(self, feature_ids: list[str] | None = None, docs_section_ids: list[str] | None = None,
                                     film_id: str | None = None, runner_id: str | None = None, agent: str | None = None,
@@ -375,13 +444,20 @@ class Toolbox:
         body = {"featureIds": feature_ids or [], "docsSectionIds": docs_section_ids or [], "film": film_id, "runner": runner_id,
                 "agent": agent, "repo": repo, "instructions": instructions or ""}
         out = await asyncio.to_thread(self._call, self.api.post, "runner-jobs", body)
-        return f"Queued job {out['id']} on runner {out['runner']}. Follow it with film_runner_job.", None
+        return f"Queued job {out['id']} on runner {out['runner_name']}. Follow it with film_runner_job.", None
 
     async def film_runner_job(self, job_id: str | None = None) -> Result:
         if job_id:
-            out = await asyncio.to_thread(self._call, self.api.get, f"runner-jobs/{job_id}")
-            return _j(out), None
-        return _j(await asyncio.to_thread(self._call, self.api.get, "runner-jobs")), None
+            j = await asyncio.to_thread(self._call, self.api.get, f"runner-jobs/{job_id}")
+            text = (f"Job {j['id']} on {j['runner_name']} ({j['agent']}): {j['status']} · {j['step']}"
+                    + (f"\nError: {j['error']}" if j.get("error") else "")
+                    + (f"\nFilm: {j['studio_url']}" if j.get("studio_url") else "")
+                    + (f"\nLast output:\n{j['log'][-1500:]}" if j.get("log") else ""))
+            return text, None
+        jobs = await asyncio.to_thread(self._call, self.api.get, "runner-jobs")
+        if not jobs:
+            return "No runner jobs yet.", None
+        return "\n".join(f"- {j['id']} {j['status']} · {j['runner_name']} · {j['step']}" for j in jobs[:20]), None
 
     async def film_stop_runner_job(self, job_id: str) -> Result:
         out = await asyncio.to_thread(self._call, self.api.post, f"runner-jobs/{job_id}")
@@ -391,3 +467,4 @@ class Toolbox:
         out = await asyncio.to_thread(self._call, self.api.get, "me")
         brands = ", ".join(f"{b['name']} ({b['id']})" for b in out["brands"])
         return f"{out['email']} · workspace {out['workspace']['name']} · brands: {brands} · server {self.api.cfg.api_url}", None
+

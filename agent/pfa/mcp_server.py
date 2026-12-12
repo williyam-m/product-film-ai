@@ -1,16 +1,19 @@
 """``pfa serve``: the product-film-ai MCP server (stdio) for Claude Code, Copilot, Cursor, Codex...
 
 Every recording tool answers with a picture of the screen, so the agent sees its footage.
+The same tools are callable from a shell (``pfa call``) for agents without MCP.
 """
 
 from __future__ import annotations
 
+import base64
 import sys
 import traceback
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__
@@ -19,15 +22,22 @@ from .tools import Result, Toolbox, ToolFailure
 
 INSTRUCTIONS = """\
 product-film-ai turns the app on this machine into narrated product and feature films.
-You drive a throwaway demo instance of the app with these tools; the server adds voice,
-captions, cursor, zoom, music and the brand's look. Start with film_guide.
-Typical run: film_guide, film_check (tell your person what it found), film_start,
-film_beat x N, film_review, film_upload, film_finish, film_app_note_save."""
+You drive a throwaway demo instance of the app with these tools and write the voiceover
+yourself; the server adds voice, captions, cursor, zoom, music and the brand's look.
+Start with film_guide. Typical run: film_guide, film_check (tell your person what it found),
+film_start, film_beat x N, film_review, film_upload, film_finish, film_app_note_save.
+Pass the prompt's requestId (and featureIds/docsSectionIds/filmId) to film_start."""
 
-server = MCPServer(name="product-film-ai", version=__version__, instructions=INSTRUCTIONS)
+server = MCPServer(name="product-film-ai", version=__version__, instructions=INSTRUCTIONS,
+                   website_url="https://github.com/product-film-ai/product-film-ai")
 box = Toolbox()
 # Declaring content blocks as the return type makes the SDK send text + image blocks, not JSON.
 Content = list[str | Image]
+
+READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+RECORD = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
+
 
 def _out(res: Result) -> Content:
     text, img = res
@@ -57,6 +67,26 @@ class WebOptions(BaseModel):
     width: int | None = Field(None, description="Viewport width in CSS px (default 1280).")
     height: int | None = Field(None, description="Viewport height in CSS px (default 800).")
     colorScheme: Literal["light", "dark"] | None = None
+
+
+class ElectronAttach(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    port: int | None = Field(None, description="The app's --remote-debugging-port.")
+    cdpUrl: str | None = Field(None, description="Or the full DevTools URL, e.g. http://127.0.0.1:9222.")
+
+
+class ElectronOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    appDir: str | None = Field(None, description="The Electron app's folder (its package.json). Launched with the repo's own electron.")
+    executablePath: str | None = Field(None, description="Or a built app's binary.")
+    args: list[str] | None = Field(None, description="Extra command-line arguments for the app.")
+    env: dict[str, str] | None = Field(None, description="Extra env vars; values may use $env:NAME.")
+    attach: ElectronAttach | None = Field(None, description="Film an app you started yourself with --remote-debugging-port.")
+    window: str | None = Field(None, description="Which window to film: part of its title or URL. Default: the first.")
+    waitFor: Target | None = Field(None, description="Wait for this element before recording starts.")
+    signIn: list[Step] | None = Field(None, description="Steps run off camera before recording.")
+    allowHosts: list[str] | None = None
+    scratchProfile: bool | None = Field(None, description="Launch with a throwaway user-data dir (default true).")
 
 
 class TerminalOptions(BaseModel):
@@ -108,31 +138,35 @@ def _dump(m: BaseModel | None) -> dict | None:
     return m.model_dump(exclude_none=True, by_alias=True) if m else None
 
 
+Kind = Literal["web", "terminal", "electron"]
+
+
 # ---------------------------------------------------------------------------- before recording
-@server.tool(description="product-film-ai's guide to recording a film: the voiceover, beats, web and terminal apps, data, docs films, re-records, comments, posts. Lists this repo's app notes. Call it first.")
+@server.tool(annotations=READ, description="product-film-ai's guide to recording a film: the voiceover, beats, web, Electron and terminal apps, data, docs films, re-records, comments, posts. Lists this repo's app notes. Call it first.")
 async def film_guide(topic: str | None = None, repoDir: str | None = None) -> Content:
     return await _run(box.film_guide(topic, repoDir))
 
 
-@server.tool(description="What earlier films saved about starting this repo's apps (.pfa/apps and .pfa/local). Show your person each command before running it.")
+@server.tool(annotations=READ, description="What earlier films saved about starting this repo's apps (.pfa/apps and .pfa/local). Show your person each command before running it.")
 async def film_app_notes(appKey: str | None = None, repoDir: str | None = None) -> Content:
     return await _run(box.film_app_notes(appKey, repoDir))
 
 
-@server.tool(description="Save or replace the note on starting one app for a film: commands with placeholders, variable NAMES (never values), ports, dev sign-in path, what to avoid. Refused if it looks like a secret. keep='repo' to commit and share, 'local' for this machine only. Ask first in a public repo.")
+@server.tool(annotations=WRITE, description="Save or replace the note on starting one app for a film: commands with placeholders, variable NAMES (never values), ports, dev sign-in path, what to avoid. Refused if it looks like a secret. keep='repo' to commit and share, 'local' for this machine only. Ask first in a public repo.")
 async def film_app_note_save(appKey: str, body: str, keep: Literal["repo", "local"] = "repo", repoDir: str | None = None) -> Content:
     return await _run(box.film_app_note_save(appKey, body, keep, repoDir))
 
 
-@server.tool(description="Read-only safety checklist before starting a demo instance: repo, data, queues, server keys, ports, tools. Reads env names and hosts, never values. Tell your person what it says; wait for their OK on 'check' or 'stop' rows. Run again after you make a demo env file.")
-async def film_check(repoDir: str | None = None, kind: Literal["web", "terminal"] = "web", envFile: str | None = None, offline: bool = False) -> Content:
+@server.tool(annotations=READ, description="Read-only safety checklist before starting a demo instance: repo, data, queues, server keys, ports, tools, and the product-film-ai account. Reads env names and hosts, never values. Tell your person what it says; wait for their OK on 'check' or 'stop' rows. Run again after you make a demo env file.")
+async def film_check(repoDir: str | None = None, kind: Kind = "web", envFile: str | None = None, offline: bool = False) -> Content:
     return await _run(box.film_check(repoDir, kind, envFile, offline))
 
 
-@server.tool(description="Tell your person (on their Films page) whether you carry on by yourself, are waiting for them, or are stuck, and why. Call it whenever you stop for them before the upload, and with 'continuing' when you go on.")
+@server.tool(annotations=WRITE, description="Tell your person (on their Films page) whether you carry on by yourself, are waiting for them, or are stuck, and why. Call it whenever you stop for them before the upload, and with 'continuing' when you go on. Use reason 'nothing_to_show' when a change has nothing a user can see.")
 async def film_status(
     state: Literal["continuing", "waiting", "blocked"],
-    reason: Literal["needs_ok_on_check", "question", "cant_start_app", "missing_tool", "not_product_repo", "needs_login_or_data", "needs_restart", "server_refused", "other"] | None = None,
+    reason: Literal["needs_ok_on_check", "question", "cant_start_app", "missing_tool", "not_product_repo", "needs_login_or_data",
+                    "needs_restart", "server_refused", "nothing_to_show", "other"] | None = None,
     note: Annotated[str | None, Field(max_length=600)] = None,
     requestId: str | None = None,
     agent: str | None = None,
@@ -141,71 +175,82 @@ async def film_status(
     return await _run(box.film_status(state, reason, note, requestId, agent, repoDir))
 
 
-@server.tool(description="The product's features, newest first: which have a film and which do not, likely routes, and each feature id for film_start.")
+@server.tool(annotations=READ, description="The product's features, newest first: which have a film and which do not, likely routes, and each feature id for film_start.")
 async def film_features(without: Literal["film"] | None = None, search: str | None = None, limit: Annotated[int, Field(ge=1, le=50)] = 10,
                         brandId: str | None = None, repoDir: str | None = None) -> Content:
     return await _run(box.film_features(without, search, limit, brandId, repoDir))
 
 
-@server.tool(description="Add a feature you just built (so it can get a film and be tracked for staleness).")
-async def film_add_feature(title: str, description: str = "", routes: list[str] | None = None, brandId: str | None = None) -> Content:
-    return await _run(box.film_add_feature(title, description, routes, brandId))
+@server.tool(annotations=WRITE, description="Add a feature you just built (so it can get a film and be tracked for staleness).")
+async def film_add_feature(title: str, description: str = "", routes: list[str] | None = None, brandId: str | None = None,
+                           repoDir: str | None = None) -> Content:
+    return await _run(box.film_add_feature(title, description, routes, brandId, repoDir))
 
 
-@server.tool(description="The docs films to make: connected docs sites, which sections show something being done in the app, which have a film, and suggested films with their docsSectionIds.")
-async def film_docs(sourceId: str | None = None, brandId: str | None = None) -> Content:
-    return await _run(box.film_docs(sourceId, brandId))
+@server.tool(annotations=READ, description="The brand's films, newest first, with status, length, visibility and share link. stale=true lists only the films flagged out of date (then film_changes each).")
+async def film_list(stale: bool = False, search: str | None = None, limit: Annotated[int, Field(ge=1, le=50)] = 20,
+                    brandId: str | None = None, repoDir: str | None = None) -> Content:
+    return await _run(box.film_list(stale, search, limit, brandId, repoDir))
 
 
-@server.tool(description="Every finished docs film, page by page, with the snippet to paste under each heading in this repo's docs.")
-async def film_embed_docs(format: Literal["mdx", "html", "gitbook", "markdown", "link"] | None = None, sourceId: str | None = None, brandId: str | None = None) -> Content:
-    return await _run(box.film_embed_docs(format, sourceId, brandId))
+@server.tool(annotations=READ, description="The docs films to make: connected docs sites, where each section stands, re-takes of films whose docs changed, then new films page by page, each with its exact film_start arguments.")
+async def film_docs(sourceId: str | None = None, brandId: str | None = None, repoDir: str | None = None) -> Content:
+    return await _run(box.film_docs(sourceId, brandId, repoDir))
 
 
-@server.tool(description="For a film flagged out of date: the commits on its watched code since the take, changed docs sections, and the lines the film says. Decide whether it needs a new take.")
+@server.tool(annotations=READ, description="Every finished docs film, page by page, with the snippet to paste under each heading in this repo's docs (mdx, html, gitbook, markdown or link; default: the site's own form), or one script tag that places them all.")
+async def film_embed_docs(format: Literal["mdx", "html", "gitbook", "markdown", "link"] | None = None, sourceId: str | None = None,
+                          brandId: str | None = None, repoDir: str | None = None) -> Content:
+    return await _run(box.film_embed_docs(format, sourceId, brandId, repoDir))
+
+
+@server.tool(annotations=READ, description="For a film flagged out of date: the commits on its watched code since the take, changed docs sections, and the lines the film says. Decide whether it needs a new take.")
 async def film_changes(filmId: str) -> Content:
     return await _run(box.film_changes(filmId))
 
 
-@server.tool(description="After film_changes, when nothing the film shows or says is different: stop flagging it until the next change.")
+@server.tool(annotations=WRITE, description="After film_changes, when nothing the film shows or says is different: stop flagging it until the next change.")
 async def film_still_accurate(filmId: str, reason: str, checkedAt: str | None = None) -> Content:
     return await _run(box.film_still_accurate(filmId, reason, checkedAt))
 
 
-@server.tool(description="Comments your team pinned to moments of a film and sent to you. Record the film again with every change, then answer each with film_comment_reply.")
+@server.tool(annotations=READ, description="Comments your team pinned to moments of a film and sent to you. Record the film again with every change, then answer each with film_comment_reply.")
 async def film_comments(filmId: str, includeResolved: bool = False) -> Content:
     return await _run(box.film_comments(filmId, includeResolved))
 
 
-@server.tool(description="Wait up to 25 s for a new comment (or reply) sent to you. While you keep calling it, the studio shows your team you are watching.")
+@server.tool(annotations=READ, description="Wait up to 25 s for a new comment (or reply) sent to you. While you keep calling it, the studio shows your team you are watching.")
 async def film_comments_watch(filmId: str, cursor: str | None = None, waitSeconds: Annotated[int, Field(ge=1, le=25)] = 25, agent: str | None = None) -> Content:
     return await _run(box.film_comments_watch(filmId, cursor, waitSeconds, agent))
 
 
-@server.tool(description="Reply to a comment as the coding agent, saying what changed in the new take. resolve=true only for what you fixed.")
+@server.tool(annotations=WRITE, description="Reply to a comment as the coding agent, saying what changed in the new take. resolve=true only for what you fixed.")
 async def film_comment_reply(filmId: str, commentId: str, body: str, resolve: bool = False, agent: str | None = None) -> Content:
     return await _run(box.film_comment_reply(filmId, commentId, body, resolve, agent))
 
 
-@server.tool(description="The film's share link and embed. publish=true publishes a waiting take first (after you watched it). Needs your own login, not a prompt's token.")
+@server.tool(annotations=WRITE, description="The film's share link and embed. publish=true publishes a waiting take first (after you watched it). Needs your own login, not a prompt's token.")
 async def film_share(filmId: str, publish: bool = False) -> Content:
     return await _run(box.film_share(filmId, publish))
 
 
 # ---------------------------------------------------------------------------- recording
-@server.tool(description="Start recording a film of a demo instance of the app (a second copy on a free port with throwaway data). Swaps your name, email, user and machine name for a persona on screen. Answers with a picture of the first frame.")
+@server.tool(annotations=RECORD, description="Start recording a film of a demo instance of the app (a second copy on a free port with throwaway data): kind web (a browser), electron (a desktop app's window) or terminal (a real shell). Swaps your name, email, user and machine name for a persona on screen. Answers with a picture of the first frame.")
 async def film_start(
-    kind: Literal["web", "terminal"],
+    kind: Kind,
     title: Annotated[str, Field(max_length=120, description="The title card's headline.")],
     kicker: Annotated[str | None, Field(max_length=60, description="Short line above the title (product or feature name).")] = None,
     subtitle: Annotated[str | None, Field(max_length=160)] = None,
     cta: Cta | None = None,
     appName: str | None = None,
     web: WebOptions | None = None,
+    electron: ElectronOptions | None = None,
     terminal: TerminalOptions | None = None,
     featureIds: list[str] | None = None,
     docsSectionIds: list[str] | None = None,
     filmId: Annotated[str | None, Field(description="Re-record: the film this take becomes a new version of.")] = None,
+    requestId: Annotated[str | None, Field(description="The Record request (req_...) from the prompt.")] = None,
+    brandId: Annotated[str | None, Field(description="The brand to file the film under (default: the request's or the repo's).")] = None,
     watchPaths: Annotated[list[str] | None, Field(description="Repo paths this film covers, for staleness detection.")] = None,
     repoDir: str | None = None,
     envFile: Annotated[str | None, Field(description="A scratch env file (e.g. .env.demo) for $env:NAME; its values are scanned for too.")] = None,
@@ -215,16 +260,17 @@ async def film_start(
 ) -> Content:
     args = {
         "kind": kind, "title": title, "kicker": kicker, "subtitle": subtitle, "cta": _dump(cta), "appName": appName,
-        "web": _dump(web), "terminal": _dump(terminal), "featureIds": featureIds, "docsSectionIds": docsSectionIds,
-        "filmId": filmId, "watchPaths": watchPaths, "repoDir": repoDir, "envFile": envFile, "data": _dump(data),
-        "persona": _dump(persona), "headed": headed,
+        "web": _dump(web), "electron": _dump(electron), "terminal": _dump(terminal), "featureIds": featureIds,
+        "docsSectionIds": docsSectionIds, "filmId": filmId, "requestId": requestId, "brandId": brandId,
+        "watchPaths": watchPaths, "repoDir": repoDir, "envFile": envFile, "data": _dump(data), "persona": _dump(persona),
+        "headed": headed,
     }
     if web and web.displayHost:
         args["displayHost"] = web.displayHost
     return await _run(box.film_start({k: v for k, v in args.items() if v is not None}))
 
 
-@server.tool(description="Record one beat: a narrated line and the steps it covers, performed on camera. The footage holds until the line has been said; anything between beats is cut. A beat whose step fails is not kept. Answers with notes on the line and a picture.")
+@server.tool(annotations=RECORD, description="Record one beat: a narrated line and the steps it covers, performed on camera. The footage holds until the line has been said; anything between beats is cut. A beat whose step fails is not kept. Answers with notes on the line and a picture.")
 async def film_beat(
     say: Annotated[str, Field(max_length=400, description="The narrated line, voiced exactly as written.")],
     do: Annotated[list[Step] | None, Field(max_length=24, description="Steps this line covers. None: hold on the screen.")] = None,
@@ -240,82 +286,147 @@ async def film_beat(
     return await _run(box.film_beat(args))
 
 
-@server.tool(description="Swap text on screen for demo data, now and on every page after (text, titles, placeholders, form values). Terminal: output from now on.")
+@server.tool(annotations=RECORD, description="Swap text on screen for demo data, now and on every page after (text, titles, placeholders, form values). Terminal: output from now on.")
 async def film_fill(replacements: Annotated[list[Replacement], Field(min_length=1, max_length=50)], wholeWords: bool = True) -> Content:
     return await _run(box.film_fill([{"from": r.from_, "to": r.to} for r in replacements], wholeWords))
 
 
-@server.tool(description="A picture and outline of the screen, NOT recorded. With steps, runs them off camera first: reach the state the next beat starts from, undo a cut beat, or sign in again.")
+@server.tool(annotations=RECORD, description="A picture and outline of the screen, NOT recorded. With steps, runs them off camera first: reach the state the next beat starts from, undo a cut beat, or sign in again.")
 async def film_view(do: Annotated[list[Step] | None, Field(max_length=40)] = None) -> Content:
     return await _run(box.film_view([s.model_dump(exclude_none=True) for s in do] if do else None))
 
 
-@server.tool(description="Cut the last beat, or the named beat (e.g. b3) and every beat after it.")
+@server.tool(annotations=WRITE, description="Cut the last beat, or the named beat (e.g. b3) and every beat after it.")
 async def film_discard_beat(beat: str | None = None) -> Content:
     return await _run(box.film_discard_beat(beat))
 
 
-@server.tool(description="Check out another git ref (a branch, a PR, the 'before' of a before/after) in a temporary worktree outside the repo. Removed at film_finish.")
+@server.tool(annotations=WRITE, description="Check out another git ref (a branch, a PR, the 'before' of a before/after) in a temporary worktree outside the repo. Removed at film_finish.")
 async def film_worktree(ref: str, repoDir: str | None = None) -> Content:
     return await _run(box.film_worktree(ref, repoDir))
 
 
-@server.tool(description="Register a file made only for the film; it is deleted at film_finish.")
+@server.tool(annotations=WRITE, description="Register a file made only for the film; it is deleted at film_finish.")
 async def film_temp_file(path: str) -> Content:
     return await _run(box.film_temp_file(path))
 
 
-@server.tool(description="Build the take and its manifest, run the checks and the secret scan over every line, step and the text on screen, and write the local review page with a confirmation code.")
+@server.tool(annotations=WRITE, description="Build the take and its manifest, run the checks and the secret scan over every line, step and the text on screen, and write the local review page with a confirmation code.")
 async def film_review() -> Content:
     return await _run(box.film_review())
 
 
-@server.tool(description="Upload the take a clean film_review passed (its confirmation code), then wait for the render. Call again with the same code to check on it.")
+@server.tool(annotations=RECORD, description="Upload the take a clean film_review passed (its confirmation code), then wait for the render. Call again with the same code to check on it.")
 async def film_upload(confirm: str, waitSeconds: Annotated[int, Field(ge=0, le=600)] = 240) -> Content:
     return await _run(box.film_upload(confirm, waitSeconds))
 
 
-@server.tool(description="Close the browser or terminal, delete scratch dirs, temp files and worktrees, and compare git status with the start.")
+@server.tool(annotations=WRITE, description="Close the browser, app or terminal, delete scratch dirs, temp files and worktrees, and compare git status with the start.")
 async def film_finish() -> Content:
     return await _run(box.film_finish())
 
 
 # ---------------------------------------------------------------------------- posts & runners
-@server.tool(description="Finished films that can be posted, newest with nothing posted first, with their lines and share links.")
-async def film_postable(brandId: str | None = None) -> Content:
-    return await _run(box.film_postable(brandId))
+@server.tool(annotations=READ, description="Finished films that can be posted, newest with nothing posted first, with their lines and share links.")
+async def film_postable(brandId: str | None = None, repoDir: str | None = None) -> Content:
+    return await _run(box.film_postable(brandId, repoDir))
 
 
-@server.tool(description="Save launch posts you wrote for films as drafts on the Planner (schedule=true only when your person asked). Each post carries the film's social clip.")
+@server.tool(annotations=WRITE, description="Save launch posts you wrote for films as drafts on the Planner (schedule=true only when your person asked). Each post carries the film's social clip.")
 async def film_plan_posts(posts: Annotated[list[PostIn], Field(min_length=1, max_length=40)], schedule: bool = False, agent: str | None = None) -> Content:
     return await _run(box.film_plan_posts([p.model_dump(exclude_none=True) for p in posts], schedule, agent))
 
 
-@server.tool(description="Machines running `pfa runner`, which record films with their own coding agent on request.")
+@server.tool(annotations=READ, description="Machines running `pfa runner`, which record films with their own coding agent on request.")
 async def film_runners() -> Content:
     return await _run(box.film_runners())
 
 
-@server.tool(description="Ask a runner machine to record a film with its own coding agent, with nobody at that computer.")
+@server.tool(annotations=RECORD, description="Ask a runner machine to record a film with its own coding agent, with nobody at that computer.")
 async def film_record_on_runner(featureIds: list[str] | None = None, docsSectionIds: list[str] | None = None, filmId: str | None = None,
                                 runnerId: str | None = None, agent: Literal["claude", "codex", "copilot", "custom"] | None = None,
                                 repo: str | None = None, instructions: str | None = None) -> Content:
     return await _run(box.film_record_on_runner(featureIds, docsSectionIds, filmId, runnerId, agent, repo, instructions))
 
 
-@server.tool(description="A runner job's status and step, or your latest jobs.")
+@server.tool(annotations=READ, description="A runner job's status, step and the agent's latest output, or your latest jobs.")
 async def film_runner_job(jobId: str | None = None) -> Content:
     return await _run(box.film_runner_job(jobId))
 
 
-@server.tool(description="Stop a runner job.")
+@server.tool(annotations=WRITE, description="Stop a runner job.")
 async def film_stop_runner_job(jobId: str) -> Content:
     return await _run(box.film_stop_runner_job(jobId))
 
 
-@server.tool(description="Who this machine is signed in as, and which brands it can record for.")
+@server.tool(annotations=READ, description="Who this machine is signed in as, and which brands it can record for.")
 async def film_whoami() -> Content:
     return await _run(box.film_whoami())
+
+
+# ---------------------------------------------------------------------------- prompts (slash commands)
+# Claude Code shows these as /mcp__product-film-ai__<name>, VS Code Copilot as /mcp.product-film-ai.<name>.
+@server.prompt(name="record_film", title="Record a product film",
+               description="Record a narrated film of a feature (default: what you just built).")
+def record_film_prompt(feature: str = "") -> str:
+    what = f"the feature: {feature}" if feature.strip() else "the feature we just built in this repo"
+    return (
+        f"Use product-film-ai to record a narrated product film of {what}.\n"
+        "1. film_guide, then film_check: tell me what it found and wait for my OK on check/stop rows.\n"
+        "2. film_features (search for it) or film_add_feature to get its feature id.\n"
+        "3. Start a throwaway demo instance of the app (a second copy on a free port with made-up data), then film_start "
+        "with the feature id and watchPaths for the code it covers.\n"
+        "4. One film_beat per narrated line (4 to 10 lines, outcome first, one payoff), film_review, film_upload, film_finish.\n"
+        "5. film_app_note_save with how you started the app."
+    )
+
+
+@server.prompt(name="films_needed", title="Films still to record",
+               description="List the features with no film yet and the films flagged out of date, then record what I pick.")
+def films_needed_prompt() -> str:
+    return (
+        "Use product-film-ai: call film_features with without=\"film\" and film_list with stale=true. Show me both lists. "
+        "For out-of-date films, run film_changes and tell me which still match the product (film_still_accurate) and which "
+        "need a new take. Then record the ones I pick, one demo instance for all of them."
+    )
+
+
+@server.prompt(name="docs_films", title="Films for our docs",
+               description="Record the films our docs need and put the embeds into the docs in this repo.")
+def docs_films_prompt() -> str:
+    return (
+        "Use product-film-ai to make narrated films for our docs: call film_docs and show me the list, then record the "
+        "films I pick (film_start with the arguments it gives, docsSection on the first beat of each section). Start ONE "
+        "demo instance and reset its data before each film. Then call film_embed_docs and put each snippet under its "
+        "heading in the docs in this repo; show me the diff before committing."
+    )
+
+
+@server.prompt(name="launch_posts", title="Launch posts for our films",
+               description="Write launch posts for finished films and save them as drafts on the Planner.")
+def launch_posts_prompt(platforms: str = "x, linkedin") -> str:
+    return (
+        f"Use product-film-ai: call film_postable, then write one launch post per film for {platforms} (you know the "
+        "feature from the code: a hook line, what it does for the reader, the share link; X at most 280 characters). "
+        "Save them with film_plan_posts as drafts; schedule only if I say so."
+    )
+
+
+async def call(name: str, args: dict | None = None) -> tuple[bool, str, list[bytes]]:
+    """Call a tool exactly as an MCP client would (same schema validation, same code).
+
+    ``pfa call``, its daemon and ``pfa run`` go through here, so the shell route and MCP
+    never drift apart. Returns ``(ok, text, jpeg images)``.
+    """
+    try:
+        res = await server.call_tool(name, dict(args or {}))
+    except ToolError as exc:
+        msg = str(exc)
+        prefix = f"Error executing tool {name}: "
+        return False, msg.removeprefix(prefix), []
+    texts = [c.text for c in res.content if getattr(c, "type", "") == "text"]
+    images = [base64.b64decode(c.data) for c in res.content if getattr(c, "type", "") == "image"]
+    return not getattr(res, "is_error", False), "\n".join(texts), images
 
 
 def main() -> None:
