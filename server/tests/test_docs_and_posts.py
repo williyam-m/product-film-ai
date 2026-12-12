@@ -239,6 +239,17 @@ def test_agents_draft_posts_and_people_schedule_them(owner, viewer):
     assert as_json(owner.client().patch(path, {"status": "scheduled"}, format="json"))["status"] == "scheduled"
 
 
+def test_a_batch_of_posts_saves_all_or_nothing(owner):
+    film = film_with_take(owner)
+    good = {"film": film.public_id, "platform": "x", "text": "Out now."}
+    too_long = {"film": film.public_id, "platform": "x", "text": "x" * 281}
+    resp = owner.client().post("/api/v1/posts", {"posts": [good, too_long]}, format="json")
+    assert resp.status_code == 400 and not Post.objects.exists()
+    assert owner.client().post("/api/v1/posts", {"posts": ["not a post"]}, format="json").status_code == 400
+    assert owner.client().post("/api/v1/posts", {"posts": [good, good]}, format="json").status_code == 201
+    assert Post.objects.count() == 2
+
+
 def test_due_posts_go_to_the_brands_webhook(owner, monkeypatch):
     film = film_with_take(owner)
     due = Post.objects.create(film=film, platform="linkedin", text="Out now.", status=Post.SCHEDULED,

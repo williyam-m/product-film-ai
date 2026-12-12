@@ -389,6 +389,27 @@ def test_still_accurate_needs_a_reason_and_keeps_changes_that_came_later(owner, 
     assert as_json(agent.post(path, {"reason": "Checked the newer commit too."}, format="json"))["stale"] is False
 
 
+def test_still_accurate_compares_times_not_strings(owner):
+    """GitHub stamps commits in the committer's offset: 08:30-04:00 is 12:30 UTC, after an 11:00 UTC check."""
+    film = film_with_take(owner)
+    film.stale = True
+    film.stale_reasons = [{"type": "code", "commit": "d" * 40, "path": "app.js", "at": "2026-12-12T08:30:00-04:00"}]
+    film.save()
+    out = as_json(owner.client().post(f"/api/v1/films/{film.public_id}/still-accurate",
+                                      {"reason": "Checked.", "checkedAt": "2026-12-12T11:00:00Z"}, format="json"))
+    assert out["stale"] is True
+
+
+def test_a_comment_points_at_a_moment_with_numbers(owner):
+    film = film_with_take(owner)
+    base = f"/api/v1/films/{film.public_id}/comments"
+    resp = owner.client().post(base, {"body": "Here", "t": "soon"}, format="json")
+    assert resp.status_code == 400 and as_json(resp)["t"] == "a number"
+    assert owner.client().post(base, {"body": "Here", "t": 2, "x": "left"}, format="json").status_code == 400
+    ok = as_json(owner.client().post(base, {"body": "Here", "t": -3, "x": 0.4, "y": "0.6"}, format="json"))
+    assert (ok["t"], ok["x"], ok["y"]) == (0.0, 0.4, 0.6)
+
+
 # ---------------------------------------------------------------------------- features
 def test_features_agents_add_and_the_films_they_need(owner, viewer):
     agent = owner.client(ApiToken.CAPTURE)

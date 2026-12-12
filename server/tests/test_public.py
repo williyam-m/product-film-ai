@@ -44,6 +44,8 @@ def test_the_share_page_plays_the_film_and_counts_the_view(film):
     assert resp["X-Frame-Options"] == "DENY"
     ev = ViewEvent.objects.get(film=film)
     assert (ev.kind, ev.surface, ev.referrer_host) == ("view", "share", "news.ycombinator.test")
+    anon().get(f"/f/{film.slug}")
+    assert Film.objects.get(pk=film.pk).views == 2
 
 
 def test_public_films_may_be_indexed(film):

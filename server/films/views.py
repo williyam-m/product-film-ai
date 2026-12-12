@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 
 from django.conf import settings
 from django.db import transaction
@@ -70,6 +70,24 @@ def _int(v, default: int, lo: int, hi: int) -> int:
         return min(max(int(v), lo), hi)
     except (TypeError, ValueError):
         return default
+
+
+def _when(value) -> datetime | None:
+    """An ISO 8601 timestamp as an aware datetime (no offset means UTC), or None."""
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _float_or_none(value, field: str) -> float | None:
+    if value in (None, ""):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ValidationError({field: "a number"}) from None
 
 
 def _is_capture(request) -> bool:
@@ -329,14 +347,12 @@ def film_still_accurate(request, film_id: str):
     if not reason:
         raise ValidationError({"reason": "One line on why the changes leave the film as it is."})
     checked = request.data.get("checkedAt")
-    checked_at = None
-    if checked:
-        try:
-            checked_at = datetime.fromisoformat(str(checked).replace("Z", "+00:00"))
-        except ValueError:
-            raise ValidationError({"checkedAt": "ISO 8601 timestamp"})
-    # Changes that landed after checkedAt still count.
-    later = [r for r in film.stale_reasons if checked_at and r.get("at") and str(r["at"]) > checked_at.isoformat()]
+    checked_at = _when(checked) if checked else None
+    if checked and not checked_at:
+        raise ValidationError({"checkedAt": "ISO 8601 timestamp"})
+    # Changes that landed after checkedAt still count. Compared as instants: GitHub stamps commits in
+    # the committer's own offset (-04:00), so comparing the strings got the order wrong.
+    later = [r for r in film.stale_reasons if checked_at and (at := _when(r.get("at"))) and at > checked_at]
     services.mark_still_accurate(film, reason, checked_at)
     if later:
         film.stale = True
@@ -356,14 +372,15 @@ def comments(request, film_id: str):
         if not body:
             raise ValidationError({"body": "required"})
         version = film.published_version or film.latest_version
-        t = float(request.data.get("t") or 0)
+        t = max(0.0, _float_or_none(request.data.get("t"), "t") or 0.0)
+        x, y = _float_or_none(request.data.get("x"), "x"), _float_or_none(request.data.get("y"), "y")
         beat_id, line = "", ""
         if version and version.timeline:
             for seg in version.timeline.get("segments", []):
                 if seg["kind"] == "beat" and seg["out_start"] <= t < seg["out_end"]:
                     beat_id, line = seg["beat_id"], seg["say"]
         c = Comment.objects.create(
-            film=film, version=version, t=t, x=request.data.get("x"), y=request.data.get("y"), beat_id=beat_id,
+            film=film, version=version, t=t, x=x, y=y, beat_id=beat_id,
             line=line, body=body[:4000], author=request.user, sent_to_agent=bool(request.data.get("send_to_agent")),
         )
         return Response(CommentSerializer(c).data, status=201)
@@ -890,16 +907,19 @@ def posts(request):
         if request.data.get("schedule"):
             # Scheduled posts go out to the brand's social accounts by themselves.
             _deny_capture(request, "A prompt's token saves drafts only; your person schedules them on the Planner.")
+        if not all(isinstance(it, dict) for it in items):
+            raise ValidationError({"posts": "A list of {film, platform, text, scheduled_at?}"})
         created = []
-        for it in items[:40]:
-            film = _film(request, str(it.get("film", "")))
-            s = PostSerializer(data=it)
-            s.is_valid(raise_exception=True)
-            if SecretScanner().scan(s.validated_data["text"], "post"):
-                raise ValidationError({"text": "A post looks like it contains a secret."})
-            st = Post.SCHEDULED if request.data.get("schedule") and s.validated_data.get("scheduled_at") else Post.DRAFT
-            agent = str(request.data.get("agent") or "")[:40] if isinstance(request.auth, ApiToken) else ""
-            created.append(s.save(film=film, status=st, created_by=request.user, written_by=agent))
+        agent = str(request.data.get("agent") or "")[:40] if isinstance(request.auth, ApiToken) else ""
+        with transaction.atomic():  # all or nothing: one bad post saves none of the batch
+            for it in items[:40]:
+                film = _film(request, str(it.get("film", "")))
+                s = PostSerializer(data=it)
+                s.is_valid(raise_exception=True)
+                if SecretScanner().scan(s.validated_data["text"], "post"):
+                    raise ValidationError({"text": "A post looks like it contains a secret."})
+                st = Post.SCHEDULED if request.data.get("schedule") and s.validated_data.get("scheduled_at") else Post.DRAFT
+                created.append(s.save(film=film, status=st, created_by=request.user, written_by=agent))
         return Response({"posts": PostSerializer(created, many=True).data,
                          "plannerUrl": f"{settings.PFA_WEB_URL}/planner"}, status=201)
     qs = Post.objects.filter(film__brand__in=brands_for(request)).select_related("film")

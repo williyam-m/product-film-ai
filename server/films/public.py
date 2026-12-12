@@ -13,6 +13,7 @@ from html import escape
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.db.models import F
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotModified, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.http import http_date
@@ -102,7 +103,8 @@ def _log(request, film: Film, kind: str, surface: str) -> None:
     ref = urlparse(request.META.get("HTTP_REFERER", "")).hostname or ""
     ViewEvent.objects.create(film=film, kind=kind, surface=surface, referrer_host=ref[:200])
     if kind == "view":
-        Film.objects.filter(pk=film.pk).update(views=film.views + 1)
+        # In the database, not views + 1 from this request's copy: concurrent views must all count.
+        Film.objects.filter(pk=film.pk).update(views=F("views") + 1)
 
 
 @require_GET
