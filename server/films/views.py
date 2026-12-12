@@ -35,6 +35,7 @@ from .models import (
     VoiceTake,
 )
 from .serializers import (
+    EMBED_FORMATS,
     CommentSerializer,
     DocsSourceSerializer,
     FeatureSerializer,
@@ -45,7 +46,6 @@ from .serializers import (
     RunnerJobSerializer,
     RunnerSerializer,
     VersionSerializer,
-    EMBED_FORMATS,
     embed_html,
     embed_snippet,
 )
@@ -774,8 +774,8 @@ def runner_job_detail(request, job_id: str):
 @api_view(["GET", "POST"])
 def ci_keys(request):
     """Keys for the GitHub Action (owners and editors). A key can only queue pull-request films."""
-    from accounts.services import require_publisher
     from accounts.serializers import TokenSerializer
+    from accounts.services import require_publisher
 
     tok = request.auth if isinstance(request.auth, ApiToken) else None
     if tok and tok.kind in (ApiToken.CAPTURE, ApiToken.CI):

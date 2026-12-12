@@ -1,0 +1,18 @@
+# Lint and import order for every Python package in the repo (agent, server, scripts, examples).
+target-version = "py311"
+line-length = 140
+extend-exclude = ["server/*/migrations/*", "web/node_modules"]
+
+[lint]
+# pycodestyle errors, pyflakes, warnings, isort, pyupgrade, bugbear.
+select = ["E4", "E7", "E9", "F", "W", "I", "UP", "B"]
+ignore = [
+  "B008",  # function calls in defaults (Field(...), Depends-style) are intended
+  "B904",  # `raise ... from` inside except: the DRF/MCP error is the message we want
+]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["B011"]
+
+[lint.isort]
+known-first-party = ["pfa", "accounts", "films", "rendering", "integrations", "pfa_server"]

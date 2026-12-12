@@ -138,15 +138,15 @@ class Film(models.Model):
         return f"{settings.PFA_WEB_URL}/studio/{self.public_id}"
 
     @property
-    def latest_take(self) -> "Take | None":
+    def latest_take(self) -> Take | None:
         return self.takes.order_by("-number").first()
 
     @property
-    def latest_version(self) -> "Version | None":
+    def latest_version(self) -> Version | None:
         return Version.objects.filter(take__film=self).order_by("-id").first()
 
 
-def take_path(instance: "Take", filename: str) -> str:
+def take_path(instance: Take, filename: str) -> str:
     return f"films/{instance.film.public_id}/takes/{instance.number}/{filename}"
 
 
@@ -168,7 +168,7 @@ class Take(models.Model):
         ordering = ["-number"]
 
 
-def version_path(instance: "Version", filename: str) -> str:
+def version_path(instance: Version, filename: str) -> str:
     return f"films/{instance.take.film.public_id}/versions/{instance.pk or 'new'}/{filename}"
 
 
@@ -206,7 +206,7 @@ class Version(models.Model):
         return self.take.film
 
 
-def voice_take_path(instance: "VoiceTake", filename: str) -> str:
+def voice_take_path(instance: VoiceTake, filename: str) -> str:
     return f"films/{instance.film.public_id}/booth/{random_id(8)}-{filename}"
 
 

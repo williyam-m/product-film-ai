@@ -26,7 +26,7 @@ class Command(BaseCommand):
         from rendering.workflows import RenderFilmWorkflow
 
         client = None
-        for attempt in range(60):
+        for _attempt in range(60):
             try:
                 client = await Client.connect(settings.TEMPORAL_ADDRESS, namespace=settings.TEMPORAL_NAMESPACE)
                 break

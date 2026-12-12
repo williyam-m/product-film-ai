@@ -40,8 +40,9 @@ class BrandSerializer(serializers.ModelSerializer):
         unknown = set(value) - allowed
         if unknown:
             raise serializers.ValidationError(f"Unknown style keys: {', '.join(sorted(unknown))}")
-        from films.services import validate_style_values
         from rest_framework.exceptions import ValidationError as DRFValidationError
+
+        from films.services import validate_style_values
 
         try:
             validate_style_values(value)

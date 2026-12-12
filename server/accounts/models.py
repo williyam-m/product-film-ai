@@ -151,7 +151,7 @@ class ApiToken(models.Model):
     CI_PATHS = ("/api/v1/ci/",)
 
     @classmethod
-    def mint(cls, user, workspace, *, kind=PERSONAL, brand=None, name="token", client="", days=90) -> tuple["ApiToken", str]:
+    def mint(cls, user, workspace, *, kind=PERSONAL, brand=None, name="token", client="", days=90) -> tuple[ApiToken, str]:
         raw = "pfa_" + "".join(secrets.choice(ALPHABET) for _ in range(40))
         tok = cls.objects.create(
             user=user,

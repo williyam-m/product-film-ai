@@ -45,7 +45,7 @@ class BrandLook:
     style: dict = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "BrandLook":
+    def from_dict(cls, d: dict) -> BrandLook:
         colors = d.get("colors") or {}
         logo = d.get("logo_path")
         return cls(

@@ -20,7 +20,7 @@ from typing import Any
 from PIL import Image
 
 from . import __version__, gitutil
-from .check import _is_local, _host_of  # noqa: F401  (re-exported helpers used by tests)
+from .check import _host_of, _is_local  # noqa: F401  (re-exported helpers used by tests)
 from .lint import lint_line
 from .manifest import (
     MAX_BEATS,
@@ -388,7 +388,7 @@ class SessionManager:
                 watch_paths=list(sess.options.get("watchPaths") or [])[:32],
                 footage_sha256=file_sha256(str(footage)),
                 recorder_version=__version__,
-                recorded_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                recorded_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
             )
         except Exception as exc:
             raise SessionError(f"The take does not form a valid manifest: {exc}")

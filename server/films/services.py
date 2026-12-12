@@ -509,7 +509,7 @@ def repo_on_runner(runner: Runner, repo_remote: str | None) -> str:
     repos = list(runner.repos or [])
     if repo_remote:
         norm = normalize_remote(repo_remote)
-        for path, remote in zip(repos, runner.remotes or []):
+        for path, remote in zip(repos, runner.remotes or [], strict=False):  # an older runner may report fewer remotes
             if remote and normalize_remote(remote) == norm:
                 return path
     return repos[0] if repos else ""

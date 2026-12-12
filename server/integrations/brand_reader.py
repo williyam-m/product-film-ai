@@ -45,7 +45,7 @@ def pick_colors(css: str, theme_color: str | None = None) -> dict:
         counts[_norm_hex(m.group(0))] += 1
     for m in RGBF.finditer(css):
         r, g, b = (min(255, int(x)) for x in m.groups())
-        counts["#%02x%02x%02x" % (r, g, b)] += 1
+        counts[f"#{r:02x}{g:02x}{b:02x}"] += 1
     vivid = [(c, n) for c, n in counts.most_common(60) if _saturation(c)[0] > 0.45 and 0.25 < _saturation(c)[1] < 0.7]
     primary = _norm_hex(theme_color) if theme_color and HEX.fullmatch(theme_color.strip()) else (vivid[0][0] if vivid else "#fb651e")
     darks = [c for c, _ in counts.most_common(60) if _saturation(c)[1] < 0.2]

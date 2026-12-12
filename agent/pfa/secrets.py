@@ -96,7 +96,7 @@ class SecretScanner:
         self.env_values = env_values or {}
 
     @classmethod
-    def for_repo(cls, repo_dir: Path, extra_env_file: Path | None = None) -> "SecretScanner":
+    def for_repo(cls, repo_dir: Path, extra_env_file: Path | None = None) -> SecretScanner:
         env: dict[str, str] = {}
         for p in sorted(repo_dir.glob(".env*")):
             if p.is_file() and not p.name.endswith((".example", ".sample", ".template")):

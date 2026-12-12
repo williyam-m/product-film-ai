@@ -403,8 +403,8 @@ def _social_clip(film: Path, out: Path, tl: timeline.Timeline, spec: dict) -> No
     if end - start < 3:
         end = min(tl.duration, start + 30.0)
     look = BrandLook.from_dict({**(spec.get("brand") or {}), "style": _style(spec)})
-    bg = "0x%02x%02x%02x" % look.card_bg
-    fg = "0x%02x%02x%02x" % look.card_text
+    bg = "0x{:02x}{:02x}{:02x}".format(*look.card_bg)
+    fg = "0x{:02x}{:02x}{:02x}".format(*look.card_text)
     from .fonts import FONT_DIR
 
     title = ((spec.get("edits") or {}).get("title") or spec["manifest"]["title"])[:60]
