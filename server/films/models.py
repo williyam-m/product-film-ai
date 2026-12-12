@@ -78,6 +78,10 @@ class DocsSection(models.Model):
     text = models.TextField(blank=True)
     text_hash = models.CharField(max_length=64)
     shows_action = models.BooleanField(default=False, help_text="Describes something being done in the app.")
+    shows_action_override = models.BooleanField(
+        null=True, blank=True, help_text="A person's call on shows_action; survives re-reads of the docs."
+    )
+    page_index = models.PositiveIntegerField(default=0, help_text="The page's position in the docs' own order.")
     order = models.PositiveIntegerField(default=0)
     changed_at = models.DateTimeField(default=timezone.now)
     previous_text = models.TextField(blank=True)
@@ -262,7 +266,7 @@ class RecordRequest(models.Model):
     CONTINUING, WAITING, BLOCKED, DONE = "continuing", "waiting", "blocked", "done"
     REASONS = [
         "needs_ok_on_check", "question", "cant_start_app", "missing_tool", "not_product_repo",
-        "needs_login_or_data", "needs_restart", "server_refused", "other",
+        "needs_login_or_data", "needs_restart", "server_refused", "nothing_to_show", "other",
     ]
 
     brand = models.ForeignKey(Brand, on_delete=models.CASCADE, related_name="record_requests")
@@ -272,6 +276,10 @@ class RecordRequest(models.Model):
     docs_sections = models.ManyToManyField(DocsSection, blank=True)
     token = models.ForeignKey(ApiToken, null=True, blank=True, on_delete=models.SET_NULL)
     instructions = models.TextField(blank=True)
+    PROMPT, RUNNER, AUTO, GITHUB = "prompt", "runner", "auto", "github"
+    source = models.CharField(max_length=10, default=PROMPT, help_text="prompt | runner | auto (auto-refresh) | github")
+    pull_request = models.JSONField(default=dict, blank=True, help_text="{number, title, url, mergeCommit, repo, body}")
+    auto_publish = models.BooleanField(default=False, help_text="A re-record from this request publishes as soon as it is ready.")
     agent = models.CharField(max_length=40, blank=True)
     state = models.CharField(max_length=12, default="")
     reason = models.CharField(max_length=30, blank=True)
@@ -298,6 +306,7 @@ class Runner(models.Model):
     name = models.CharField(max_length=80)
     agents = models.JSONField(default=list)
     repos = models.JSONField(default=list)
+    remotes = models.JSONField(default=list, blank=True, help_text="git remotes of the repos, to route PR and refresh jobs.")
     enabled = models.BooleanField(default=True)
     last_seen = models.DateTimeField(default=timezone.now)
     token = models.ForeignKey(ApiToken, null=True, on_delete=models.SET_NULL)
@@ -313,7 +322,10 @@ class Runner(models.Model):
 
 
 class RunnerJob(models.Model):
-    QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED = "queued", "running", "succeeded", "failed", "cancelled"
+    QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, SKIPPED = "queued", "running", "succeeded", "failed", "cancelled", "skipped"
+    OPEN = (QUEUED, RUNNING)
+    LOG_MAX = 20_000
+    PICKUP_MINUTES = 30
 
     runner = models.ForeignKey(Runner, on_delete=models.CASCADE, related_name="jobs")
     public_id = models.CharField(max_length=24, unique=True, null=True)
@@ -323,9 +335,12 @@ class RunnerJob(models.Model):
     status = models.CharField(max_length=12, default=QUEUED)
     step = models.CharField(max_length=200, blank=True)
     error = models.TextField(blank=True)
+    log = models.TextField(blank=True, help_text="The tail of the coding agent's output, as the runner reports it.")
     film = models.ForeignKey(Film, null=True, blank=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

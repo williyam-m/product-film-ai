@@ -84,18 +84,29 @@ def brands_for(request):
     return qs
 
 
-def brand_for(request, brand_id=None, repo_remote: str | None = None) -> Brand:
+def _brand_pk(value) -> int | None:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def brand_for(request, brand_id=None, repo_remote: str | None = None, default_id=None) -> Brand:
+    """The brand a request acts for: explicit id > the repo's remote > ``default_id`` > the first."""
     qs = brands_for(request)
     if brand_id:
-        b = qs.filter(pk=brand_id).first()
+        b = qs.filter(pk=_brand_pk(brand_id)).first() if _brand_pk(brand_id) else None
         if not b:
             raise NotFound("Brand not found.")
         return b
     if repo_remote:
-        norm = normalize_remote(repo_remote)
-        for b in qs:
-            if norm and norm in [normalize_remote(r) for r in (b.repo_remotes or [])]:
-                return b
+        b = brand_for_remote(qs, repo_remote)
+        if b:
+            return b
+    if default_id and _brand_pk(default_id):
+        b = qs.filter(pk=_brand_pk(default_id)).first()
+        if b:
+            return b
     b = qs.order_by("id").first()
     if not b:
         raise NotFound("No brand in this workspace.")
@@ -103,12 +114,25 @@ def brand_for(request, brand_id=None, repo_remote: str | None = None) -> Brand:
 
 
 def normalize_remote(url: str) -> str:
+    """``git@github.com:acme/app.git``, ``https://github.com/acme/app`` -> ``github.com/acme/app``."""
     u = (url or "").strip().lower()
-    for prefix in ("git@", "https://", "http://", "ssh://"):
+    for prefix in ("ssh://", "https://", "http://", "git://"):
         if u.startswith(prefix):
             u = u[len(prefix):]
+    if "@" in u.split("/", 1)[0]:
+        u = u.split("@", 1)[1]
     u = u.replace(":", "/").removesuffix(".git").rstrip("/")
     return u
+
+
+def brand_for_remote(qs, repo_remote: str) -> Brand | None:
+    norm = normalize_remote(repo_remote)
+    if not norm:
+        return None
+    for b in qs:
+        if norm in [normalize_remote(r) for r in (b.repo_remotes or [])]:
+            return b
+    return None
 
 
 def require_publisher(request) -> None:

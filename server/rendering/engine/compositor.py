@@ -161,10 +161,16 @@ def build_static(A: Assets, url_path: str | None) -> Image.Image:
             d.ellipse([cx - dot, cy - dot, cx + dot, cy + dot], fill=c)
         fsize = max(10, int(L.bar_h * 0.36))
         f = font("sans", fsize)
-        if term:
-            label = A.display_host or "Terminal"
+        if term or A.frame == "window":
+            # A terminal or desktop app: the window's title, centred, as macOS draws it.
+            label = A.display_host or ("Terminal" if term else A.app_name)
+            if not term:
+                f = font("sans-semibold", fsize)
+            while f.getlength(label) > L.win_w * 0.6 and len(label) > 8:
+                label = label[:-2].rstrip() + "…"
             tw = f.getlength(label)
-            d.text((L.win_x + L.win_w / 2 - tw / 2, cy - fsize * 0.62), label, font=f, fill=(200, 196, 184))
+            d.text((L.win_x + L.win_w / 2 - tw / 2, cy - fsize * 0.62), label, font=f,
+                   fill=(200, 196, 184) if term else (74, 70, 60))
         else:
             pill_w = min(L.win_w * 0.46, 760 * A.u)
             px0 = L.win_x + L.win_w / 2 - pill_w / 2

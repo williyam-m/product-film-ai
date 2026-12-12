@@ -56,6 +56,31 @@ def _style(spec: dict) -> dict:
     return {**(spec.get("style") or {}), **((spec.get("edits") or {}).get("style") or {})}
 
 
+def effective_frame(m: Manifest, style: dict) -> str:
+    """The window frame a film is cut in: what was recorded, or the look's choice where it fits.
+
+    ``auto`` keeps the recorded frame; ``none`` drops it; ``browser`` only suits web films (a
+    desktop app or a terminal has no address bar); ``window`` is a plain title bar.
+    """
+    want = str(style.get("frame") or "auto").lower()
+    if want == "none":
+        return "none"
+    if want == "browser" and m.kind == "web":
+        return "browser"
+    if want == "window":
+        return "terminal" if m.kind == "terminal" else "window"
+    return m.frame
+
+
+def _display_host(m: Manifest, look_name: str) -> str:
+    """What the frame's bar shows: the address for web films, the window's title otherwise."""
+    if m.display_host:
+        return m.display_host
+    if m.kind == "web":
+        return "localhost"
+    return m.app_name or ("Terminal" if m.kind == "terminal" else look_name)
+
+
 # ------------------------------------------------------------------------------- 1. voice
 def voice_lines(work: Path, tts_engine: str = "auto", cache_dir: Path | None = None) -> dict:
     """Voice every visible line. Returns {beat_id: seconds} and the engines used."""
@@ -93,7 +118,7 @@ def make_plan(work: Path, parallelism: int = 4) -> dict:
     voices = json.loads((work / "voices.json").read_text())
     tl = timeline.plan(m, voices["durations"], spec.get("edits") or {}, style)
     out_size = QUALITY.get(style.get("quality") or "1080p", QUALITY["1080p"])
-    layout = motion.make_layout(out_size, (m.viewport.width, m.viewport.height), m.frame)
+    layout = motion.make_layout(out_size, (m.viewport.width, m.viewport.height), effective_frame(m, style))
     fps = m.fps
     mp = motion.build(m, tl, layout, fps, style)
     n = len(mp.camera)
@@ -145,8 +170,8 @@ def _assets(spec: dict, m: Manifest, L: motion.Layout, out_size: tuple[int, int]
         layout=L,
         look=look,
         out=out_size,
-        frame=m.frame,
-        display_host=m.display_host or ("localhost" if m.kind == "web" else (m.app_name or "Terminal")),
+        frame=effective_frame(m, style),
+        display_host=_display_host(m, look.name),
         title=((spec.get("edits") or {}).get("title") or m.title),
         kicker=((spec.get("edits") or {}).get("kicker", m.kicker) or ""),
         subtitle=((spec.get("edits") or {}).get("subtitle", m.subtitle) or ""),
@@ -406,7 +431,7 @@ def _preview_gif(film: Path, out: Path, tl: timeline.Timeline) -> None:
     beats = tl.beats()
     start = beats[0].out_start
     dur = min(8.0, tl.duration - start)
-    vf = f"fps=12,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=sierra2_4a"
+    vf = "fps=12,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=sierra2_4a"
     res = subprocess.run(
         [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(film),
          "-vf", vf, "-loop", "0", str(out)],

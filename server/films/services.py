@@ -15,18 +15,30 @@ from pydantic import ValidationError as PydanticError
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
 
 from accounts.models import ApiToken, Brand
+from accounts.services import brand_for, brands_for, normalize_remote
 from pfa.manifest import MAX_DURATION_S, Manifest
 from pfa.secrets import SecretScanner
 from rendering.client import start_render
 
-from .models import DocsSection, Feature, Film, RecordRequest, Take, Version
+from .models import DocsSection, Feature, Film, RecordRequest, Runner, RunnerJob, Take, Version
 
 EDITABLE_BEAT_KEYS = {"say", "caption", "hidden", "callout", "zoom", "highlight", "chapter"}
 EDITABLE_TOP_KEYS = {"title", "kicker", "subtitle", "beats", "style", "unbooth"}
 STYLE_KEYS = {
     "voice", "music", "music_volume", "burn_captions", "zoom", "zoom_strength", "cursor",
-    "click_sounds", "key_sounds", "title_card", "end_card", "background", "quality",
+    "click_sounds", "key_sounds", "title_card", "end_card", "background", "frame", "quality",
 }
+STYLE_CHOICES = {
+    "music": {"calm", "upbeat", "focus", "none"},
+    "zoom": {"auto", "off"},
+    "background": {"brand", "light", "dark"},
+    "frame": {"auto", "browser", "window", "none"},
+    "quality": {"720p", "1080p"},
+}
+
+# Docs films: how many sections one film covers, and how many films one plan lists.
+DOCS_SECTIONS_PER_FILM = 6
+DOCS_PLAN_LIMIT = 25
 
 
 def _sha256_file(f) -> str:
@@ -37,8 +49,20 @@ def _sha256_file(f) -> str:
     return h.hexdigest()
 
 
+def _upload_key(brand: Brand) -> str:
+    return f"uploads:{brand.id}:{timezone.now():%Y%m%d%H}"
+
+
+def uploads_left(brand: Brand) -> int:
+    try:
+        n = cache.get(_upload_key(brand)) or 0
+    except Exception:  # cache down: do not block the agent on a count
+        n = 0
+    return max(0, settings.PFA_UPLOADS_PER_HOUR - int(n))
+
+
 def _rate_limit(brand: Brand) -> None:
-    key = f"uploads:{brand.id}:{timezone.now():%Y%m%d%H}"
+    key = _upload_key(brand)
     n = cache.get_or_set(key, 0, 3700)
     if n >= settings.PFA_UPLOADS_PER_HOUR:
         raise Throttled(detail=f"At most {settings.PFA_UPLOADS_PER_HOUR} uploads per brand per hour.")
@@ -48,9 +72,25 @@ def _rate_limit(brand: Brand) -> None:
         cache.set(key, 1, 3700)
 
 
+def _request_for_take(request, manifest: Manifest, tok: ApiToken | None) -> RecordRequest | None:
+    """The Record request a take answers: the one it names, else the prompt token's own."""
+    if manifest.request_id:
+        req = RecordRequest.objects.filter(brand__in=brands_for(request), public_id=manifest.request_id).first()
+        if req:
+            return req
+    if tok and tok.kind == ApiToken.CAPTURE:
+        return RecordRequest.objects.filter(token=tok).order_by("-id").first()
+    return None
+
+
 @transaction.atomic
-def ingest_take(request, brand: Brand, manifest_file, footage, poster) -> tuple[Film, Take, Version]:
-    """Validate an uploaded take, then make (or add to) its film and queue a render."""
+def ingest_take(request, manifest_file, footage, poster, brand_hint=None) -> tuple[Film, Take, Version]:
+    """Validate an uploaded take, then make (or add to) its film and queue a render.
+
+    The brand is, in order: the manifest's ``brand_id`` (film_start's brandId), the Record request's
+    brand, the brand whose repo remotes include the take's git remote, ``brand_hint`` (the machine's
+    default brand), the first brand the token can see.
+    """
     try:
         raw = json.loads(manifest_file.read().decode())
         manifest = Manifest.model_validate(raw)
@@ -78,6 +118,15 @@ def ingest_take(request, brand: Brand, manifest_file, footage, poster) -> tuple[
              + ", ".join(sorted({f'{f.kind} in {f.where}' for f in findings})), "code": "secret_found"}
         )
     tok = request.auth if isinstance(request.auth, ApiToken) else None
+    req = _request_for_take(request, manifest, tok)
+    if manifest.brand_id:
+        brand = brand_for(request, manifest.brand_id)
+    elif req:
+        brand = req.brand
+    else:
+        brand = brand_for(request, None, manifest.git.remote, default_id=brand_hint)
+    if req and req.brand_id != brand.id:
+        req = None  # a request for another brand does not apply to this take
     _rate_limit(brand)
 
     features = list(Feature.objects.filter(brand=brand, public_id__in=manifest.feature_ids))
@@ -126,13 +175,45 @@ def ingest_take(request, brand: Brand, manifest_file, footage, poster) -> tuple[
     take.poster.save("poster.jpg", poster, save=False)
     take.save()
 
-    # A re-record from a prompt's capture token waits for a person before it replaces what people see.
-    awaiting = bool(manifest.film_id) and take.token_kind == ApiToken.CAPTURE and film.published_version_id is not None
-    version = Version.objects.create(take=take, number=1, edits={}, awaiting_publish=awaiting, created_by=request.user)
-    if tok:
-        RecordRequest.objects.filter(token=tok, film__isnull=True).update(film=film, state=RecordRequest.DONE)
+    # A re-record from a prompt's capture token waits for a person before it replaces what people see,
+    # unless the request asked for it to go live (auto-refresh with auto-publish on).
+    awaiting = (
+        bool(manifest.film_id)
+        and take.token_kind == ApiToken.CAPTURE
+        and film.published_version_id is not None
+        and not (req and req.auto_publish)
+    )
+    number = Version.objects.filter(take__film=film).count() + 1
+    version = Version.objects.create(take=take, number=number, edits={}, awaiting_publish=awaiting, created_by=request.user)
+    if req:
+        if req.film_id is None:
+            req.film = film
+        req.state = RecordRequest.DONE
+        req.reason = ""
+        req.save(update_fields=["film", "state", "reason", "updated_at"])
+        RunnerJob.objects.filter(request=req, film__isnull=True).update(film=film)
     start_render(version.id)
     return film, take, version
+
+
+def validate_style_values(style: dict, field: str = "style") -> None:
+    """Reject style values the renderer does not know, with a message an agent can act on."""
+    for key, allowed in STYLE_CHOICES.items():
+        if key in style and style[key] not in allowed:
+            raise ValidationError({field: f"style.{key} is one of {', '.join(sorted(allowed))}"})
+    for key, lo, hi in (("music_volume", 0.0, 1.0), ("zoom_strength", 0.0, 2.0)):
+        if key in style:
+            try:
+                v = float(style[key])
+            except (TypeError, ValueError):
+                raise ValidationError({field: f"style.{key} is a number"})
+            if not lo <= v <= hi:
+                raise ValidationError({field: f"style.{key} is between {lo} and {hi}"})
+    for key in ("burn_captions", "cursor", "click_sounds", "key_sounds", "title_card", "end_card"):
+        if key in style and not isinstance(style[key], bool):
+            raise ValidationError({field: f"style.{key} is true or false"})
+    if "voice" in style and not (isinstance(style["voice"], str) and 0 < len(style["voice"]) <= 60):
+        raise ValidationError({field: "style.voice is a voice id such as en-US-AndrewNeural, or none"})
 
 
 def validate_edits(edits: dict, take: Take) -> dict:
@@ -157,8 +238,11 @@ def validate_edits(edits: dict, take: Take) -> dict:
     if all((beats.get(b) or {}).get("hidden") for b in beat_ids):
         raise ValidationError({"edits": "Keep at least one beat visible."})
     style = edits.get("style") or {}
+    if not isinstance(style, dict):
+        raise ValidationError({"edits": "style must be an object"})
     if set(style) - STYLE_KEYS:
         raise ValidationError({"edits": f"Unknown style keys: {', '.join(sorted(set(style) - STYLE_KEYS))}"})
+    validate_style_values(style, "edits")
     if "title" in edits and (not str(edits["title"]).strip() or len(str(edits["title"])) > 120):
         raise ValidationError({"edits": "title must be 1-120 characters"})
     findings = SecretScanner().scan(json.dumps(edits), "edits")
@@ -213,43 +297,157 @@ def mark_still_accurate(film: Film, reason: str, checked_at=None) -> None:
     film.save(update_fields=["stale", "stale_reasons", "stale_checked_at", "updated_at"])
 
 
-def record_prompt(request, brand: Brand, *, feature_ids=None, section_ids=None, film: Film | None = None,
-                  instructions: str = "", own_login: bool = False) -> dict:
-    """The prompt a person pastes into their coding agent. It carries a scoped capture token."""
-    from accounts.services import mint_capture_token
+PROMPT_MODES = ("film", "docs", "missing")
 
-    token_line = ""
-    raw = None
-    req = RecordRequest.objects.create(brand=brand, film=film, instructions=instructions[:2000], created_by=request.user)
+
+def create_request(request, brand: Brand, *, feature_ids=None, section_ids=None, film: Film | None = None,
+                   instructions: str = "", source: str = RecordRequest.PROMPT, pull_request: dict | None = None,
+                   auto_publish: bool = False) -> RecordRequest:
+    """A Record request: what to film, for which brand, and how the take should be published."""
+    req = RecordRequest.objects.create(
+        brand=brand, film=film, instructions=(instructions or "")[:2000], created_by=request.user if request else None,
+        source=source, pull_request=pull_request or {}, auto_publish=auto_publish,
+    )
     if feature_ids:
         req.features.set(Feature.objects.filter(brand=brand, public_id__in=feature_ids))
     if section_ids:
         req.docs_sections.set(DocsSection.objects.filter(source__brand=brand, public_id__in=section_ids))
-    if not own_login:
-        tok, raw = mint_capture_token(request.user, brand.workspace, brand)
-        req.token = tok
-        req.save(update_fields=["token"])
-        token_line = f"PFA_TOKEN={raw} "
-    what = []
-    for f in req.features.all():
-        what.append(f'the feature "{f.title}" (featureIds: ["{f.public_id}"])')
-    for s in req.docs_sections.all():
-        what.append(f'the docs section "{s.heading}" on {s.page_title} (docsSectionIds: ["{s.public_id}"])')
     if film:
-        what.append(f'a new take of the film "{film.title}" (filmId: "{film.public_id}")')
-    target = "; ".join(what) if what else "the most important flow of this product"
-    install = f"{token_line}PFA_API_URL={settings.PFA_PUBLIC_URL} pfa install"
-    prompt = (
-        f"Use product-film-ai to record a narrated product film of {target}.\n\n"
-        f"1. If the `film_guide` tool is not available, install it once: `pipx install product-film-ai` "
-        f"(or `pip install product-film-ai[agent]`), then run `{install}` and reload your MCP servers.\n"
-        f"2. Call film_guide, then film_check, and tell me what it found before you start anything.\n"
-        f"3. Start a throwaway demo instance of the app, record it with film_start / film_beat, "
-        f"then film_review, film_upload and film_finish.\n"
-        f"Request id: {req.public_id}."
-        + (f"\n\nNotes from the team: {instructions.strip()}" if instructions.strip() else "")
+        # A re-record keeps every link the film has (the server refuses a take that drops one).
+        req.features.add(*film.features.all())
+        req.docs_sections.add(*film.docs_sections.all())
+    return req
+
+
+def install_line(raw_token: str | None) -> str:
+    base = f"curl -fsSL {settings.PFA_PUBLIC_URL}/install.sh | "
+    return base + (f"PFA_TOKEN={raw_token} bash" if raw_token else "bash")
+
+
+def _targets(req: RecordRequest) -> tuple[str, dict]:
+    """What the film shows, in words, and the film_start arguments that name it."""
+    what, args = [], {"requestId": req.public_id}
+    feats = list(req.features.all())
+    secs = list(req.docs_sections.all())
+    for f in feats:
+        what.append(f'the feature "{f.title}"' + (f" (likely routes: {', '.join(f.routes)})" if f.routes else ""))
+    for s in secs:
+        what.append(f'the docs section "{s.heading}" on "{s.page_title}" ({s.page_url})')
+    if feats:
+        args["featureIds"] = [f.public_id for f in feats][:8]
+    if secs:
+        args["docsSectionIds"] = [s.public_id for s in secs][:24]
+    if req.film_id:
+        args["filmId"] = req.film.public_id
+    pr = req.pull_request or {}
+    if pr and not what:
+        what.append(f'merged pull request #{pr.get("number")} "{pr.get("title", "")}"')
+    return ("; ".join(what) if what else "the most important flow of this product"), args
+
+
+def prompt_text(req: RecordRequest, raw_token: str | None, mode: str = "film", unattended: bool = False) -> str:
+    """The prompt a coding agent follows. Works for MCP tools and for the `pfa call` shell route alike."""
+    import json as _json
+
+    target, args = _targets(req)
+    if unattended:
+        # A runner already installed the tools and signed them in for this job: no install line, no token in the text.
+        setup = (
+            "1. The product-film-ai tools are ready on this machine and signed in for this job. Use the film_* MCP tools "
+            "(server \"product-film-ai\") if you have them; otherwise run the same tools from your shell: `pfa tools` "
+            "lists them and `pfa call <tool> '<json args>'` calls one (the recording stays open between calls).\n"
+        )
+    else:
+        setup = (
+            "1. Set up once, if the film_* tools (MCP server \"product-film-ai\") are not available:\n"
+            f"   {install_line(raw_token)}\n"
+            "   Then reload your MCP servers, or drive the same tools from your shell in this session:\n"
+            "   `pfa tools` lists them and `pfa call <tool> '<json args>'` calls one (the recording stays open between calls;\n"
+            "   pictures are saved to files you can open).\n"
+        )
+    check = (
+        "2. Call film_guide, then film_check. "
+        + ("Nobody is at this computer: never wait for an answer. If film_check reports a STOP row, call "
+           "film_status(state=\"blocked\", reason=\"needs_ok_on_check\") with what you found, and stop.\n"
+           if unattended else "Tell me what it found and wait for my OK before you start anything it marks check or stop.\n")
     )
-    return {"prompt": prompt, "requestId": req.public_id, "token": raw, "install": install}
+    if mode == "docs":
+        body = (
+            "Use product-film-ai to make narrated films for our docs.\n\n" + setup + check
+            + "3. Call film_docs. It lists the films to record, each with the exact film_start arguments "
+              "(title, docsSectionIds, and filmId for a re-take)."
+            + ("" if unattended else " Show me the list and record the ones I pick.")
+            + "\n4. Start ONE throwaway demo instance of the app and keep it running; reset its data before each film. "
+              "For each film: film_start (with the arguments film_docs gave, plus requestId), one film_beat per narrated line "
+              "with docsSection on the first beat that shows each section, film_review, film_upload, film_finish.\n"
+              "5. Then call film_embed_docs and offer to put the embeds into the docs in this repo (show me the diff).\n"
+        )
+    elif mode == "missing":
+        body = (
+            "Use product-film-ai to record films of the features that have none yet.\n\n" + setup + check
+            + "3. Call film_features with without=\"film\"."
+            + ("" if unattended else " Show me the list and record the ones I pick.")
+            + "\n4. For each one: start a throwaway demo instance (once), film_start with that feature's id in featureIds "
+              "and requestId, one film_beat per narrated line, film_review, film_upload, film_finish.\n"
+        )
+    else:
+        body = (
+            f"Use product-film-ai to record a narrated product film of {target}.\n\n" + setup + check
+            + "3. Start a throwaway demo instance of the app: a second copy on a free port with made-up data "
+              "(never the running dev server). Then film_start with these arguments (plus kind, title and the app's URL):\n"
+              f"   {_json.dumps(args)}\n"
+              "   One film_beat per narrated line, then film_review, film_upload with its confirmation code, and film_finish.\n"
+        )
+    pr = req.pull_request or {}
+    if pr:
+        sha = pr.get("mergeCommit", "")
+        body += (
+            f"\nThis film is of merged pull request #{pr.get('number')} \"{pr.get('title', '')}\" ({pr.get('url', '')}), "
+            f"merge commit {sha}. Read the change before anything else: `git fetch --quiet origin` if needed, then "
+            f"`git show --stat --first-parent {sha}` and `git show --first-parent {sha}`. Film the change in use. "
+            "If it has nothing a user can see (refactor, tests, CI, infrastructure, internal docs), record nothing: call "
+            "film_status(state=\"blocked\", reason=\"nothing_to_show\", note=\"<why>\", requestId=\"" + req.public_id + "\") and stop.\n"
+        )
+    if req.source == RecordRequest.AUTO and req.film_id:
+        body += (
+            f"\nThis film may be out of date. First call film_changes(filmId=\"{req.film.public_id}\"). If nothing the film "
+            "shows or says is different, call film_still_accurate with a one-line reason and stop. Otherwise record a new "
+            "take with the filmId above.\n"
+        )
+    if unattended:
+        body += "\nYou are running unattended on a runner machine. Keep going without asking; stop only when blocked.\n"
+    body += f"\nRequest id: {req.public_id} (pass requestId to film_start and film_status)."
+    if req.instructions.strip():
+        body += f"\n\nNotes from the team: {req.instructions.strip()}"
+    return body
+
+
+def issue_prompt(req: RecordRequest, *, own_login: bool = False, mode: str = "film", unattended: bool = False,
+                 user=None) -> dict:
+    """Mint the request's capture token (unless the person records with their own login) and write the prompt."""
+    from accounts.services import mint_capture_token
+
+    raw = None
+    if not own_login:
+        tok, raw = mint_capture_token(user or req.created_by, req.brand.workspace, req.brand)
+        req.token = tok
+        req.save(update_fields=["token", "updated_at"])
+    return {
+        "prompt": prompt_text(req, raw, mode, unattended),
+        "requestId": req.public_id,
+        "token": raw,
+        "install": install_line(raw),
+    }
+
+
+def record_prompt(request, brand: Brand, *, feature_ids=None, section_ids=None, film: Film | None = None,
+                  instructions: str = "", own_login: bool = False, mode: str = "film") -> dict:
+    """The prompt a person pastes into their coding agent. It carries a capture token scoped to the brand."""
+    if mode not in PROMPT_MODES:
+        raise ValidationError({"mode": ", ".join(PROMPT_MODES)})
+    req = create_request(request, brand, feature_ids=feature_ids, section_ids=section_ids, film=film,
+                         instructions=instructions)
+    return issue_prompt(req, own_login=own_login, mode=mode, user=request.user)
 
 
 def comments_for_agent(film: Film, include_resolved: bool = False):
@@ -283,7 +481,267 @@ def detect_stale_from_push(brand: Brand, commits: list[dict]) -> list[Film]:
             film.stale_reasons = reasons[-50:]
             film.save(update_fields=["stale", "stale_reasons", "updated_at"])
             flagged.append(film)
+            changed = sorted({p for p, _ in touched if any(p == w or p.startswith(w.rstrip("/") + "/") for w in film.watch_paths)})
+            maybe_auto_refresh(film, "a push changed " + ", ".join(changed[:5]))
     return flagged
+
+
+# ---------------------------------------------------------------------------- runners: films from anywhere
+def runner_for(workspace, runner_id: str | None = None, repo_remote: str | None = None) -> Runner | None:
+    """The runner to record on: the named one, else one that has the repo (online first)."""
+    qs = Runner.objects.filter(workspace=workspace, enabled=True)
+    if runner_id:
+        return qs.filter(public_id=runner_id).first()
+    runners = list(qs)
+    if repo_remote:
+        norm = normalize_remote(repo_remote)
+        has_repo = [r for r in runners if norm in {normalize_remote(x) for x in (r.remotes or []) if x}]
+        # A runner whose checkouts have no remote reports [""]: it may still have the repo.
+        unknown = [r for r in runners if not any(r.remotes or [])]
+        runners = has_repo or unknown
+    online = [r for r in runners if r.online]
+    pool = online or runners
+    return max(pool, key=lambda r: r.last_seen) if pool else None
+
+
+def repo_on_runner(runner: Runner, repo_remote: str | None) -> str:
+    """The runner's local checkout of ``repo_remote`` (its first repo when unknown)."""
+    repos = list(runner.repos or [])
+    if repo_remote:
+        norm = normalize_remote(repo_remote)
+        for path, remote in zip(repos, runner.remotes or []):
+            if remote and normalize_remote(remote) == norm:
+                return path
+    return repos[0] if repos else ""
+
+
+def queue_job(req: RecordRequest, runner: Runner, agent: str | None = None, repo: str = "") -> RunnerJob:
+    agent = agent or (runner.agents[0] if runner.agents else "claude")
+    if runner.agents and agent not in runner.agents and agent != "custom":
+        raise ValidationError({"agent": f"{runner.name} has {', '.join(runner.agents)}, not {agent}."})
+    return RunnerJob.objects.create(runner=runner, request=req, agent=agent, repo=(repo or "")[:300],
+                                    film=req.film, step="Waiting for the runner")
+
+
+def maybe_auto_refresh(film: Film, why: str) -> RunnerJob | None:
+    """Auto-refresh: when a published film goes out of date, a runner records a new take with its own agent."""
+    brand = film.brand
+    mode = brand.auto_refresh
+    if mode == "off" or film.deleted_at or not film.published_version_id:
+        return None
+    if mode == "docs" and not film.docs_sections.exists():
+        return None
+    if RunnerJob.objects.filter(request__film=film, status__in=RunnerJob.OPEN).exists():
+        return None  # one refresh at a time
+    take = film.latest_take
+    remote = ((take.manifest or {}).get("git") or {}).get("remote") if take else None
+    runner = runner_for(brand.workspace, repo_remote=remote)
+    if not runner:
+        return None
+    req = create_request(None, brand, film=film, instructions=f"Auto-refresh: {why}"[:2000], source=RecordRequest.AUTO,
+                         auto_publish=brand.auto_refresh_publish)
+    req.created_by = film.created_by
+    req.save(update_fields=["created_by"])
+    return queue_job(req, runner, repo=repo_on_runner(runner, remote))
+
+
+def canonical_repo(repo: str) -> str:
+    """One spelling per repo, so the webhook (clone URL) and the Action (host/owner/name) agree.
+
+    ``https://github.com/acme/app.git``, ``git@github.com:acme/app`` and ``acme/app`` all become
+    ``github.com/acme/app`` (a bare ``owner/name`` is taken to be on GitHub).
+    """
+    norm = normalize_remote(repo)
+    if norm and "." not in norm.split("/", 1)[0]:
+        norm = "github.com/" + norm
+    return norm[:200]
+
+
+def queue_pr_film(brand: Brand, pr: dict, *, user=None, runner_id: str | None = None, agent: str | None = None) -> tuple[RunnerJob, bool]:
+    """A film of a merged pull request, recorded on a runner. Returns (job, created)."""
+    pr = {**pr, "repo": canonical_repo(pr.get("repo") or "")}
+    number = pr.get("number")
+    existing = (
+        RunnerJob.objects.filter(request__brand=brand, request__source=RecordRequest.GITHUB,
+                                 request__pull_request__number=number, request__pull_request__repo=pr.get("repo", ""))
+        .select_related("runner").order_by("-id").first()
+    )
+    if existing and existing.status not in (RunnerJob.FAILED, RunnerJob.CANCELLED):
+        return existing, False
+    runner = runner_for(brand.workspace, runner_id, pr.get("repo"))
+    if not runner:
+        raise ValidationError({"runner": "No runner with this repo is registered. Start `pfa runner` in a checkout of it.",
+                               "code": "no_runner"})
+    feature, _ = Feature.objects.get_or_create(
+        brand=brand, external_ref=(pr.get("url") or "")[:200],
+        defaults={"title": (pr.get("title") or f"Pull request #{number}")[:160],
+                  "description": (pr.get("body") or "")[:4000], "source": Feature.GITHUB},
+    )
+    req = create_request(None, brand, feature_ids=[feature.public_id], source=RecordRequest.GITHUB, pull_request=pr)
+    req.created_by = user
+    req.save(update_fields=["created_by"])
+    return queue_job(req, runner, agent, repo=repo_on_runner(runner, pr.get("repo"))), True
+
+
+def claim_next_job(runner: Runner, brands=None) -> RunnerJob | None:
+    """The runner's oldest queued job (of ``brands`` only, when its login is scoped to some)."""
+    with transaction.atomic():
+        qs = RunnerJob.objects.select_for_update().select_related("request__brand").filter(runner=runner, status=RunnerJob.QUEUED)
+        if brands is not None:
+            qs = qs.filter(request__brand__in=brands)
+        job = qs.order_by("created_at").first()
+        if not job:
+            return None
+        job.status = RunnerJob.RUNNING
+        job.started_at = timezone.now()
+        job.step = "Starting the coding agent"
+        job.save(update_fields=["status", "started_at", "step", "updated_at"])
+    return job
+
+
+def end_job_token(job: RunnerJob) -> None:
+    """A runner job's capture token lives only as long as the job: revoke it once the job ends.
+
+    The runner reports with its own login, so this only cuts off the coding agent (and anything it
+    left running in the background) with the job's token.
+    """
+    tok_id = RecordRequest.objects.filter(pk=job.request_id).values_list("token_id", flat=True).first()
+    if tok_id:
+        ApiToken.objects.filter(pk=tok_id, kind=ApiToken.CAPTURE, revoked_at__isnull=True).update(revoked_at=timezone.now())
+
+
+def finish_job(job: RunnerJob, ok: bool, error: str = "") -> RunnerJob:
+    """Settle a job the runner reports done: succeeded (a take uploaded), skipped (nothing to film), or failed."""
+    req = RecordRequest.objects.select_related("film").get(pk=job.request_id)
+    since = job.started_at or job.created_at
+    uploaded = bool(job.film_id) and Take.objects.filter(film_id=job.film_id, created_at__gte=since).exists()
+    job.finished_at = timezone.now()
+    if uploaded:
+        job.status, job.step = RunnerJob.SUCCEEDED, "Take uploaded"
+    elif req.state == RecordRequest.BLOCKED and req.reason == "nothing_to_show":
+        job.status, job.step = RunnerJob.SKIPPED, "Nothing a user can see: no film"
+        job.error = req.note
+    elif req.source == RecordRequest.AUTO and req.film and not req.film.stale:
+        job.status, job.step = RunnerJob.SKIPPED, "Still accurate: no new take"
+    elif ok:
+        job.status, job.step = RunnerJob.FAILED, "Finished without a take"
+        job.error = ("The agent finished without uploading a take." + (f" It said: {req.note}" if req.note else ""))[:4000]
+    else:
+        job.status, job.step = RunnerJob.FAILED, "Failed"
+        job.error = (error or req.note or "The coding agent failed.")[:4000]
+    job.save()
+    end_job_token(job)
+    return job
+
+
+def expire_jobs() -> int:
+    """Queued jobs nobody picked up, and running jobs whose runner went quiet."""
+    now = timezone.now()
+    n = RunnerJob.objects.filter(status=RunnerJob.QUEUED, created_at__lt=now - timedelta(minutes=RunnerJob.PICKUP_MINUTES)).update(
+        status=RunnerJob.FAILED, step="Not picked up", finished_at=now,
+        error=f"No runner picked it up within {RunnerJob.PICKUP_MINUTES} minutes. Is `pfa runner` running?",
+    )
+    for job in RunnerJob.objects.filter(status=RunnerJob.RUNNING).select_related("runner"):
+        if (now - job.runner.last_seen).total_seconds() > 600:
+            job.status, job.step, job.finished_at = RunnerJob.FAILED, "Runner offline", now
+            job.error = "The runner stopped checking in while recording."
+            job.save()
+            end_job_token(job)
+            n += 1
+    return n
+
+
+# ---------------------------------------------------------------------------- docs films
+def section_shows_action(s: DocsSection) -> bool:
+    return s.shows_action if s.shows_action_override is None else s.shows_action_override
+
+
+def section_state(s: DocsSection) -> tuple[str, list[Film]]:
+    """covered | in_progress | docs_changed | unfinished | no_video, and the section's live films."""
+    films = [f for f in s.films.all() if f.deleted_at is None]
+    if not films:
+        return "no_video", films
+    rendering = False
+    published_after = False
+    published_before = False
+    for f in films:
+        lv = f.latest_version
+        if lv and lv.status in (Version.QUEUED, Version.RENDERING):
+            rendering = True
+        pv = f.published_version
+        if pv:
+            if (pv.finished_at or pv.created_at) >= s.changed_at:
+                published_after = True
+            else:
+                published_before = True
+    if published_after:
+        return "covered", films
+    if rendering:
+        return "in_progress", films
+    if published_before:
+        return "docs_changed", films
+    return "unfinished", films
+
+
+def docs_plan(brand: Brand, source_id: str | None = None) -> dict:
+    """The docs films to record: re-takes of films whose docs changed, then new films page by page."""
+    from .models import DocsSource
+
+    srcs = DocsSource.objects.filter(brand=brand)
+    if source_id:
+        srcs = srcs.filter(public_id=source_id)
+    sections = (DocsSection.objects.filter(source__in=srcs, removed=False)
+                .select_related("source").prefetch_related("films").order_by("source_id", "page_index", "page_url", "order"))
+    counts = {"covered": 0, "in_progress": 0, "docs_changed": 0, "unfinished": 0, "no_video": 0}
+    retake_films: dict[int, dict] = {}
+    pages: dict[str, list[DocsSection]] = {}
+    action_total = 0
+    for s in sections:
+        if not section_shows_action(s):
+            continue
+        action_total += 1
+        state, films = section_state(s)
+        counts[state] += 1
+        if state == "docs_changed":
+            for f in films:
+                if f.published_version_id and f.id not in retake_films:
+                    retake_films[f.id] = {
+                        "kind": "retake",
+                        "title": f.title,
+                        "reason": f'Docs section "{s.heading}" changed after the film was made.',
+                        "start": {"title": f.title, "filmId": f.public_id,
+                                  "docsSectionIds": list(f.docs_sections.values_list("public_id", flat=True))[:24]},
+                        "sections": [s.heading],
+                    }
+        elif state in ("no_video", "unfinished"):
+            pages.setdefault(s.page_url, []).append(s)
+    plan: list[dict] = list(retake_films.values())
+    for url, secs in pages.items():
+        chunks = [secs[i:i + DOCS_SECTIONS_PER_FILM] for i in range(0, len(secs), DOCS_SECTIONS_PER_FILM)]
+        for k, chunk in enumerate(chunks, 1):
+            base = chunk[0].page_title or chunk[0].heading
+            title = (f"{base} ({k} of {len(chunks)})" if len(chunks) > 1 else base)[:120]
+            plan.append({
+                "kind": "new",
+                "title": title,
+                "page": url,
+                "sections": [c.heading for c in chunk],
+                "start": {"title": title, "docsSectionIds": [c.public_id for c in chunk]},
+            })
+    more = max(0, len(plan) - DOCS_PLAN_LIMIT)
+    return {"sources": srcs, "toRecord": plan[:DOCS_PLAN_LIMIT], "more": more, "counts": counts,
+            "sectionsShowingAction": action_total}
+
+
+def section_start(film: Film, section_id: str) -> float:
+    """Where a docs section's first beat starts in the film's published version (0 when unknown)."""
+    v = film.published_version
+    if not v or not v.timeline:
+        return 0.0
+    for seg in v.timeline.get("segments", []):
+        if seg.get("docs_section") == section_id:
+            return float(seg["out_start"])
+    return 0.0
 
 
 def secret_token(n: int = 16) -> str:

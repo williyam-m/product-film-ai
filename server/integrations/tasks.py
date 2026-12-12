@@ -60,6 +60,10 @@ def crawl_docs(self, source_id: int) -> dict:
         return {"error": str(exc)}
     now = timezone.now()
     changed = 0
+    stale_films: dict[int, list[str]] = {}
+    page_index: dict[str, int] = {}
+    for sec in sections:  # the docs' own order: the order pages were discovered in
+        page_index.setdefault(sec.page_url, len(page_index))
     with transaction.atomic():
         existing = {(s.page_url, s.anchor or s.heading): s for s in DocsSection.objects.filter(source=src)}
         seen = set()
@@ -72,7 +76,8 @@ def crawl_docs(self, source_id: int) -> dict:
             if row is None:
                 DocsSection.objects.create(
                     source=src, page_url=sec.page_url, page_title=sec.page_title, heading=sec.heading, anchor=sec.anchor,
-                    text=sec.text, text_hash=sec.text_hash, shows_action=sec.shows_action, order=sec.order, changed_at=now,
+                    text=sec.text, text_hash=sec.text_hash, shows_action=sec.shows_action, order=sec.order,
+                    page_index=page_index[sec.page_url], changed_at=now,
                 )
             elif row.text_hash != sec.text_hash or row.removed:
                 row.previous_text = row.text
@@ -81,22 +86,40 @@ def crawl_docs(self, source_id: int) -> dict:
                 row.changed_at = now
                 row.removed = False
                 row.order = sec.order
+                row.page_index = page_index[sec.page_url]
                 row.save()
                 changed += 1
                 # A film whose section changed may be out of date.
                 for film in row.films.filter(deleted_at__isnull=True):
                     film.stale = True
-                    film.stale_reasons = (film.stale_reasons or []) + [
+                    film.stale_reasons = ((film.stale_reasons or []) + [
                         {"type": "docs", "section": row.public_id, "heading": row.heading, "at": now.isoformat()}
-                    ]
+                    ])[-50:]
                     film.save(update_fields=["stale", "stale_reasons"])
+                    stale_films.setdefault(film.id, []).append(row.heading)
+            elif row.order != sec.order or row.page_index != page_index[sec.page_url]:
+                row.order, row.page_index = sec.order, page_index[sec.page_url]
+                row.save(update_fields=["order", "page_index"])
         for key, row in existing.items():
             if key not in seen and not row.removed:
                 row.removed = True
                 row.save(update_fields=["removed"])
-        pages = len({s.page_url for s in sections})
+        pages = len(page_index)
         DocsSource.objects.filter(pk=source_id).update(status="done", pages_read=pages, last_read_at=now)
+    # Auto-refresh: a runner records a new take of each film whose docs changed (when the brand turned it on).
+    from films.models import Film
+    from films.services import maybe_auto_refresh
+
+    for film in Film.objects.filter(pk__in=list(stale_films)).select_related("brand"):
+        maybe_auto_refresh(film, "the docs changed under " + ", ".join(f'"{h}"' for h in stale_films[film.id][:3]))
     return {"sections": len(sections), "changed": changed}
+
+
+@shared_task
+def expire_runner_jobs() -> int:
+    from films.services import expire_jobs
+
+    return expire_jobs()
 
 
 @shared_task

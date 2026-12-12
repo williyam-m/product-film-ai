@@ -26,6 +26,8 @@ class BearerTokenAuthentication(authentication.BaseAuthentication):
             raise exceptions.AuthenticationFailed("This token has expired or was revoked.")
         if not tok.user.is_active:
             raise exceptions.AuthenticationFailed("This account is disabled.")
+        if tok.kind == ApiToken.CI and not request.path.startswith(ApiToken.CI_PATHS):
+            raise exceptions.PermissionDenied("A GitHub Action key can only queue pull-request films.")
         now = timezone.now()
         if not tok.last_used_at or (now - tok.last_used_at).total_seconds() > 60:
             ApiToken.objects.filter(pk=tok.pk).update(last_used_at=now)

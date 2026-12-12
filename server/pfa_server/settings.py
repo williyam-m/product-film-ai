@@ -100,6 +100,8 @@ WEB_DIST = Path(os.environ.get("PFA_WEB_DIST", BASE_DIR.parent / "web" / "dist")
 WHITENOISE_ROOT = WEB_DIST if WEB_DIST.exists() else None
 MEDIA_ROOT = Path(os.environ.get("PFA_MEDIA_ROOT", VAR_DIR / "media"))
 MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+# Served by films.public.media, which checks workspace membership (never a public static dir).
+MEDIA_URL = "/media/"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 PFA_MAX_FOOTAGE_BYTES = int(os.environ.get("PFA_MAX_FOOTAGE_BYTES", str(800 * 1024 * 1024)))
@@ -144,10 +146,14 @@ CELERY_TASK_EAGER_PROPAGATES = True
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_DEFAULT_QUEUE = "pfa"
+# Fail fast when the broker is down: integrations.queue.enqueue then runs the task in-process.
+CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_step": 0.5, "interval_max": 0.5}
+CELERY_BROKER_CONNECTION_TIMEOUT = float(os.environ.get("CELERY_BROKER_CONNECTION_TIMEOUT", "3"))
 CELERY_BEAT_SCHEDULE = {
     "dispatch-due-posts": {"task": "integrations.tasks.dispatch_due_posts", "schedule": 60.0},
     "purge-trash": {"task": "integrations.tasks.purge_trash", "schedule": 3600.0},
     "expire-requests": {"task": "integrations.tasks.expire_stale_requests", "schedule": 300.0},
+    "expire-runner-jobs": {"task": "integrations.tasks.expire_runner_jobs", "schedule": 120.0},
 }
 
 # Temporal renders films.

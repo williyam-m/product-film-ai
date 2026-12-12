@@ -74,8 +74,8 @@ def _logo_candidates(soup: BeautifulSoup, base: str) -> list[str]:
         attrs = " ".join([img.get("alt", ""), " ".join(img.get("class", [])), img.get("id", ""), img.get("src", "")]).lower()
         if "logo" in attrs and img.get("src"):
             out.append(urljoin(base, img["src"]))
-    for rel in ("apple-touch-icon", "icon", "shortcut icon"):
-        for link in soup.find_all("link", rel=lambda r: r and rel in " ".join(r).lower()):
+    for want in ("apple-touch-icon", "icon", "shortcut icon"):
+        for link in soup.find_all("link", rel=lambda r, want=want: r and want in " ".join(r).lower()):
             if link.get("href"):
                 out.append(urljoin(base, link["href"]))
     og = soup.find("meta", property="og:logo") or soup.find("meta", attrs={"name": "og:logo"})

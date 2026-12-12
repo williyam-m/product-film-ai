@@ -350,9 +350,10 @@ def brands(request):
         s.is_valid(raise_exception=True)
         brand = s.save(workspace=workspace_for(request))
         if brand.website:
+            from integrations.queue import enqueue
             from integrations.tasks import read_brand
 
-            read_brand.delay(brand.id)
+            enqueue(read_brand, brand.id)
         return Response(BrandSerializer(brand).data, status=201)
     return Response(BrandSerializer(brands_for(request).order_by("id"), many=True).data)
 
@@ -381,9 +382,10 @@ def brand_detail(request, pk: int):
         brand.logo = request.FILES["logo"]
         brand.save(update_fields=["logo"])
     if brand.website and brand.website != old_site:
+        from integrations.queue import enqueue
         from integrations.tasks import read_brand
 
-        read_brand.delay(brand.id)
+        enqueue(read_brand, brand.id)
     return Response(BrandSerializer(brand).data)
 
 
@@ -395,9 +397,10 @@ def brand_read(request, pk: int):
         raise ValidationError({"website": "Set the brand's website first."})
     brand.read_status = "queued"
     brand.save(update_fields=["read_status"])
+    from integrations.queue import enqueue
     from integrations.tasks import read_brand
 
-    read_brand.delay(brand.id)
+    enqueue(read_brand, brand.id)
     return Response({"status": "queued"}, status=status.HTTP_202_ACCEPTED)
 
 

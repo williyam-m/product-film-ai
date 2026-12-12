@@ -15,9 +15,10 @@ class BrandSerializer(serializers.ModelSerializer):
         model = Brand
         fields = [
             "id", "name", "website", "logo_url", "colors", "fonts", "style", "badge", "repo_remotes",
-            "notify_webhook_url", "post_webhook_url", "read_status", "read_error", "created_at",
+            "notify_webhook_url", "post_webhook_url", "auto_refresh", "auto_refresh_publish", "pr_films", "embed_key",
+            "read_status", "read_error", "created_at",
         ]
-        read_only_fields = ["id", "logo_url", "read_status", "read_error", "created_at"]
+        read_only_fields = ["id", "logo_url", "embed_key", "read_status", "read_error", "created_at"]
 
     def get_logo_url(self, obj: Brand) -> str | None:
         return obj.logo.url if obj.logo else None
@@ -39,6 +40,13 @@ class BrandSerializer(serializers.ModelSerializer):
         unknown = set(value) - allowed
         if unknown:
             raise serializers.ValidationError(f"Unknown style keys: {', '.join(sorted(unknown))}")
+        from films.services import validate_style_values
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+
+        try:
+            validate_style_values(value)
+        except DRFValidationError as exc:
+            raise serializers.ValidationError(exc.detail.get("style") if isinstance(exc.detail, dict) else exc.detail)
         return value
 
     def validate_repo_remotes(self, value):

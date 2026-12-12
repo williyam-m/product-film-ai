@@ -179,12 +179,35 @@ class FilmDetailSerializer(FilmListSerializer):
                 for vt in t.voice_takes.order_by("created_at")]
 
 
+EMBED_FORMATS = ("mdx", "html", "gitbook", "markdown", "link")
+
+
+def embed_snippet(film: Film, fmt: str = "html", section_id: str | None = None) -> str:
+    """One embed in the form a docs platform takes.
+
+    A docs section's embed opens at the section's first narrated line. It names the section
+    (``?s=sec_...``), never a timestamp, so it still opens at the right line after a re-record.
+    """
+    from html import escape
+
+    url = film.embed_url + (f"?s={section_id}" if section_id else "")
+    title = escape(film.title, quote=True)
+    if fmt == "mdx":
+        # MDX takes a style object; an HTML style string breaks the page when it renders.
+        return (f'<iframe src="{url}" title="{title}" style={{{{ width: "100%", aspectRatio: "16 / 9", border: 0, '
+                f'borderRadius: 12 }}}} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen loading="lazy" />')
+    if fmt == "html":
+        return (f'<iframe src="{url}" title="{title}" style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px" '
+                f'allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>')
+    if fmt == "gitbook":
+        return f'{{% embed url="{film.share_url}" %}}'
+    if fmt == "markdown":
+        return f"[![{film.title}]({settings.PFA_PUBLIC_URL}/f/{film.slug}/poster.jpg)]({film.share_url})"
+    return film.share_url
+
+
 def embed_html(film: Film) -> str:
-    return (
-        f'<div style="position:relative;aspect-ratio:16/9"><iframe src="{film.embed_url}" '
-        f'title="{film.title}" style="position:absolute;inset:0;width:100%;height:100%;border:0" '
-        f'allow="fullscreen; picture-in-picture" loading="lazy"></iframe></div>'
-    )
+    return embed_snippet(film, "html")
 
 
 class CommentSerializer(serializers.ModelSerializer):
@@ -237,12 +260,13 @@ class DocsSectionSerializer(serializers.ModelSerializer):
 class RecordRequestSerializer(serializers.ModelSerializer):
     id = serializers.CharField(source="public_id", read_only=True)
     film = serializers.CharField(source="film.public_id", read_only=True, default=None)
+    film_title = serializers.CharField(source="film.title", read_only=True, default=None)
     features = serializers.SerializerMethodField()
 
     class Meta:
         model = RecordRequest
-        fields = ["id", "film", "features", "agent", "state", "reason", "note", "check_summary", "instructions",
-                  "created_at", "updated_at"]
+        fields = ["id", "film", "film_title", "features", "source", "pull_request", "agent", "state", "reason", "note",
+                  "check_summary", "instructions", "created_at", "updated_at"]
 
     def get_features(self, o):
         return [f.title for f in o.features.all()]
@@ -254,25 +278,40 @@ class RunnerSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Runner
-        fields = ["id", "name", "agents", "repos", "enabled", "online", "last_seen"]
+        fields = ["id", "name", "agents", "repos", "remotes", "enabled", "online", "last_seen"]
 
 
 class RunnerJobSerializer(serializers.ModelSerializer):
     id = serializers.CharField(source="public_id", read_only=True)
     runner = serializers.CharField(source="runner.public_id", read_only=True)
+    runner_name = serializers.CharField(source="runner.name", read_only=True)
     film = serializers.CharField(source="film.public_id", read_only=True, default=None)
+    request = serializers.CharField(source="request.public_id", read_only=True)
+    source = serializers.CharField(source="request.source", read_only=True)
+    pull_request = serializers.JSONField(source="request.pull_request", read_only=True)
     studio_url = serializers.SerializerMethodField()
+    share_url = serializers.SerializerMethodField()
     prompt = serializers.SerializerMethodField()
+    log = serializers.SerializerMethodField()
 
     class Meta:
         model = RunnerJob
-        fields = ["id", "runner", "agent", "repo", "status", "step", "error", "film", "studio_url", "prompt", "created_at", "updated_at"]
+        fields = ["id", "runner", "runner_name", "agent", "repo", "status", "step", "error", "film", "request", "source",
+                  "pull_request", "studio_url", "share_url", "prompt", "log", "created_at", "updated_at", "started_at",
+                  "finished_at"]
 
     def get_studio_url(self, o):
         return o.film.studio_url if o.film else None
 
+    def get_share_url(self, o):
+        return o.film.share_url if o.film and o.film.published_version_id else None
+
     def get_prompt(self, o):
         return (self.context or {}).get("prompt")
+
+    def get_log(self, o):
+        # The full log only on a single job (it can be 20 KB); lists carry the last lines.
+        return o.log if (self.context or {}).get("log") else o.log[-600:]
 
 
 class PostSerializer(serializers.ModelSerializer):

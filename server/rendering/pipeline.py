@@ -151,9 +151,10 @@ def publish(version_id: int, result: dict) -> dict:
             film.stale_reasons = []
         film.save()
     shutil.rmtree(work_dir(version_id), ignore_errors=True)
+    from integrations.queue import enqueue
     from integrations.tasks import notify_film_ready
 
-    transaction.on_commit(lambda: notify_film_ready.delay(version_id))
+    transaction.on_commit(lambda: enqueue(notify_film_ready, version_id))
     return {"version": version_id, "published": not v.awaiting_publish}
 
 

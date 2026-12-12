@@ -9,6 +9,7 @@ from __future__ import annotations
 import mimetypes
 import os
 import re
+from html import escape
 from urllib.parse import urlparse
 
 from django.conf import settings
@@ -26,28 +27,56 @@ from .models import Film, ViewEvent
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 
 
+class PrivateFilm(Exception):
+    def __init__(self, film: Film):
+        self.film = film
+
+
+def _is_member(request, film: Film) -> bool:
+    return request.user.is_authenticated and Membership.objects.filter(user=request.user, workspace=film.brand.workspace).exists()
+
+
 def _can_view(request, film: Film) -> bool:
     if film.deleted_at:
         return False
     if film.visibility != Film.PRIVATE:
         return True
-    return request.user.is_authenticated and Membership.objects.filter(user=request.user, workspace=film.brand.workspace).exists()
+    return _is_member(request, film)
 
 
 def _film(request, slug: str) -> Film:
     film = get_object_or_404(Film.objects.select_related("brand", "published_version"), slug=slug)
-    if not _can_view(request, film):
+    if film.deleted_at:
         raise Http404("Not found")
+    if not _can_view(request, film):
+        raise PrivateFilm(film)
     return film
+
+
+def _private_page(request, film: Film, embed: bool):
+    resp = render(request, "films/private.html", {"film": film, "embed": embed, "web_url": settings.PFA_WEB_URL}, status=403)
+    resp["X-Robots-Tag"] = "noindex"
+    if embed:
+        resp["Content-Security-Policy"] = "frame-ancestors *"
+    return resp
+
+
+def _start_seconds(film: Film, request) -> float:
+    """Where playback starts: ``?s=<docs section id>`` (resolved now, so it survives re-records) or ``?t=<s>``."""
+    from .services import section_start
+
+    sid = request.GET.get("s")
+    if sid and re.fullmatch(r"sec_[a-z0-9]{6,20}", sid):
+        return section_start(film, sid)
+    try:
+        return max(0.0, float(request.GET.get("t") or 0))
+    except ValueError:
+        return 0.0
 
 
 def _context(film: Film, embed: bool, request) -> dict:
     v = film.published_version
-    start = request.GET.get("t") or "0"
-    try:
-        start_f = max(0.0, float(start))
-    except ValueError:
-        start_f = 0.0
+    start_f = _start_seconds(film, request)
     color = (film.brand.colors or {}).get("primary", "#fb651e")
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         color = "#fb651e"
@@ -78,7 +107,10 @@ def _log(request, film: Film, kind: str, surface: str) -> None:
 
 @require_GET
 def share_page(request, slug: str):
-    film = _film(request, slug)
+    try:
+        film = _film(request, slug)
+    except PrivateFilm as p:
+        return _private_page(request, p.film, embed=False)
     _log(request, film, "view", "share")
     resp = render(request, "films/share.html", _context(film, False, request))
     if film.visibility != Film.PUBLIC:
@@ -89,11 +121,99 @@ def share_page(request, slug: str):
 @xframe_options_exempt
 @require_GET
 def embed_page(request, slug: str):
-    film = _film(request, slug)
+    try:
+        film = _film(request, slug)
+    except PrivateFilm as p:
+        # A private film plays in no embed, not even for a signed-in member (embeds live on public pages).
+        return _private_page(request, p.film, embed=True)
+    if film.visibility == Film.PRIVATE:
+        return _private_page(request, film, embed=True)
     _log(request, film, "view", "embed")
     resp = render(request, "films/embed.html", _context(film, True, request))
     resp["Content-Security-Policy"] = "frame-ancestors *"
     resp["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+def _norm_page(url: str) -> tuple[str, str]:
+    """(host+path, path) without query, fragment, index.html or a trailing slash."""
+    p = urlparse(url or "")
+    path = re.sub(r"(/index\.html?)$", "", p.path or "/").rstrip("/") or "/"
+    return (f"{(p.hostname or '').lower()}{path}", path)
+
+
+@require_GET
+def embed_placements(request):
+    """For embed.js: the players to place on one docs page, by heading. Public (keyed by the brand's embed key)."""
+    from accounts.models import Brand
+
+    from .models import DocsSection
+
+    key = request.GET.get("key", "")
+    brand = Brand.objects.filter(embed_key=key).first() if re.fullmatch(r"pk_[a-z0-9]{10,40}", key) else None
+    if not brand:
+        resp = JsonResponse({"error": "Unknown key."}, status=404)
+        resp["Access-Control-Allow-Origin"] = "*"
+        return resp
+    full, path = _norm_page(request.GET.get("url", ""))
+    out = []
+    for s in DocsSection.objects.filter(source__brand=brand, removed=False).prefetch_related("films").order_by("order"):
+        s_full, s_path = _norm_page(s.page_url)
+        if s_full != full and s_path != path:
+            continue
+        films = [f for f in s.films.all() if f.deleted_at is None and f.published_version_id and f.visibility != Film.PRIVATE]
+        if not films:
+            continue
+        film = max(films, key=lambda f: f.updated_at)
+        out.append({"heading": s.heading, "anchor": s.anchor, "section": s.public_id, "film": film.public_id,
+                    "title": film.title, "embed": f"{film.embed_url}?s={s.public_id}"})
+    resp = JsonResponse({"placements": out})
+    resp["Access-Control-Allow-Origin"] = "*"
+    resp["Cache-Control"] = "public, max-age=60"
+    return resp
+
+
+EMBED_JS = r"""/* product-film-ai docs embeds: one script tag places each film under its heading and keeps it current. */
+(function () {
+  var me = document.currentScript; if (!me) return;
+  var key = me.getAttribute("data-key"), base = me.src.replace(/\/embed\.js.*$/, "");
+  function norm(t) { return (t || "").replace(/\s+/g, " ").replace(/[#¶]+$/, "").trim().toLowerCase(); }
+  function place(list) {
+    var heads = Array.prototype.slice.call(document.querySelectorAll("h1,h2,h3,h4"));
+    list.forEach(function (p) {
+      if (document.querySelector('iframe[data-pfa-section="' + p.section + '"]')) return;
+      var h = (p.anchor && document.getElementById(p.anchor)) || heads.filter(function (x) { return norm(x.textContent) === norm(p.heading); })[0];
+      if (!h) return;
+      if (h.nextElementSibling && h.nextElementSibling.querySelector && h.nextElementSibling.querySelector('iframe[src*="/embed/"]')) return;
+      var wrap = document.createElement("div");
+      wrap.style.cssText = "margin:12px 0 20px";
+      var f = document.createElement("iframe");
+      f.src = p.embed; f.title = p.title; f.loading = "lazy"; f.allowFullscreen = true;
+      f.setAttribute("allow", "autoplay; fullscreen; picture-in-picture");
+      f.setAttribute("data-pfa-section", p.section);
+      f.style.cssText = "width:100%;aspect-ratio:16/9;border:0;border-radius:12px";
+      wrap.appendChild(f); h.parentNode.insertBefore(wrap, h.nextSibling);
+    });
+  }
+  function run() {
+    fetch(base + "/embed/placements?key=" + encodeURIComponent(key) + "&url=" + encodeURIComponent(location.href))
+      .then(function (r) { return r.ok ? r.json() : { placements: [] }; })
+      .then(function (d) { place(d.placements || []); })
+      .catch(function () {});
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run); else run();
+  // Single-page docs (Docusaurus, Mintlify...): place again after client-side navigation.
+  var last = location.href;
+  setInterval(function () { if (location.href !== last) { last = location.href; setTimeout(run, 400); } }, 800);
+})();
+"""
+
+
+@require_GET
+def embed_js(request):
+    resp = HttpResponse(EMBED_JS, content_type="application/javascript; charset=utf-8")
+    resp["Access-Control-Allow-Origin"] = "*"
+    resp["Cache-Control"] = "public, max-age=300"
     return resp
 
 
@@ -151,7 +271,10 @@ def _serve(request, path: str, content_type: str | None = None):
 
 @require_GET
 def film_asset(request, slug: str, name: str):
-    film = _film(request, slug)
+    try:
+        film = _film(request, slug)
+    except PrivateFilm:
+        raise Http404()
     v = film.published_version
     if name == "poster.jpg":
         if v and v.poster:
@@ -179,21 +302,27 @@ def media(request, path: str):
     """Media for signed-in members (studio previews, takes, booth recordings)."""
     if not request.user.is_authenticated and not request.headers.get("Authorization"):
         raise Http404()
+    from rest_framework.exceptions import APIException
     from rest_framework.request import Request
 
     from accounts.auth import BearerTokenAuthentication
 
-    user = request.user
+    user, tok = request.user, None
     if not user.is_authenticated:
-        res = BearerTokenAuthentication().authenticate(Request(request))
+        try:
+            res = BearerTokenAuthentication().authenticate(Request(request))
+        except APIException:  # unknown, revoked or CI-only token: no media, and never a 500
+            raise Http404() from None
         if not res:
             raise Http404()
-        user = res[0]
+        user, tok = res
     m = re.match(r"films/(film_[a-z0-9]+)/", path)
     if m:
         film = Film.objects.filter(public_id=m.group(1)).select_related("brand").first()
         if not film or not Membership.objects.filter(user=user, workspace=film.brand.workspace).exists():
             raise Http404()
+        if tok and tok.brand_id and tok.brand_id != film.brand_id:
+            raise Http404()  # a brand-scoped token (a prompt's capture token) sees its own brand only
     elif not path.startswith("brands/"):
         raise Http404()
     full = os.path.realpath(os.path.join(settings.MEDIA_ROOT, path))
@@ -216,6 +345,15 @@ def oembed(request):
     except ValueError:
         maxwidth = 960
     w, h = maxwidth, int(maxwidth * 9 / 16)
+    try:
+        maxheight = int(request.GET.get("maxheight", 0))
+    except ValueError:
+        maxheight = 0
+    if maxheight and h > maxheight:
+        h = maxheight
+        w = int(h * 16 / 9)
+    sec = re.search(r"[?&]s=(sec_[a-z0-9]{6,20})", url)
+    src = film.embed_url + (f"?s={sec.group(1)}" if sec else "")
     resp = JsonResponse({
         "version": "1.0",
         "type": "video",
@@ -228,7 +366,7 @@ def oembed(request):
         "thumbnail_url": f"{settings.PFA_PUBLIC_URL}/f/{film.slug}/poster.jpg",
         "thumbnail_width": 1920,
         "thumbnail_height": 1080,
-        "html": f'<iframe src="{film.embed_url}" width="{w}" height="{h}" frameborder="0" allow="fullscreen; picture-in-picture" title="{film.title}"></iframe>',
+        "html": f'<iframe src="{src}" width="{w}" height="{h}" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="{escape(film.title, quote=True)}"></iframe>',
         "duration": film.published_version.duration if film.published_version else None,
     })
     resp["Access-Control-Allow-Origin"] = "*"

@@ -30,6 +30,10 @@ def default_fonts() -> dict:
     return {"heading": "Source Serif 4", "body": "Inter"}
 
 
+def embed_key_default() -> str:
+    return "pk_" + random_id(24)
+
+
 def default_style() -> dict:
     # "Film defaults": how every new film of this brand looks and sounds.
     return {
@@ -45,6 +49,7 @@ def default_style() -> dict:
         "title_card": True,
         "end_card": True,
         "background": "brand",
+        "frame": "auto",  # auto (what was recorded) | browser | window | none
         "quality": "1080p",
     }
 
@@ -86,6 +91,21 @@ class Brand(models.Model):
     github_secret = models.CharField(max_length=64, default="", blank=True)
     notify_webhook_url = models.URLField(blank=True, help_text="Called when a film is ready (Slack-compatible JSON).")
     post_webhook_url = models.URLField(blank=True, help_text="Receives scheduled posts (Zapier, Make, Buffer, n8n...).")
+    AUTO_REFRESH = [("off", "Off"), ("docs", "Films in the docs"), ("all", "Every film")]
+    auto_refresh = models.CharField(
+        max_length=8, choices=AUTO_REFRESH, default="off",
+        help_text="When a film goes out of date, ask a runner to record a new take with its own coding agent.",
+    )
+    auto_refresh_publish = models.BooleanField(
+        default=True, help_text="Auto-refreshed takes replace the published one as soon as they are ready."
+    )
+    pr_films = models.BooleanField(
+        default=False, help_text="Ask a runner for a film of every merged pull request (GitHub webhook)."
+    )
+    embed_key = models.CharField(
+        max_length=32, default=embed_key_default, db_index=True,
+        help_text="Public key for the docs embed script (embed.js).",
+    )
     read_status = models.CharField(max_length=20, default="idle")
     read_error = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -111,8 +131,8 @@ class ApiToken(models.Model):
     re-record they upload waits for a person to publish it.
     """
 
-    PERSONAL, CAPTURE = "personal", "capture"
-    KINDS = [(PERSONAL, "Personal"), (CAPTURE, "Prompt capture")]
+    PERSONAL, CAPTURE, CI = "personal", "capture", "ci"
+    KINDS = [(PERSONAL, "Personal"), (CAPTURE, "Prompt capture"), (CI, "GitHub Action key")]
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="api_tokens")
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="api_tokens")
@@ -126,6 +146,9 @@ class ApiToken(models.Model):
     last_used_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+
+    # A CI key (the GitHub Action's secret) may only call these API paths.
+    CI_PATHS = ("/api/v1/ci/",)
 
     @classmethod
     def mint(cls, user, workspace, *, kind=PERSONAL, brand=None, name="token", client="", days=90) -> tuple["ApiToken", str]:

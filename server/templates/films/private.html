@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>This video is private</title>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body { display: grid; place-items: center; background: {% if embed %}#16140f{% else %}#f5f5ee{% endif %};
+           color: {% if embed %}#f5f5ee{% else %}#16140f{% endif %};
+           font-family: Avenir, "Avenir Next", ui-sans-serif, system-ui, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
+    h1 { font-family: "Source Serif 4", Georgia, serif; font-weight: 500; letter-spacing: -.02em; margin: 0 0 8px; font-size: {% if embed %}22px{% else %}36px{% endif %}; }
+    p { margin: 0; color: #8a8575; }
+    a { color: #fb651e; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>This video is private.</h1>
+    {% if embed %}
+    <p>Only its team can watch it, signed in to product-film-ai.</p>
+    {% else %}
+    <p>Only the team that made it can watch it. <a href="{{ web_url }}/login?next=/studio/{{ film.public_id }}">Sign in</a> if that is you.</p>
+    {% endif %}
+  </main>
+</body>
+</html>
