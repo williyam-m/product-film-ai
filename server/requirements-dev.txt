@@ -1,0 +1,6 @@
+# Tests and lint for the server (and the agent: `pip install -e "../agent[agent,dev]"`).
+-r requirements.txt
+pytest>=8
+pytest-django>=4.9
+pytest-asyncio>=0.23
+ruff>=0.6

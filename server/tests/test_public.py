@@ -1,0 +1,220 @@
+"""What anyone with a link sees: share pages, embeds, oEmbed, media, embed.js, and the agent-facing files."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from django.core.files.base import ContentFile
+from rest_framework.test import APIClient
+
+from accounts.models import ApiToken
+from films.models import DocsSection, DocsSource, Film, ViewEvent
+
+from .conftest import as_json, bearer, film_with_take
+
+VIDEO = bytes(range(256)) * 40  # 10 KB stand-in for film.mp4
+
+
+@pytest.fixture
+def film(owner) -> Film:
+    """A published film with a 'rendered' video and poster on disk."""
+    f = film_with_take(owner)
+    v = f.published_version
+    v.video.save("film.mp4", ContentFile(VIDEO), save=False)
+    v.poster.save("poster.jpg", ContentFile(b"\xff\xd8\xff poster"), save=False)
+    v.captions.save("captions.vtt", ContentFile(b"WEBVTT\n\n1\n00:00:03.350 --> 00:00:05.000\nEvery invoice\n"), save=False)
+    v.save()
+    return f
+
+
+def anon() -> APIClient:
+    return APIClient()
+
+
+# ---------------------------------------------------------------------------- share page and embed
+def test_the_share_page_plays_the_film_and_counts_the_view(film):
+    resp = anon().get(f"/f/{film.slug}", HTTP_REFERER="https://news.ycombinator.test/item?id=1")
+    assert resp.status_code == 200
+    html = resp.content.decode()
+    assert f'<source src="/f/{film.slug}/film.mp4"' in html and "<h1>Send your first invoice</h1>" in html
+    assert f'og:video" content="http://testserver/f/{film.slug}/film.mp4"' in html
+    assert resp["X-Robots-Tag"] == "noindex"  # unlisted
+    assert resp["X-Frame-Options"] == "DENY"
+    ev = ViewEvent.objects.get(film=film)
+    assert (ev.kind, ev.surface, ev.referrer_host) == ("view", "share", "news.ycombinator.test")
+
+
+def test_public_films_may_be_indexed(film):
+    Film.objects.filter(pk=film.pk).update(visibility=Film.PUBLIC)
+    assert "X-Robots-Tag" not in anon().get(f"/f/{film.slug}")
+
+
+def test_the_embed_can_be_framed_anywhere(film):
+    resp = anon().get(f"/embed/{film.slug}?t=4")
+    assert resp.status_code == 200
+    assert resp["Content-Security-Policy"] == "frame-ancestors *" and "X-Frame-Options" not in resp
+    assert "const start = 4.0;" in resp.content.decode()
+
+
+def test_a_docs_section_embed_starts_at_its_line(owner, film):
+    src = DocsSource.objects.create(brand=owner.brand, url="https://docs.acme.test/")
+    sec = DocsSection.objects.create(source=src, page_url="https://docs.acme.test/quickstart", page_title="Quickstart",
+                                     heading="Send", text="Click Send.", text_hash="x")
+    v = film.published_version
+    v.timeline["segments"][2]["docs_section"] = sec.public_id
+    v.save()
+    assert "const start = 6.5;" in anon().get(f"/embed/{film.slug}?s={sec.public_id}").content.decode()
+    assert "const start = 0.0;" in anon().get(f"/embed/{film.slug}?s=not-a-section").content.decode()
+
+
+def test_private_films_need_a_signed_in_member(owner, stranger, film):
+    Film.objects.filter(pk=film.pk).update(visibility=Film.PRIVATE)
+    resp = anon().get(f"/f/{film.slug}")
+    assert resp.status_code == 403 and b"This video is private." in resp.content
+    assert anon().get(f"/f/{film.slug}/film.mp4").status_code == 404
+    outsider = APIClient()
+    outsider.force_login(stranger.user)
+    assert outsider.get(f"/f/{film.slug}").status_code == 403
+    member = APIClient()
+    member.force_login(owner.user)
+    assert member.get(f"/f/{film.slug}").status_code == 200
+    # Not even a member gets a private film in an embed: embeds live on public pages.
+    assert member.get(f"/embed/{film.slug}").status_code == 403
+
+
+def test_deleted_and_unknown_films_are_not_found(film):
+    assert anon().get("/f/nosuchfilm").status_code == 404
+    Film.objects.filter(pk=film.pk).update(deleted_at="2026-12-01T00:00:00Z")
+    assert anon().get(f"/f/{film.slug}").status_code == 404
+    assert anon().get(f"/embed/{film.slug}").status_code == 404
+
+
+def test_play_and_complete_events_are_counted(owner, film):
+    assert anon().post(f"/f/{film.slug}/event?k=play&s=embed").status_code == 204
+    assert anon().post(f"/f/{film.slug}/event?k=complete").status_code == 204
+    anon().post(f"/f/{film.slug}/event?k=bogus")
+    anon().get(f"/f/{film.slug}")
+    stats = as_json(owner.client().get(f"/api/v1/films/{film.public_id}/stats"))
+    assert (stats["views"], stats["plays"], stats["completes"], stats["completionRate"], stats["embeds"]) == (1, 1, 1, 1.0, 1)
+
+
+# ---------------------------------------------------------------------------- film files
+def test_the_film_streams_with_byte_ranges(film):
+    whole = anon().get(f"/f/{film.slug}/film.mp4")
+    assert whole.status_code == 200 and b"".join(whole.streaming_content) == VIDEO
+    assert whole["Accept-Ranges"] == "bytes" and whole["Content-Type"] == "video/mp4"
+    part = anon().get(f"/f/{film.slug}/film.mp4", HTTP_RANGE="bytes=100-199")
+    assert part.status_code == 206 and part.content == VIDEO[100:200]
+    assert part["Content-Range"] == f"bytes 100-199/{len(VIDEO)}"
+    tail = anon().get(f"/f/{film.slug}/film.mp4", HTTP_RANGE="bytes=-10")
+    assert tail.content == VIDEO[-10:]
+    assert anon().get(f"/f/{film.slug}/film.mp4", HTTP_RANGE=f"bytes={len(VIDEO)}-").status_code == 416
+    assert anon().get(f"/f/{film.slug}/film.mp4", HTTP_IF_NONE_MATCH=whole["ETag"]).status_code == 304
+    download = anon().get(f"/f/{film.slug}/film.mp4?download=1")
+    assert download["Content-Disposition"] == f'attachment; filename="{film.slug}.mp4"'
+
+
+def test_captions_and_posters_and_nothing_else(film):
+    assert anon().get(f"/f/{film.slug}/captions.vtt")["Content-Type"] == "text/vtt"
+    assert anon().get(f"/f/{film.slug}/poster.jpg")["Content-Type"] == "image/jpeg"
+    assert anon().get(f"/f/{film.slug}/social.mp4").status_code == 404  # not rendered
+    assert anon().get(f"/f/{film.slug}/manifest.json").status_code == 404
+
+
+def test_a_film_still_rendering_shows_its_take_poster(owner):
+    f = film_with_take(owner, ready=False)
+    assert anon().get(f"/f/{f.slug}/poster.jpg").status_code == 200
+    assert anon().get(f"/f/{f.slug}/film.mp4").status_code == 404
+    assert b"still being made" in anon().get(f"/f/{f.slug}").content
+
+
+# ---------------------------------------------------------------------------- /media (members only)
+def test_media_is_for_members_of_the_films_workspace(owner, stranger, initech, film):
+    path = "/media/" + film.latest_take.footage.name
+    assert anon().get(path).status_code == 404
+    assert owner.client().get(path).status_code == 200
+    assert stranger.client().get(path).status_code == 404
+    assert owner.client(ApiToken.CAPTURE, brand=initech).get(path).status_code == 404  # another brand's prompt
+    assert bearer("pfa_" + "z" * 40).get(path).status_code == 404  # an unknown token is a 404, never a 500
+    member = APIClient()
+    member.force_login(owner.user)
+    assert member.get(path).status_code == 200
+
+
+def test_media_paths_cannot_climb_out_of_their_brand(owner, stranger, film, settings):
+    # A stranger's own brand logo is theirs to fetch, but "brands/../films/<someone else's film>" is not.
+    stranger.brand.logo.save("logo.png", ContentFile(b"\x89PNG logo"), save=True)
+    assert stranger.client().get("/media/" + stranger.brand.logo.name).status_code == 200
+    assert owner.client().get("/media/" + stranger.brand.logo.name).status_code == 404
+    footage = film.latest_take.footage.name
+    for sneaky in (f"brands/../{footage}", f"brands/%2E%2E/{footage}"):
+        assert stranger.client().get("/media/" + sneaky).status_code == 404, sneaky
+    outside = Path(settings.MEDIA_ROOT).parent / "secret.txt"
+    outside.write_text("top secret")
+    assert owner.client().get("/media/brands/../../secret.txt").status_code == 404
+    os.remove(outside)
+
+
+# ---------------------------------------------------------------------------- oEmbed, unfurl, embed.js
+def test_oembed_describes_a_player(film):
+    data = as_json(anon().get(f"/oembed?url=http://testserver/f/{film.slug}&maxwidth=640"))
+    assert (data["type"], data["width"], data["height"], data["provider_name"]) == ("video", 640, 360, "product-film-ai")
+    assert f'src="http://testserver/embed/{film.slug}"' in data["html"]
+    assert anon().get("/oembed?url=https://youtube.test/watch").status_code == 404
+    Film.objects.filter(pk=film.pk).update(visibility=Film.PRIVATE)
+    assert anon().get(f"/oembed?url=http://testserver/f/{film.slug}").status_code == 404
+
+
+def test_unfurl_gives_pasted_links_a_player(film):
+    data = as_json(anon().get(f"/unfurl?url=http://testserver/f/{film.slug}"))
+    assert data["playable"] is True and data["mp4"] == f"http://testserver/f/{film.slug}/film.mp4"
+    assert anon().get("/unfurl?url=http://testserver/f/nope1234").status_code == 404
+
+
+def test_embed_js_places_films_under_their_headings(owner, film):
+    src = DocsSource.objects.create(brand=owner.brand, url="https://docs.acme.test/")
+    sec = DocsSection.objects.create(source=src, page_url="https://docs.acme.test/quickstart/", page_title="Quickstart",
+                                     heading="Send your first invoice", anchor="send", text="Click Send.", text_hash="x")
+    film.docs_sections.add(sec)
+    js = anon().get("/embed.js")
+    assert js["Content-Type"].startswith("application/javascript") and b"data-key" in js.content
+    key = owner.brand.embed_key
+    out = as_json(anon().get(f"/embed/placements?key={key}&url=https://docs.acme.test/quickstart#top"))
+    assert out["placements"] == [{"heading": "Send your first invoice", "anchor": "send", "section": sec.public_id,
+                                  "film": film.public_id, "title": film.title,
+                                  "embed": f"http://testserver/embed/{film.slug}?s={sec.public_id}"}]
+    assert as_json(anon().get(f"/embed/placements?key={key}&url=https://docs.acme.test/other"))["placements"] == []
+    assert anon().get("/embed/placements?key=pk_wrongwrongwrong&url=x").status_code == 404
+
+
+# ---------------------------------------------------------------------------- site files
+def test_health(db):
+    assert as_json(anon().get("/api/v1/health")) == {"ok": True, "db": True, "cache": True, "render": "sync"}
+
+
+def test_the_agent_files_carry_this_servers_address(db):
+    skill = anon().get("/skill.md").content.decode()
+    assert "curl -fsSL http://testserver/install.sh | bash" in skill and "{{" not in skill
+    llms = anon().get("/llms.txt").content.decode()
+    assert "http://testserver/skill.md" in llms and "{{" not in llms
+    install = anon().get("/install.sh")
+    assert install["Content-Type"].startswith("text/x-shellscript")
+    assert 'API_URL="${PFA_API_URL:-http://testserver}"' in install.content.decode()
+
+
+def test_install_sh_hands_out_this_servers_own_agent(db, settings, tmp_path):
+    settings.PFA_DIST_DIR = tmp_path
+    assert 'PKG="${PFA_PACKAGE:-product-film-ai[agent]}"' in anon().get("/install.sh").content.decode()
+    wheel = tmp_path / "product_film_ai-0.1.0-py3-none-any.whl"
+    wheel.write_bytes(b"PK zip")
+    body = anon().get("/install.sh").content.decode()
+    assert f"product-film-ai[agent] @ http://testserver/dist/{wheel.name}" in body
+    assert b"".join(anon().get(f"/dist/{wheel.name}").streaming_content) == b"PK zip"
+    assert anon().get("/dist/other-1.0-py3-none-any.whl").status_code == 404
+
+
+def test_unknown_paths_fall_back_to_the_web_app(db):
+    resp = anon().get("/studio/film_x")
+    assert resp.status_code == 200 and resp["Content-Type"].startswith("text/html")
