@@ -1,0 +1,73 @@
+name: product-film-ai
+description: A narrated product film of every merged pull request, recorded by a product-film-ai runner with its own coding agent.
+author: product-film-ai contributors
+branding:
+  icon: film
+  color: orange
+
+inputs:
+  api-url:
+    description: Your product-film-ai server, e.g. https://films.example.com
+    required: true
+  key:
+    description: A GitHub Action key from product-film-ai (Settings > GitHub Action). Store it as a secret.
+    required: true
+  runner:
+    description: The runner to record on (its id). Default one that has this repo.
+    required: false
+    default: ""
+  agent:
+    description: claude, codex, copilot or custom. Default the runner's first agent.
+    required: false
+    default: ""
+  wait:
+    description: Wait for the film, then comment its link on the pull request.
+    required: false
+    default: "true"
+  timeout-minutes:
+    description: How long to wait for the film.
+    required: false
+    default: "45"
+  comment:
+    description: Comment the film's link on the pull request (the job needs pull-requests write).
+    required: false
+    default: "true"
+  fail-on-error:
+    description: Fail the workflow when the film fails. A merged pull request is never blocked by default.
+    required: false
+    default: "false"
+  github-token:
+    description: Token for the pull request comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  job:
+    description: The runner job id.
+    value: ${{ steps.film.outputs.job }}
+  status:
+    description: queued, running, succeeded, skipped, failed or cancelled.
+    value: ${{ steps.film.outputs.status }}
+  share-url:
+    description: The film's share link, once it is published.
+    value: ${{ steps.film.outputs.share_url }}
+  studio-url:
+    description: The film in the product-film-ai studio.
+    value: ${{ steps.film.outputs.studio_url }}
+
+runs:
+  using: composite
+  steps:
+    - id: film
+      shell: bash
+      env:
+        PFA_API_URL: ${{ inputs.api-url }}
+        PFA_KEY: ${{ inputs.key }}
+        PFA_RUNNER: ${{ inputs.runner }}
+        PFA_AGENT: ${{ inputs.agent }}
+        PFA_WAIT: ${{ inputs.wait }}
+        PFA_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        PFA_COMMENT: ${{ inputs.comment }}
+        PFA_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/film.sh"
