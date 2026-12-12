@@ -90,6 +90,7 @@ class TerminalRecorder(Recorder):
         self._painter: asyncio.Task | None = None
         self._dirty = True
         self._ready_count = 0
+        self._partial = b""  # the start of a ready marker that a read cut in two
         self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.swaps: list[tuple[str, str, bool]] = []
         self._scratch: tempfile.TemporaryDirectory | None = None
@@ -167,7 +168,7 @@ class TerminalRecorder(Recorder):
             await self._wait_ready(n, timeout)
         n = self._ready_count
         self._write("clear\r")
-        await self._wait_ready(n, 3000)
+        await self._wait_ready(n, 8000)
         await asyncio.sleep(0.15)
         self._push_frame()
         self._painter = asyncio.create_task(self._paint_loop())
@@ -208,8 +209,15 @@ class TerminalRecorder(Recorder):
             except Exception:
                 pass
             return
+        # A read can end in the middle of the ready marker: keep that piece for the next read, or the
+        # marker is never counted and a `run` step waits for a prompt that already came back.
+        data, self._partial = self._partial + data, b""
         self._ready_count += data.count(READY)
         data = data.replace(READY, b"")
+        for k in range(len(READY) - 1, 0, -1):
+            if data.endswith(READY[:k]):
+                data, self._partial = data[:-k], data[-k:]
+                break
         text = self._decoder.decode(data)
         for frm, to, whole in self.swaps:
             text = re.sub(rf"(?<![\w@.]){re.escape(frm)}(?![\w@])", to, text) if whole else text.replace(frm, to)
