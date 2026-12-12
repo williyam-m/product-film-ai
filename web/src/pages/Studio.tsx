@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, fmtTime, MUSIC, VOICES, type BeatEdit, type Comment, type Edits, type Film, type FilmStyle, type Segment, type Version } from "../api";
+import FrameSelect from "../components/FrameSelect";
 import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { copy, useInterval, useLoad, useSession } from "../hooks";
@@ -230,20 +231,6 @@ export default function Studio() {
         </button>
       </div>
     </div>
-  );
-}
-
-export function FrameSelect({ value, kind, onChange }: { value: FilmStyle["frame"] | undefined; kind?: string; onChange: (v: FilmStyle["frame"]) => void }) {
-  const recorded = kind === "electron" ? " (app window)" : kind === "terminal" ? " (terminal)" : kind === "web" ? " (browser)" : "";
-  return (
-    <label className="field">Window frame
-      <select className="select" value={value ?? "auto"} onChange={(e) => onChange(e.target.value as FilmStyle["frame"])}>
-        <option value="auto">As recorded{recorded}</option>
-        {kind !== "electron" && kind !== "terminal" && <option value="browser">Browser with address bar</option>}
-        <option value="window">Plain window</option>
-        <option value="none">No frame</option>
-      </select>
-    </label>
   );
 }
 
