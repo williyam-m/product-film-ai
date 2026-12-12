@@ -335,6 +335,10 @@ def tokens(request):
 
 @api_view(["DELETE"])
 def token_revoke(request, pk: int):
+    tok = request.auth if isinstance(request.auth, ApiToken) else None
+    if tok and tok.kind == ApiToken.CAPTURE:
+        # A prompt's token acts as its person but must not lock them out of their own logins.
+        raise PermissionDenied("A capture token cannot revoke tokens.")
     t = get_object_or_404(ApiToken, pk=pk, user=request.user)
     t.revoked_at = timezone.now()
     t.save(update_fields=["revoked_at"])
