@@ -74,6 +74,12 @@ def _is_capture(request) -> bool:
     return isinstance(request.auth, ApiToken) and request.auth.kind == ApiToken.CAPTURE
 
 
+def _deny_capture(request, why: str = "Use your own login (pfa login), not a prompt's token.") -> None:
+    """A Record prompt's capture token records films for one brand; anything else needs a person's own login."""
+    if _is_capture(request):
+        raise PermissionDenied(why)
+
+
 # ------------------------------------------------------------------------------ context for agents
 @api_view(["GET"])
 def agent_context(request):
@@ -118,6 +124,7 @@ def features(request):
 def feature_detail(request, feature_id: str):
     f = get_object_or_404(Feature, brand__in=brands_for(request), public_id=feature_id)
     if request.method == "DELETE":
+        _deny_capture(request, "A prompt's token cannot delete features.")
         f.delete()
         return Response(status=204)
     s = FeatureSerializer(f, data=request.data, partial=True)
@@ -367,6 +374,7 @@ def comment_action(request, film_id: str, comment_id: str):
     film = _film(request, film_id)
     c = get_object_or_404(Comment, film=film, public_id=comment_id, parent__isnull=True)
     if request.method == "PATCH":
+        _deny_capture(request, "Agents resolve a comment by replying with resolve=true.")
         for k in ("resolved", "sent_to_agent"):
             if k in request.data:
                 setattr(c, k, bool(request.data[k]))
@@ -410,6 +418,7 @@ def comments_watch(request, film_id: str):
 @api_view(["POST", "DELETE"])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def booth(request, film_id: str):
+    _deny_capture(request, "The booth records a person's own voice: use the studio.")
     film = _film(request, film_id)
     take = film.latest_take
     if not take:
@@ -440,6 +449,7 @@ def booth(request, film_id: str):
 @api_view(["GET", "POST"])
 def docs_sources(request):
     if request.method == "POST":
+        _deny_capture(request, "Connect docs on the Docs page or with your own login.")
         brand = brand_for(request, request.data.get("brand"))
         url = str(request.data.get("url", "")).strip()
         if not url.startswith(("https://", "http://")):
@@ -458,6 +468,7 @@ def docs_sources(request):
 
 @api_view(["POST", "DELETE"])
 def docs_source_action(request, source_id: str):
+    _deny_capture(request, "Manage docs on the Docs page or with your own login.")
     src = get_object_or_404(DocsSource, brand__in=brands_for(request), public_id=source_id)
     if request.method == "DELETE":
         src.delete()
@@ -520,6 +531,7 @@ def docs_sections(request):
 @api_view(["PATCH"])
 def docs_section_detail(request, section_id: str):
     """Change product-film-ai's call on whether a section shows something being done (null: back to the detector)."""
+    _deny_capture(request, "Whether a section needs a film is a person's call: change it on the Docs page.")
     s = get_object_or_404(DocsSection, source__brand__in=brands_for(request), public_id=section_id)
     if "shows_action" not in request.data:
         raise ValidationError({"shows_action": "true, false or null"})
@@ -849,6 +861,9 @@ def posts(request):
         items = request.data.get("posts")
         if not isinstance(items, list) or not items:
             raise ValidationError({"posts": "A list of {film, platform, text, scheduled_at?}"})
+        if request.data.get("schedule"):
+            # Scheduled posts go out to the brand's social accounts by themselves.
+            _deny_capture(request, "A prompt's token saves drafts only; your person schedules them on the Planner.")
         created = []
         for it in items[:40]:
             film = _film(request, str(it.get("film", "")))
@@ -867,6 +882,7 @@ def posts(request):
 
 @api_view(["PATCH", "DELETE"])
 def post_detail(request, post_id: str):
+    _deny_capture(request, "Edit and schedule posts on the Planner.")
     p = get_object_or_404(Post, film__brand__in=brands_for(request), public_id=post_id)
     if request.method == "DELETE":
         p.delete()

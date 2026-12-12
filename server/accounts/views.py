@@ -51,6 +51,11 @@ class VerifyThrottle(SignupThrottle):
     scope = "verify"
 
 
+def _is_capture(request) -> bool:
+    """A Record prompt's token: it acts as its person, but only to record films for one brand."""
+    return isinstance(request.auth, ApiToken) and request.auth.kind == ApiToken.CAPTURE
+
+
 class EmailIn(serializers.Serializer):
     email = serializers.EmailField()
     name = serializers.CharField(required=False, allow_blank=True, max_length=120)
@@ -239,6 +244,10 @@ def device_poll(request):
 
 @api_view(["POST"])
 def device_approve(request):
+    if isinstance(request.auth, ApiToken):
+        # Approving a sign-in mints a personal token for the whole workspace: a person decides that in the
+        # browser. A token (above all a prompt's capture token) must never be able to mint a wider one.
+        raise PermissionDenied("Approve sign-ins in the web app, signed in as yourself.")
     code = str(request.data.get("userCode", "")).upper().strip()
     dev = DeviceAuthorization.objects.filter(user_code=code, status="pending", expires_at__gt=timezone.now()).first()
     if not dev:
@@ -318,11 +327,10 @@ def me(request):
 # ---------------------------------------------------------------------------- tokens
 @api_view(["GET", "POST"])
 def tokens(request):
+    if _is_capture(request):
+        raise PermissionDenied("A prompt's capture token cannot list or mint tokens.")
     ws = workspace_for(request)
     if request.method == "POST":
-        tok = request.auth if isinstance(request.auth, ApiToken) else None
-        if tok and tok.kind == ApiToken.CAPTURE:
-            raise PermissionDenied("A capture token cannot mint tokens.")
         brand_id = request.data.get("brand")
         brand = brands_for(request).filter(pk=brand_id).first() if brand_id else None
         kind = ApiToken.CAPTURE if request.data.get("kind") == "capture" else ApiToken.PERSONAL
@@ -397,6 +405,7 @@ def brand_detail(request, pk: int):
 def brand_read(request, pk: int):
     """Read the logo, colours and fonts from the brand's website again."""
     brand = get_object_or_404(brands_for(request), pk=pk)
+    require_publisher(request)  # it rewrites the brand's look
     if not brand.website:
         raise ValidationError({"website": "Set the brand's website first."})
     brand.read_status = "queued"
@@ -410,6 +419,9 @@ def brand_read(request, pk: int):
 
 @api_view(["GET", "POST"])
 def members(request):
+    if _is_capture(request):
+        # A prompt's token acts as its person: as an owner it could otherwise invite anyone, as anything.
+        raise PermissionDenied("A prompt's capture token cannot see or change the team.")
     ws = workspace_for(request)
     if request.method == "POST":
         me_m = membership(request.user, ws)
