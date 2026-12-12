@@ -1,0 +1,23 @@
+# Only what the image needs: agent/, server/, web/, docs/ and scripts/install.sh.
+.git
+.github
+.venv
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/node_modules
+**/.pytest_cache
+**/.ruff_cache
+.pfa/local
+.env
+.env.*
+!.env.example
+.DS_Store
+
+agent/build
+agent/tests
+server/var
+server/tests
+web/dist
+examples
+github-action

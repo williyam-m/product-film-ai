@@ -1,0 +1,160 @@
+# product-film-ai, self-hosted: the whole stack with one command.
+#
+#   docker compose up -d
+#   docker compose exec server python manage.py bootstrap --email you@company.com
+#
+# Then open http://localhost:8010 and connect your coding agent with the token bootstrap printed.
+# Settings come from a .env file next to this one (see .env.example); docs/self-hosting.md covers
+# domains, TLS, email, backups, upgrades and scaling.
+
+name: product-film-ai
+
+x-django: &django
+  build: .
+  image: product-film-ai:local
+  restart: unless-stopped
+  volumes:
+    - pfa-data:/data
+  environment:
+    DJANGO_DEBUG: "false"
+    # A random key, made in the data volume on first start. Set DJANGO_SECRET_KEY in an override to use your own.
+    DJANGO_SECRET_KEY_FILE: /data/secret_key
+    DJANGO_BEHIND_PROXY: ${DJANGO_BEHIND_PROXY:-false}
+    DJANGO_SSL_REDIRECT: ${DJANGO_SSL_REDIRECT:-false}
+    DJANGO_HSTS_SECONDS: ${DJANGO_HSTS_SECONDS:-0}
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-}
+    PFA_PUBLIC_URL: ${PFA_PUBLIC_URL:-http://localhost:${PFA_PORT:-8010}}
+    # The web app is served from the same address as the API.
+    PFA_WEB_URL: ${PFA_PUBLIC_URL:-http://localhost:${PFA_PORT:-8010}}
+    DATABASE_URL: postgres://pfa:${POSTGRES_PASSWORD:-pfa}@db:5432/pfa
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: amqp://pfa:${RABBITMQ_PASSWORD:-pfa}@rabbitmq:5672//
+    CELERY_RESULT_BACKEND: redis://redis:6379/1
+    # The services below, never values from .env: a .env made for native development points at
+    # localhost, which inside a container is the container itself.
+    TEMPORAL_ADDRESS: temporal:7233
+    TEMPORAL_NAMESPACE: default
+    PFA_RENDER_BACKEND: temporal
+    PFA_RENDER_PARALLELISM: ${PFA_RENDER_PARALLELISM:-2}
+    PFA_TTS: ${PFA_TTS:-auto}
+    PFA_UPLOADS_PER_HOUR: ${PFA_UPLOADS_PER_HOUR:-12}
+    PFA_AGENT_PACKAGE: ${PFA_AGENT_PACKAGE:-}
+    WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
+    EMAIL_HOST: ${EMAIL_HOST:-localhost}
+    EMAIL_PORT: ${EMAIL_PORT:-25}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+    EMAIL_USE_TLS: ${EMAIL_USE_TLS:-false}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-product-film-ai <films@localhost>}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  # ---- The product-film-ai processes (one image).
+  migrate:
+    <<: *django
+    command: [ "python", "manage.py", "migrate", "--noinput" ]
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  server:
+    <<: *django
+    ports:
+      # This machine only by default; PFA_BIND=0.0.0.0 serves other machines directly (prefer a TLS proxy).
+      - "${PFA_BIND:-127.0.0.1}:${PFA_PORT:-8010}:8010"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/api/v1/health', timeout=5)" ]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+      start_period: 15s
+
+  render-worker:
+    <<: *django
+    command: [ "python", "manage.py", "run_render_worker" ]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      temporal: { condition: service_healthy }
+
+  celery:
+    <<: *django
+    command: [ "celery", "-A", "pfa_server", "worker", "-l", "info", "-Q", "pfa", "--concurrency", "2" ]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  beat:
+    <<: *django
+    command: [ "celery", "-A", "pfa_server", "beat", "-l", "warning", "-s", "/data/celerybeat-schedule" ]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # ---- Backing services (not published on the host).
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pfa
+      POSTGRES_USER: pfa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pfa}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U pfa -d pfa" ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    hostname: rabbitmq # a stable node name, so queued tasks survive a restart
+    environment:
+      RABBITMQ_DEFAULT_USER: pfa
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-pfa}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+
+  # Temporal's single-binary server with a SQLite store in its volume: right for one machine.
+  # At larger scale point TEMPORAL_ADDRESS at a Temporal cluster or Temporal Cloud instead.
+  temporal:
+    image: temporalio/temporal:1.10.2
+    restart: unless-stopped
+    command: [ "server", "start-dev", "--ip", "0.0.0.0", "--ui-ip", "0.0.0.0", "--ui-port", "8233", "--db-filename", "/home/temporal/temporal.db", "--log-level", "warn" ]
+    volumes:
+      - temporal-data:/home/temporal
+    ports:
+      - "127.0.0.1:${TEMPORAL_UI_PORT:-8233}:8233" # Temporal's web UI, on this machine only
+    healthcheck:
+      test: [ "CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233" ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pfa-data:
+  pg-data:
+  rabbitmq-data:
+  temporal-data:

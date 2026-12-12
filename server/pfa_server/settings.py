@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
+from urllib.parse import urlparse
 
 import dj_database_url
 
@@ -13,24 +15,69 @@ VAR_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def env_bool(name: str, default: bool = False) -> bool:
-    return os.environ.get(name, str(default)).lower() in ("1", "true", "yes", "on")
+    return (os.environ.get(name) or str(default)).lower() in ("1", "true", "yes", "on")
 
 
 def env_list(name: str, default: str = "") -> list[str]:
-    return [v.strip() for v in os.environ.get(name, default).split(",") if v.strip()]
+    """A comma-separated variable; unset or blank means ``default``."""
+    return [v.strip() for v in (os.environ.get(name) or default).split(",") if v.strip()]
+
+
+def _secret_key(debug: bool) -> str:
+    """DJANGO_SECRET_KEY, else the key in DJANGO_SECRET_KEY_FILE (made on first start), else a dev key.
+
+    Docker Compose points DJANGO_SECRET_KEY_FILE into its data volume, so every install gets its own
+    random key without anyone having to make one. The first process to start writes it; the hard
+    link makes that atomic when several containers start at once.
+    """
+    if key := os.environ.get("DJANGO_SECRET_KEY"):
+        return key
+    if path := os.environ.get("DJANGO_SECRET_KEY_FILE"):
+        p = Path(path)
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_name(f".{p.name}.{os.getpid()}")
+            tmp.write_text(secrets.token_urlsafe(50))
+            tmp.chmod(0o600)
+            try:
+                os.link(tmp, p)
+            except FileExistsError:
+                pass
+            except OSError:  # a filesystem without hard links
+                if not p.exists():
+                    os.replace(tmp, p)
+            finally:
+                tmp.unlink(missing_ok=True)
+        return p.read_text().strip()
+    if debug:
+        return "dev-insecure-key-change-me"
+    raise RuntimeError("Set DJANGO_SECRET_KEY (or DJANGO_SECRET_KEY_FILE) when DJANGO_DEBUG is off.")
 
 
 DEBUG = env_bool("DJANGO_DEBUG", True)
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or ("dev-insecure-key-change-me" if DEBUG else "")
-if not SECRET_KEY:
-    raise RuntimeError("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is off.")
-
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],server,testserver")
-CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5273,http://127.0.0.1:5273,http://localhost:8010")
+SECRET_KEY = _secret_key(DEBUG)
 
 # Public URLs used in share links, prompts and emails.
 PFA_PUBLIC_URL = os.environ.get("PFA_PUBLIC_URL", "http://localhost:8010").rstrip("/")
 PFA_WEB_URL = os.environ.get("PFA_WEB_URL", "http://localhost:5273").rstrip("/")
+
+
+def _origin(url: str) -> str:
+    p = urlparse(url)
+    return f"{p.scheme}://{p.netloc}" if p.scheme and p.netloc else ""
+
+
+# The public and web addresses are always allowed, so setting PFA_PUBLIC_URL is enough for a deploy
+# (localhost stays allowed for health checks from inside the container).
+ALLOWED_HOSTS = list(dict.fromkeys(
+    env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],server,testserver")
+    + [h for h in (urlparse(PFA_PUBLIC_URL).hostname, urlparse(PFA_WEB_URL).hostname) if h]
+    + ["localhost", "127.0.0.1"]
+))
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(
+    env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5273,http://127.0.0.1:5273,http://localhost:8010")
+    + [o for o in (_origin(PFA_PUBLIC_URL), _origin(PFA_WEB_URL)) if o]
+))
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -114,11 +161,18 @@ PFA_UPLOADS_PER_HOUR = int(os.environ.get("PFA_UPLOADS_PER_HOUR", "12"))
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", not DEBUG)
+# Secure cookies whenever the site is served over https (a browser drops them on plain http).
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", PFA_PUBLIC_URL.startswith("https://"))
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"  # embeds opt out per view
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("DJANGO_BEHIND_PROXY") else None
+# HTTPS hardening for a deploy behind TLS (docs/self-hosting.md). Off by default so a fresh install
+# on http://localhost keeps working. Behind a proxy, DJANGO_BEHIND_PROXY must be on too, or the
+# redirect never sees the request as https.
+SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT")
+SECURE_REDIRECT_EXEMPT = [r"^api/v1/health$"]  # the container's own health check speaks plain http
+SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS") or 0)
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
