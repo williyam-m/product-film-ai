@@ -96,7 +96,9 @@ pre.code { background: var(--ink); color: #f5f5ee; padding: 14px 16px; border-ra
 .topbar nav { display: flex; gap: 20px; font-size: 14px; }
 .topbar nav a { text-decoration: none; color: var(--ink-2); }
 .topbar nav a:hover { color: var(--orange); }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+/* The page container. Not `.wrap`: `.row.wrap` is the flex-wrap modifier, and every `row wrap`
+   picked up this padding and max-width. */
+.container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 .hero { padding: 84px 0 56px; text-align: center; }
 .hero h1 { font-size: clamp(2.6rem, 6vw, 4.6rem); max-width: 920px; margin: 14px auto 18px; }
 .hero .lede { font-size: 20px; color: var(--ink-2); max-width: 680px; margin: 0 auto 28px; }

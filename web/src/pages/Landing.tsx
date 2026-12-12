@@ -70,7 +70,7 @@ export default function Landing() {
         </div>
       </header>
 
-      <section className="hero wrap">
+      <section className="hero container">
         <div className="kicker">Open source · Apache-2.0 · Self-hostable</div>
         <h1>Launch films for every feature, recorded by your coding agent.</h1>
         <p className="lede">
@@ -102,7 +102,7 @@ export default function Landing() {
       </section>
 
       <section className="section white" id="how">
-        <div className="wrap">
+        <div className="container">
           <div className="head">
             <div className="kicker">How it works</div>
             <h2>No recording. No script. No editing.</h2>
@@ -118,7 +118,7 @@ export default function Landing() {
       </section>
 
       <section className="section" id="features">
-        <div className="wrap">
+        <div className="container">
           <div className="head">
             <div className="kicker">Everything a launch film needs</div>
             <h2>From commit to launch post, in one loop.</h2>
@@ -132,7 +132,7 @@ export default function Landing() {
       </section>
 
       <section className="section ink">
-        <div className="wrap grid2" style={{ alignItems: "center", gap: 40 }}>
+        <div className="container grid2" style={{ alignItems: "center", gap: 40 }}>
           <div>
             <div className="kicker">Safe by default</div>
             <h2>Records on your machine. Your code never leaves.</h2>
@@ -154,7 +154,7 @@ export default function Landing() {
       </section>
 
       <section className="section white" id="compare">
-        <div className="wrap">
+        <div className="container">
           <div className="head">
             <div className="kicker">Compared</div>
             <h2>Everything you liked about hosted demo tools, open.</h2>
@@ -171,7 +171,7 @@ export default function Landing() {
       </section>
 
       <section className="section" id="pricing">
-        <div className="wrap">
+        <div className="container">
           <div className="head">
             <div className="kicker">Pricing</div>
             <h2>Free forever when you host it.</h2>
@@ -200,7 +200,7 @@ export default function Landing() {
       </section>
 
       <section className="section white faq" id="faq">
-        <div className="wrap" style={{ maxWidth: 860 }}>
+        <div className="container" style={{ maxWidth: 860 }}>
           <div className="kicker">FAQ</div>
           <h2>The usual questions.</h2>
           {FAQ.map(([q, a]) => (
@@ -210,7 +210,7 @@ export default function Landing() {
       </section>
 
       <footer className="site">
-        <div className="wrap row between wrap">
+        <div className="container row between wrap">
           <div>
             <div className="tag">Make something people want. Then show them.</div>
             <div>product-film-ai · open source · <a href="/llms.txt">llms.txt</a> · <a href="/skill.md">skill.md</a></div>
