@@ -3,7 +3,7 @@ from __future__ import annotations
 from django.utils import timezone
 from rest_framework import authentication, exceptions
 
-from .models import ApiToken, sha256
+from .models import ApiToken, Membership, sha256
 
 
 class BearerTokenAuthentication(authentication.BaseAuthentication):
@@ -26,6 +26,9 @@ class BearerTokenAuthentication(authentication.BaseAuthentication):
             raise exceptions.AuthenticationFailed("This token has expired or was revoked.")
         if not tok.user.is_active:
             raise exceptions.AuthenticationFailed("This account is disabled.")
+        if not Membership.objects.filter(user_id=tok.user_id, workspace_id=tok.workspace_id).exists():
+            # Someone removed from a workspace loses it everywhere, tokens and running agents included.
+            raise exceptions.AuthenticationFailed("This token's account is no longer a member of its workspace.")
         if tok.kind == ApiToken.CI and not request.path.startswith(ApiToken.CI_PATHS):
             raise exceptions.PermissionDenied("A GitHub Action key can only queue pull-request films.")
         now = timezone.now()

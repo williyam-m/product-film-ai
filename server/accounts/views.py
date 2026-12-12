@@ -335,6 +335,8 @@ def tokens(request):
         brand_id = request.data.get("brand")
         brand = brands_for(request).filter(pk=brand_id).first() if brand_id else None
         kind = ApiToken.CAPTURE if request.data.get("kind") == "capture" else ApiToken.PERSONAL
+        if kind == ApiToken.CAPTURE:
+            require_publisher(request)  # a capture token uploads films, which viewers cannot
         t, raw = ApiToken.mint(request.user, ws, kind=kind, brand=brand, name=str(request.data.get("name", "token"))[:80],
                                client=str(request.data.get("client", ""))[:40])
         return Response({**TokenSerializer(t).data, "token": raw}, status=201)
@@ -376,7 +378,9 @@ def brand_detail(request, pk: int):
     brand = get_object_or_404(brands_for(request), pk=pk)
     if request.method == "GET":
         data = BrandSerializer(brand).data
-        if not (isinstance(request.auth, ApiToken) and request.auth.kind == ApiToken.CAPTURE):
+        # The webhook secret lets its holder forge pushes and merged pull requests (which start runner
+        # jobs), so only owners and editors, with their own login, see it.
+        if not _is_capture(request) and membership(request.user, brand.workspace).can_publish:
             data["github_webhook_secret"] = brand.github_secret
         return Response(data)
     require_publisher(request)

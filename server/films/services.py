@@ -14,7 +14,7 @@ from django.utils import timezone
 from pydantic import ValidationError as PydanticError
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
 
-from accounts.models import ApiToken, Brand
+from accounts.models import ApiToken, Brand, Membership
 from accounts.services import brand_for, brands_for, normalize_remote
 from pfa.manifest import MAX_DURATION_S, Manifest
 from pfa.secrets import SecretScanner
@@ -581,6 +581,19 @@ def queue_pr_film(brand: Brand, pr: dict, *, user=None, runner_id: str | None = 
     req.created_by = user
     req.save(update_fields=["created_by"])
     return queue_job(req, runner, agent, repo=repo_on_runner(runner, pr.get("repo"))), True
+
+
+def job_user(job: RunnerJob, fallback):
+    """Who a runner job's capture token acts as.
+
+    The person who asked for the film, while they can still publish in the brand's workspace; else
+    the runner's own login (auto-refresh and webhook jobs may name nobody, or someone who has left).
+    """
+    user = job.request.created_by
+    if user and Membership.objects.filter(user=user, workspace_id=job.request.brand.workspace_id,
+                                          role__in=(Membership.OWNER, Membership.EDITOR)).exists():
+        return user
+    return fallback
 
 
 def claim_next_job(runner: Runner, brands=None) -> RunnerJob | None:

@@ -103,6 +103,7 @@ def agent_context(request):
 @api_view(["GET", "POST"])
 def features(request):
     if request.method == "POST":
+        require_publisher(request, allow_capture=True)
         brand = brand_for(request, request.data.get("brand"), request.data.get("repoRemote"))
         s = FeatureSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -125,8 +126,10 @@ def feature_detail(request, feature_id: str):
     f = get_object_or_404(Feature, brand__in=brands_for(request), public_id=feature_id)
     if request.method == "DELETE":
         _deny_capture(request, "A prompt's token cannot delete features.")
+        require_publisher(request)
         f.delete()
         return Response(status=204)
+    require_publisher(request, allow_capture=True)
     s = FeatureSerializer(f, data=request.data, partial=True)
     s.is_valid(raise_exception=True)
     s.save()
@@ -196,6 +199,7 @@ def film_restore(request, film_id: str):
 @api_view(["POST"])
 @parser_classes([MultiPartParser, FormParser])
 def take_upload(request):
+    require_publisher(request, allow_capture=True)
     for name in ("manifest", "footage", "poster"):
         if name not in request.FILES:
             raise ValidationError({name: "required"})
@@ -224,6 +228,7 @@ def versions(request, film_id: str):
     if request.method == "POST":
         if _is_capture(request):
             raise PermissionDenied("Re-render from the studio or with your own login.")
+        require_publisher(request)
         v = services.new_version(request, film, request.data.get("edits") or {})
         return Response(VersionSerializer(v).data, status=201)
     qs = Version.objects.filter(take__film=film).select_related("take").order_by("-id")[:50]
@@ -317,6 +322,7 @@ def film_changes(request, film_id: str):
 @api_view(["POST"])
 def film_still_accurate(request, film_id: str):
     film = _film(request, film_id)
+    require_publisher(request, allow_capture=True)
     reason = str(request.data.get("reason", "")).strip()
     if not reason:
         raise ValidationError({"reason": "One line on why the changes leave the film as it is."})
@@ -419,6 +425,7 @@ def comments_watch(request, film_id: str):
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def booth(request, film_id: str):
     _deny_capture(request, "The booth records a person's own voice: use the studio.")
+    require_publisher(request)
     film = _film(request, film_id)
     take = film.latest_take
     if not take:
@@ -450,6 +457,7 @@ def booth(request, film_id: str):
 def docs_sources(request):
     if request.method == "POST":
         _deny_capture(request, "Connect docs on the Docs page or with your own login.")
+        require_publisher(request)
         brand = brand_for(request, request.data.get("brand"))
         url = str(request.data.get("url", "")).strip()
         if not url.startswith(("https://", "http://")):
@@ -469,6 +477,7 @@ def docs_sources(request):
 @api_view(["POST", "DELETE"])
 def docs_source_action(request, source_id: str):
     _deny_capture(request, "Manage docs on the Docs page or with your own login.")
+    require_publisher(request)
     src = get_object_or_404(DocsSource, brand__in=brands_for(request), public_id=source_id)
     if request.method == "DELETE":
         src.delete()
@@ -532,6 +541,7 @@ def docs_sections(request):
 def docs_section_detail(request, section_id: str):
     """Change product-film-ai's call on whether a section shows something being done (null: back to the detector)."""
     _deny_capture(request, "Whether a section needs a film is a person's call: change it on the Docs page.")
+    require_publisher(request)
     s = get_object_or_404(DocsSection, source__brand__in=brands_for(request), public_id=section_id)
     if "shows_action" not in request.data:
         raise ValidationError({"shows_action": "true, false or null"})
@@ -595,6 +605,7 @@ def record_prompt(request):
     """The prompt a person pastes into their coding agent (mode: film | docs | missing)."""
     if _is_capture(request):
         raise PermissionDenied("Use your own login to make prompts.")
+    require_publisher(request)  # a prompt carries a capture token that uploads films
     brand = brand_for(request, request.data.get("brand"))
     film = _film(request, request.data["film"]) if request.data.get("film") else None
     out = services.record_prompt(
@@ -663,6 +674,7 @@ def runners(request):
     if request.method == "POST":
         if _is_capture(request):
             raise PermissionDenied("Register a runner with your own login.")
+        require_publisher(request)
         name = str(request.data.get("name") or "runner")[:80]
         r, _ = Runner.objects.update_or_create(
             workspace=ws, name=name,
@@ -679,6 +691,7 @@ def runners(request):
 def runner_detail(request, runner_id: str):
     if _is_capture(request):
         raise PermissionDenied("Use your own login.")
+    require_publisher(request)
     r = get_object_or_404(Runner, workspace=workspace_for(request), public_id=runner_id)
     if request.method == "DELETE":
         r.delete()
@@ -695,6 +708,8 @@ def runner_heartbeat(request, runner_id: str):
     if _is_capture(request):
         # A prompt's token is scoped to one brand: it must not claim jobs (and their tokens) of others.
         raise PermissionDenied("A runner checks in with its own login (pfa login).")
+    # A runner receives jobs with capture tokens that upload films: an owner's or editor's machine only.
+    require_publisher(request)
     r = get_object_or_404(Runner, workspace=workspace_for(request), public_id=runner_id)
     r.last_seen = timezone.now()
     for k in ("agents", "repos", "remotes"):
@@ -706,8 +721,7 @@ def runner_heartbeat(request, runner_id: str):
     job = services.claim_next_job(r, brands_for(request))
     if not job:
         return Response({"job": None, "enabled": r.enabled})
-    mode = "film"
-    out = services.issue_prompt(job.request, mode=mode, unattended=True, user=job.request.created_by or request.user)
+    out = services.issue_prompt(job.request, mode="film", unattended=True, user=services.job_user(job, request.user))
     return Response({"job": RunnerJobSerializer(job, context={"prompt": out["prompt"]}).data, "token": out["token"]})
 
 
@@ -717,6 +731,7 @@ def runner_jobs(request):
     if request.method == "POST":
         if _is_capture(request):
             raise PermissionDenied("Use your own login.")
+        require_publisher(request)
         fids, sids = request.data.get("featureIds") or [], request.data.get("docsSectionIds") or []
         film = _film(request, request.data["film"]) if request.data.get("film") else None
         if not fids and not sids and not film:
@@ -742,8 +757,10 @@ def runner_job_detail(request, job_id: str):
     """GET: status and log. POST: stop. PATCH: the runner reports progress, log lines and the outcome."""
     job = get_object_or_404(RunnerJob.objects.select_related("runner", "film", "request"),
                             runner__workspace=workspace_for(request), request__brand__in=brands_for(request), public_id=job_id)
-    if request.method != "GET" and _is_capture(request):
-        raise PermissionDenied("Use your own login to stop or report on runner jobs.")
+    if request.method != "GET":
+        if _is_capture(request):
+            raise PermissionDenied("Use your own login to stop or report on runner jobs.")
+        require_publisher(request)
     if request.method == "POST":  # stop
         if job.status in RunnerJob.OPEN:
             job.status = RunnerJob.CANCELLED
@@ -797,6 +814,7 @@ def ci_pull_request(request):
     tok = request.auth if isinstance(request.auth, ApiToken) else None
     if not tok or tok.kind not in (ApiToken.CI, ApiToken.PERSONAL):
         raise PermissionDenied("Use a GitHub Action key (Settings > GitHub Action).")
+    require_publisher(request)  # a key stops working once the person who made it can no longer publish
     d = request.data
     try:
         number = int(d.get("number"))
@@ -858,6 +876,7 @@ def postable(request):
 @api_view(["GET", "POST"])
 def posts(request):
     if request.method == "POST":
+        require_publisher(request, allow_capture=True)
         items = request.data.get("posts")
         if not isinstance(items, list) or not items:
             raise ValidationError({"posts": "A list of {film, platform, text, scheduled_at?}"})
@@ -883,6 +902,7 @@ def posts(request):
 @api_view(["PATCH", "DELETE"])
 def post_detail(request, post_id: str):
     _deny_capture(request, "Edit and schedule posts on the Planner.")
+    require_publisher(request)
     p = get_object_or_404(Post, film__brand__in=brands_for(request), public_id=post_id)
     if request.method == "DELETE":
         p.delete()

@@ -135,9 +135,14 @@ def brand_for_remote(qs, repo_remote: str) -> Brand | None:
     return None
 
 
-def require_publisher(request) -> None:
+def require_publisher(request, *, allow_capture: bool = False) -> None:
+    """Owners and editors only. Viewers watch and comment; they do not change what people see.
+
+    ``allow_capture`` lets a Record prompt's capture token through (to upload a take, or to say a film
+    is still accurate). The role check still applies to the person the token acts for.
+    """
     tok = request.auth if isinstance(request.auth, ApiToken) else None
-    if tok and tok.kind == ApiToken.CAPTURE:
+    if tok and tok.kind == ApiToken.CAPTURE and not allow_capture:
         raise PermissionDenied("A prompt's capture token cannot do this. Use your own login (pfa login).")
     m = membership(request.user, workspace_for(request))
     if not m.can_publish:

@@ -316,18 +316,27 @@ def media(request, path: str):
         if not res:
             raise Http404()
         user, tok = res
-    m = re.match(r"films/(film_[a-z0-9]+)/", path)
+    # Authorise the file the path resolves to, never the path as written: "brands/../films/<id>/..."
+    # must not pass as a brand file.
+    root = os.path.realpath(settings.MEDIA_ROOT)
+    full = os.path.realpath(os.path.join(root, path))
+    if not full.startswith(root + os.sep):
+        raise Http404()
+    rel = os.path.relpath(full, root).replace(os.sep, "/")
+    m = re.match(r"films/(film_[a-z0-9]+)/", rel)
     if m:
         film = Film.objects.filter(public_id=m.group(1)).select_related("brand").first()
-        if not film or not Membership.objects.filter(user=user, workspace=film.brand.workspace).exists():
-            raise Http404()
-        if tok and tok.brand_id and tok.brand_id != film.brand_id:
-            raise Http404()  # a brand-scoped token (a prompt's capture token) sees its own brand only
-    elif not path.startswith("brands/"):
+        brand = film.brand if film else None
+    elif rel.startswith("brands/"):
+        from accounts.models import Brand
+
+        brand = Brand.objects.filter(logo=rel).first()
+    else:
+        brand = None
+    if not brand or not Membership.objects.filter(user=user, workspace_id=brand.workspace_id).exists():
         raise Http404()
-    full = os.path.realpath(os.path.join(settings.MEDIA_ROOT, path))
-    if not full.startswith(os.path.realpath(settings.MEDIA_ROOT) + os.sep):
-        raise Http404()
+    if tok and tok.brand_id and tok.brand_id != brand.id:
+        raise Http404()  # a brand-scoped token (a prompt's capture token) sees its own brand only
     return _serve(request, full)
 
 
