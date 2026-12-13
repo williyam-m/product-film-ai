@@ -63,12 +63,13 @@ class WorkspaceSerializer(serializers.ModelSerializer):
 
 
 class MembershipSerializer(serializers.ModelSerializer):
+    user = serializers.IntegerField(source="user_id", read_only=True)
     email = serializers.EmailField(source="user.email", read_only=True)
     name = serializers.CharField(source="user.first_name", read_only=True)
 
     class Meta:
         model = Membership
-        fields = ["id", "email", "name", "role"]
+        fields = ["id", "user", "email", "name", "role"]
 
 
 class TokenSerializer(serializers.ModelSerializer):

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { api, ago, type Token } from "../api";
+import { api, ago, chooseWorkspace, type Token } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
 
-interface Member { id: number; email: string; name: string; role: string }
+interface Member { id: number; user: number; email: string; name: string; role: string }
 
 const KIND_LABEL: Record<Token["kind"], string> = { personal: "personal", capture: "prompt", ci: "GitHub Action" };
 
@@ -27,7 +27,7 @@ jobs:
 }
 
 export default function Settings() {
-  const { me, brand, toast } = useSession();
+  const { me, brand, refresh, toast } = useSession();
   const tokens = useLoad<Token[]>("tokens");
   const ciKeys = useLoad<Token[]>("ci/keys");
   const members = useLoad<Member[]>("members");
@@ -35,6 +35,7 @@ export default function Settings() {
   const [role, setRole] = useState("editor");
   const [newKey, setNewKey] = useState<string | null>(null);
   const canPublish = me?.role === "owner" || me?.role === "editor";
+  const isOwner = me?.role === "owner";
   const apiUrl = me?.publicUrl ?? location.origin;
 
   const invite = async () => {
@@ -43,6 +44,36 @@ export default function Settings() {
       setEmail("");
       toast("Invited");
       void members.reload();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const setMemberRole = async (m: Member, next: string) => {
+    try {
+      await api(`members/${m.id}`, { method: "PATCH", body: { role: next } });
+      toast(`${m.name || m.email} is now ${next}`);
+      await members.reload();
+      if (m.user === me?.id) await refresh(); // your own role: what this page lets you do changes too
+    } catch (e) {
+      toast((e as Error).message);
+      void members.reload();
+    }
+  };
+  const removeMember = async (m: Member) => {
+    const self = m.user === me?.id;
+    const question = self
+      ? `Leave ${me?.workspace.name}? You lose its films, and your tokens for it stop working.`
+      : `Remove ${m.email} from ${me?.workspace.name}? Their tokens for this workspace stop working.`;
+    if (!confirm(question)) return;
+    try {
+      await api(`members/${m.id}`, { method: "DELETE" });
+      if (self) {
+        chooseWorkspace(null);
+        await refresh();
+      } else {
+        toast("Removed");
+        void members.reload();
+      }
     } catch (e) {
       toast((e as Error).message);
     }
@@ -74,8 +105,29 @@ export default function Settings() {
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="card stack">
           <h3>Team</h3>
-          <table className="t"><tbody>{members.data?.map((m) => <tr key={m.id}><td>{m.name || m.email}<div className="muted">{m.email}</div></td><td>{m.role}</td></tr>)}</tbody></table>
-          {me?.role === "owner" && (
+          <table className="t">
+            <tbody>
+              {members.data?.map((m) => {
+                const self = m.user === me?.id;
+                return (
+                  <tr key={m.id}>
+                    <td>{m.name || m.email}{self && <span className="muted"> (you)</span>}<div className="muted">{m.email}</div></td>
+                    <td>
+                      {isOwner ? (
+                        <select className="select" style={{ width: 110 }} value={m.role} onChange={(e) => setMemberRole(m, e.target.value)} aria-label={`Role of ${m.email}`}>
+                          <option value="owner">Owner</option><option value="editor">Editor</option><option value="viewer">Viewer</option>
+                        </select>
+                      ) : m.role}
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      {(self || isOwner) && <button className="btn small ghost danger" onClick={() => removeMember(m)}>{self ? "Leave" : "Remove"}</button>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {isOwner && (
             <div className="row">
               <input className="input" type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email to invite" />
               <select className="select" style={{ width: 120 }} value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="owner">Owner</option></select>

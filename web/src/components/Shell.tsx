@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { api } from "../api";
+import { api, chooseWorkspace } from "../api";
 import { useSession } from "../hooks";
 
 const NAV = [
@@ -28,6 +28,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const nav = useNavigate();
   const logout = async () => {
     await api("auth/logout", { method: "POST" });
+    chooseWorkspace(null);
     await refresh();
     nav("/");
   };
@@ -43,6 +44,16 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="foot">
+          {me && me.workspaces.length > 1 && (
+            <label className="field">
+              Workspace
+              <select className="select" aria-label="Workspace" value={me.workspace.id} onChange={async (e) => { chooseWorkspace(Number(e.target.value)); await refresh(); }}>
+                {me.workspaces.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {me && me.brands.length > 1 && (
             <label className="field">
               Brand
@@ -58,7 +69,8 @@ export default function Shell({ children }: { children: ReactNode }) {
           <button className="btn small" onClick={logout}>Sign out</button>
         </div>
       </aside>
-      <main className="main">{children}</main>
+      {/* Keyed by workspace: switching remounts the page, so it loads the other workspace's data. */}
+      <main className="main" key={me?.workspace.id ?? 0}>{children}</main>
     </div>
   );
 }

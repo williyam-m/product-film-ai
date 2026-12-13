@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from .models import ApiToken, Brand, LoginCode, Membership, Workspace, sha256
 
@@ -31,8 +31,12 @@ def is_disposable(email: str) -> bool:
 
 
 @transaction.atomic
-def get_or_create_account(email: str, name: str = "") -> tuple[User, Workspace, bool]:
-    """The user for ``email`` and their first workspace, creating both if needed."""
+def get_or_create_account(email: str, name: str = "", *, workspace: bool = True) -> tuple[User, Workspace | None, bool]:
+    """The user for ``email`` and their first workspace, creating both if needed.
+
+    ``workspace=False`` (an invite) creates only the person, so the workspace they are invited to is
+    their first: they sign in to the team's films, not to an empty workspace of their own.
+    """
     email = email.strip().lower()
     user = User.objects.filter(email__iexact=email).first()
     created = False
@@ -44,6 +48,8 @@ def get_or_create_account(email: str, name: str = "") -> tuple[User, Workspace, 
     m = Membership.objects.filter(user=user).select_related("workspace").order_by("id").first()
     if m:
         return user, m.workspace, created
+    if not workspace:
+        return user, None, created
     company = email.split("@")[-1].split(".")[0].capitalize()
     ws = Workspace.objects.create(name=f"{name or company}'s workspace" if name else company)
     Membership.objects.create(user=user, workspace=ws, role=Membership.OWNER)
@@ -58,15 +64,49 @@ def membership(user, workspace) -> Membership:
     return m
 
 
+def _keep_an_owner(member: Membership) -> None:
+    """Refuse to take the last owner's role away: nobody could invite people or change roles after."""
+    owners = (Membership.objects.select_for_update()
+              .filter(workspace_id=member.workspace_id, role=Membership.OWNER).values_list("pk", flat=True))
+    if not [pk for pk in owners if pk != member.pk]:
+        raise ValidationError({"detail": "A workspace keeps at least one owner: make someone else an owner first.",
+                               "code": "last_owner"})
+
+
+@transaction.atomic
+def set_member_role(member: Membership, role) -> Membership:
+    if not isinstance(role, str) or role not in dict(Membership.ROLES):
+        raise ValidationError({"role": "owner, editor or viewer"})
+    if member.role == Membership.OWNER and role != Membership.OWNER:
+        _keep_an_owner(member)
+    member.role = role
+    member.save(update_fields=["role"])
+    return member
+
+
+@transaction.atomic
+def remove_member(member: Membership) -> None:
+    """Take someone out of a workspace, with every token they had in it.
+
+    Their tokens already stop working without a membership; revoking them as well means an old laptop
+    or GitHub Action key does not come back to life if the person is invited again.
+    """
+    if member.role == Membership.OWNER:
+        _keep_an_owner(member)
+    ApiToken.objects.filter(user_id=member.user_id, workspace_id=member.workspace_id, revoked_at__isnull=True).update(
+        revoked_at=timezone.now())
+    member.delete()
+
+
 def workspace_for(request) -> Workspace:
     """The workspace a request acts in: the token's, or the user's first."""
     tok = request.auth if isinstance(request.auth, ApiToken) else None
     if tok:
         return tok.workspace
-    wid = request.headers.get("X-Workspace")
+    wid = request.headers.get("X-Workspace", "")
     qs = Membership.objects.filter(user=request.user).select_related("workspace")
-    if wid:
-        m = qs.filter(workspace_id=wid).first()
+    if wid.isascii() and wid.isdigit() and len(wid) <= 18:  # anything else is ignored, never a 500
+        m = qs.filter(workspace_id=int(wid)).first()
         if m:
             return m.workspace
     m = qs.order_by("id").first()

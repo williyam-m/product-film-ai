@@ -46,6 +46,7 @@ export interface Me {
   name: string;
   role: string | null;
   workspace: { id: number; name: string };
+  workspaces: { id: number; name: string; role: string }[];
   brands: Brand[];
   publicUrl: string;
 }
@@ -173,6 +174,22 @@ export class ApiError extends Error {
 
 let csrf: string | null = null;
 
+const WORKSPACE_KEY = "pfa.workspace";
+
+/** The workspace this browser works in (sent as X-Workspace); null: the person's first. */
+export function currentWorkspace(): string | null {
+  try {
+    return localStorage.getItem(WORKSPACE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function chooseWorkspace(id: number | null): void {
+  if (id === null) localStorage.removeItem(WORKSPACE_KEY);
+  else localStorage.setItem(WORKSPACE_KEY, String(id));
+}
+
 function cookie(name: string): string | null {
   const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
   return m ? decodeURIComponent(m[1]) : null;
@@ -202,6 +219,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   const method = opts.method ?? (opts.body || opts.form ? "POST" : "GET");
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET") headers["X-CSRFToken"] = await ensureCsrf();
+  const ws = currentWorkspace();
+  if (ws) headers["X-Workspace"] = ws;
   let body: BodyInit | undefined;
   if (opts.form) body = opts.form;
   else if (opts.body !== undefined) {

@@ -31,8 +31,10 @@ from .services import (
     get_or_create_account,
     is_disposable,
     membership,
+    remove_member,
     require_publisher,
     send_login_code,
+    set_member_role,
     six_digit_code,
     workspace_for,
 )
@@ -310,7 +312,8 @@ def _me(request, user) -> dict:
         "name": user.first_name,
         "workspace": WorkspaceSerializer(ws).data,
         "role": m.role if m else None,
-        "workspaces": [WorkspaceSerializer(x.workspace).data for x in Membership.objects.filter(user=user).select_related("workspace")],
+        "workspaces": [{**WorkspaceSerializer(x.workspace).data, "role": x.role}
+                       for x in Membership.objects.filter(user=user).select_related("workspace").order_by("id")],
     }
 
 
@@ -350,7 +353,14 @@ def token_revoke(request, pk: int):
     if tok and tok.kind == ApiToken.CAPTURE:
         # A prompt's token acts as its person but must not lock them out of their own logins.
         raise PermissionDenied("A capture token cannot revoke tokens.")
-    t = get_object_or_404(ApiToken, pk=pk, user=request.user)
+    t = ApiToken.objects.filter(pk=pk, user=request.user).first()
+    if not t:
+        # A GitHub Action key belongs to the team's repo, not to the person who made it: any owner or
+        # editor of its workspace can revoke it (Settings lists them all).
+        t = ApiToken.objects.filter(pk=pk, kind=ApiToken.CI, workspace=workspace_for(request)).first()
+        if not t:
+            raise NotFound("Not found.")
+        require_publisher(request)
     t.revoked_at = timezone.now()
     t.save(update_fields=["revoked_at"])
     return Response(status=204)
@@ -422,28 +432,59 @@ def brand_read(request, pk: int):
     return Response({"status": "queued"}, status=status.HTTP_202_ACCEPTED)
 
 
-@api_view(["GET", "POST"])
-def members(request):
+def _team_member(request) -> Membership:
+    """The caller's own membership, for the team endpoints. Tokens other than a person's own are refused."""
     if _is_capture(request):
         # A prompt's token acts as its person: as an owner it could otherwise invite anyone, as anything.
         raise PermissionDenied("A prompt's capture token cannot see or change the team.")
-    ws = workspace_for(request)
+    return membership(request.user, workspace_for(request))
+
+
+@api_view(["GET", "POST"])
+def members(request):
+    me_m = _team_member(request)
+    ws = me_m.workspace
     if request.method == "POST":
-        me_m = membership(request.user, ws)
         if me_m.role != Membership.OWNER:
             raise PermissionDenied("Only owners invite people.")
-        email = serializers.EmailField().run_validation(request.data.get("email"))
+        try:
+            email = serializers.EmailField().run_validation(request.data.get("email")).lower()
+        except ValidationError as exc:
+            raise ValidationError({"email": exc.detail}) from None
         role = request.data.get("role", Membership.EDITOR)
-        if role not in dict(Membership.ROLES):
+        if not isinstance(role, str) or role not in dict(Membership.ROLES):
             raise ValidationError({"role": "owner, editor or viewer"})
-        user, _, _ = get_or_create_account(email)
-        m, _ = Membership.objects.update_or_create(user=user, workspace=ws, defaults={"role": role})
+        with transaction.atomic():
+            # Someone new gets no workspace of their own: the one they are invited to is the one they sign in to.
+            user, _, _ = get_or_create_account(email, workspace=False)
+            m, created = Membership.objects.get_or_create(user=user, workspace=ws, defaults={"role": role})
+        if not created:
+            # Inviting again must not quietly change a role (or demote the last owner): that is a role change.
+            return Response({"detail": f"{email} is already in this workspace ({m.role}). Change their role in the team list.",
+                             "code": "already_member"}, status=409)
         send_mail(
             "You were added to a product-film-ai workspace",
-            f"{request.user.email} added you to {ws.name}. Sign in at {settings.PFA_WEB_URL}/login with this email.",
+            f"{request.user.email} added you to {ws.name} as {m.get_role_display().lower()}. "
+            f"Sign in at {settings.PFA_WEB_URL}/login with this email.",
             settings.DEFAULT_FROM_EMAIL,
             [email],
             fail_silently=True,
         )
         return Response(MembershipSerializer(m).data, status=201)
-    return Response(MembershipSerializer(Membership.objects.filter(workspace=ws).select_related("user"), many=True).data)
+    return Response(MembershipSerializer(Membership.objects.filter(workspace=ws).select_related("user").order_by("id"),
+                                         many=True).data)
+
+
+@api_view(["PATCH", "DELETE"])
+def member_detail(request, pk: int):
+    """PATCH {role}: owners change someone's role. DELETE: owners remove someone, or anyone leaves."""
+    me_m = _team_member(request)
+    m = get_object_or_404(Membership.objects.select_related("user"), pk=pk, workspace=me_m.workspace)
+    leaving = request.method == "DELETE" and m.pk == me_m.pk
+    if not leaving and me_m.role != Membership.OWNER:
+        raise PermissionDenied("Only owners change roles or remove people.")
+    if request.method == "DELETE":
+        remove_member(m)
+        return Response(status=204)
+    set_member_role(m, request.data.get("role"))
+    return Response(MembershipSerializer(m).data)

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ago, api, ApiError, fmtTime } from "./api";
+import { ago, api, ApiError, chooseWorkspace, fmtTime } from "./api";
 import { reply, sentBody } from "./test/helpers";
 
 describe("api()", () => {
@@ -41,6 +41,17 @@ describe("api()", () => {
     const init = fetchMock.mock.calls[0][1];
     expect(init.body).toBe(form);
     expect(init.headers["Content-Type"]).toBeUndefined();
+  });
+
+  it("sends the workspace picked in this browser", async () => {
+    chooseWorkspace(7);
+    fetchMock.mockResolvedValueOnce(reply(200, {}));
+    await api("films");
+    expect(fetchMock.mock.calls[0][1].headers["X-Workspace"]).toBe("7");
+    chooseWorkspace(null);
+    fetchMock.mockResolvedValueOnce(reply(200, {}));
+    await api("films");
+    expect(fetchMock.mock.calls[1][1].headers["X-Workspace"]).toBeUndefined();
   });
 
   it("returns nothing for 204", async () => {

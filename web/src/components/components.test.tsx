@@ -1,8 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { chooseWorkspace, currentWorkspace, type Me } from "../api";
 import { reply, sentBody, session, WithSession } from "../test/helpers";
 import FrameSelect from "./FrameSelect";
 import RecordDialog from "./RecordDialog";
+import Shell from "./Shell";
 import StatusPill from "./StatusPill";
 
 afterEach(cleanup);
@@ -97,5 +100,28 @@ describe("RecordDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("dialog").parentElement!);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Shell", () => {
+  const me = (workspaces: Me["workspaces"]): Me => ({
+    id: 1, email: "pat@acme.test", name: "Pat", role: workspaces[0].role, workspace: { id: workspaces[0].id, name: workspaces[0].name },
+    workspaces, brands: [], publicUrl: "",
+  });
+  const shell = (s: ReturnType<typeof session>) =>
+    render(<WithSession value={s}><MemoryRouter><Shell><p>page</p></Shell></MemoryRouter></WithSession>);
+  afterEach(() => chooseWorkspace(null));
+
+  it("switches workspaces when you are in more than one", async () => {
+    const s = session({ me: me([{ id: 5, name: "Acme", role: "owner" }, { id: 9, name: "Globex", role: "viewer" }]) });
+    shell(s);
+    fireEvent.change(screen.getByLabelText("Workspace"), { target: { value: "9" } });
+    await vi.waitFor(() => expect(s.refresh).toHaveBeenCalled());
+    expect(currentWorkspace()).toBe("9");
+  });
+
+  it("has no switcher with one workspace", () => {
+    shell(session({ me: me([{ id: 5, name: "Acme", role: "owner" }]) }));
+    expect(screen.queryByLabelText("Workspace")).toBeNull();
   });
 });

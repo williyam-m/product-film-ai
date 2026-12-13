@@ -32,6 +32,7 @@ api = [
     path("brands/<int:pk>", acc.brand_detail),
     path("brands/<int:pk>/read", acc.brand_read),
     path("members", acc.members),
+    path("members/<int:pk>", acc.member_detail),
     # features & docs
     path("features", fv.features),
     path("features/<str:feature_id>", fv.feature_detail),

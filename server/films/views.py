@@ -828,7 +828,9 @@ def ci_keys(request):
         tok, raw = ApiToken.mint(request.user, ws, kind=ApiToken.CI, brand=brand,
                                  name=str(request.data.get("name") or "GitHub Action")[:80], client="github-action", days=365)
         return Response({**TokenSerializer(tok).data, "token": raw}, status=201)
-    qs = ApiToken.objects.filter(workspace=ws, kind=ApiToken.CI, revoked_at__isnull=True).order_by("-id")
+    # Keys of people who left stopped working with their membership: only live keys are listed.
+    qs = (ApiToken.objects.filter(workspace=ws, kind=ApiToken.CI, revoked_at__isnull=True, user__memberships__workspace=ws)
+          .select_related("brand").order_by("-id"))
     return Response(TokenSerializer(qs, many=True).data)
 
 

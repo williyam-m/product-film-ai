@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { api, ApiError, type Me } from "./api";
+import { api, ApiError, chooseWorkspace, currentWorkspace, type Me } from "./api";
 import { SessionContext } from "./hooks";
 import Shell from "./components/Shell";
 import Landing from "./pages/Landing";
@@ -26,7 +26,11 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      setMe(await api<Me>("me"));
+      const m = await api<Me>("me");
+      // A workspace you left or were removed from is no longer yours to pick: the server fell back to your first.
+      const chosen = currentWorkspace();
+      if (chosen && Number(chosen) !== m.workspace.id) chooseWorkspace(null);
+      setMe(m);
     } catch (e) {
       if (!(e instanceof ApiError) || (e.status !== 401 && e.status !== 403)) console.error(e);
       setMe(null);
