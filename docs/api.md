@@ -1,0 +1,217 @@
+# HTTP API
+
+Everything the web app, the `pfa` agent and the GitHub Action do goes through this API, so
+anything can be automated with it. Base URL: `https://<your server>/api/v1/`.
+
+- [Authentication](#authentication)
+- [Errors](#errors)
+- [Accounts and sign-in](#accounts-and-sign-in)
+- [Workspace, team and brands](#workspace-team-and-brands)
+- [Features and docs](#features-and-docs)
+- [Takes, films and versions](#takes-films-and-versions)
+- [Comments and the booth](#comments-and-the-booth)
+- [Prompts, agent status and runners](#prompts-agent-status-and-runners)
+- [GitHub](#github)
+- [Posts](#posts)
+- [Public pages and embeds](#public-pages-and-embeds)
+
+## Authentication
+
+**Bearer tokens** (agents, scripts, CI):
+
+```bash
+curl -H "Authorization: Bearer pfa_..." https://films.example.com/api/v1/me
+```
+
+A token acts in its own workspace, as its person, within their role. Capture tokens (from Record
+prompts and runner jobs) are limited to one brand and to recording; GitHub Action keys can only
+call `/ci/`. See [SECURITY.md](../SECURITY.md#on-the-server) for exactly what each kind can do.
+
+**Sessions** (the web app): the session cookie from `/auth/verify`, plus the `X-CSRFToken`
+header (from the `csrftoken` cookie or `GET /auth/csrf`) on every request that changes something.
+A person in several workspaces picks one with the `X-Workspace: <id>` header; without it, or with
+a workspace they are not in, requests act in their first workspace.
+
+**Roles.** Viewers can read and comment. Recording, editing, publishing, sharing, docs, runners,
+posts and brand settings need an owner or editor. The team endpoints need an owner. A refused
+request is a `403` that says which role is needed.
+
+**Rate limits.** Signed-out requests: 120 a minute. Agent sign-up, sign-in code emails and
+device sign-in: 10 an hour per address. Code checks: 30 an hour per address. Take uploads:
+`PFA_UPLOADS_PER_HOUR` per brand (12).
+
+## Errors
+
+Errors are JSON with a message and a stable `code`:
+
+```json
+{"detail": "This film is still rendering its last take. Record it again once that finishes.", "code": "still_rendering"}
+{"featureIds": "A list of ids.", "code": "invalid"}
+```
+
+Field errors use the field's name as the key. Request bodies must be JSON objects (or multipart
+forms where noted); anything else is `400 parse_error`.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `invalid`, `parse_error` | 400 | A field or the body is not what the endpoint takes. |
+| `bad_confirmation` | 400 | The take's confirmation code does not match its manifest: run `film_review` again. |
+| `secret_found` | 400 | The take contains something that looks like a secret. |
+| `links_dropped` | 400 | A re-record must keep every feature and docs section the film is linked to. |
+| `still_rendering` | 400 | The film's last take or version is still rendering. |
+| `no_runner` | 400 | No runner with the repo is registered. |
+| `last_owner` | 400 | A workspace keeps at least one owner. |
+| `invalid_code`, `disposable_email` | 400 | Sign-in or sign-up code wrong or expired; throwaway inbox refused. |
+| `not_authenticated`, `authentication_failed` | 401 | No token or session; unknown, expired or revoked token. |
+| `permission_denied` | 403 | The role or the token kind cannot do this. |
+| `not_found` | 404 | Not there, or not in your workspace. |
+| `already_member` | 409 | The person is already in the workspace. |
+| `throttled` | 429 | Too many requests; the message says when to try again. |
+
+## Accounts and sign-in
+
+| Endpoint | |
+|---|---|
+| `GET /health` | `{"ok", "db", "cache", "render"}`; 503 when the database or cache is down. No auth. |
+| `POST /agent/sign-up` | `{email, name?, client?}`. Emails a 6-digit code and an Approve link (60 minutes). `201 {requestId, statusUrl, tell}`. No auth. |
+| `POST /agent/verify` | `{email, code}` → `{status: "signed_up", token, setup}`. No auth. |
+| `GET /agent/sign-up/{requestId}` | Poll after the person clicks Approve: `{status}`, then once `{status: "approved", token, setup}`. No auth. |
+| `GET, POST /agent/approve` | The Approve page: `?r=&t=` shows the request; `POST {r, t, decision: "approve" or "deny"}`. No auth. |
+| `POST /device/start` | `{client?}` → `{deviceCode, userCode, verificationUrl, interval, expiresIn}` (`pfa login`). No auth. |
+| `POST /device/poll` | `{deviceCode}` → `{status}`, then once `{status: "approved", token, setup}`. No auth. |
+| `POST /device/approve` | `{userCode, decision?}`. Signed in with a session only (a token cannot approve a wider one). |
+| `GET /auth/csrf` · `POST /auth/login` · `POST /auth/verify` · `POST /auth/logout` | Web sign-in: `login {email}` emails a code (shown as `devCode` with `DJANGO_DEBUG`), `verify {email, code, name?}` starts the session. |
+| `GET /me` | You, your workspace and role, `workspaces` (each with your role), the brands you can see, the token in use, and the server's addresses. |
+| `GET, POST /tokens` | Your tokens in this workspace. `POST {name, client?, kind?: "capture", brand?}` → the token once (`token`); a capture token needs `brand`. Not with a capture token. |
+| `DELETE /tokens/{id}` | Revoke one of your tokens, or (owners and editors) any of the workspace's GitHub Action keys. |
+
+## Workspace, team and brands
+
+| Endpoint | |
+|---|---|
+| `GET /members` | The team: `{id, user, email, name, role}`. |
+| `POST /members` | Owners: `{email, role?: "owner" or "editor" or "viewer"}` invites someone (default editor). `409 already_member` if they are in. |
+| `PATCH /members/{id}` | Owners: `{role}`. |
+| `DELETE /members/{id}` | Owners remove someone; anyone can remove themselves (leave). Their tokens in the workspace are revoked. |
+| `GET, POST /brands` | Brands. `POST {name, website?, …}`; a website is read for its logo, colours and fonts in the background. |
+| `GET, PATCH, DELETE /brands/{id}` | One brand: `name, website, colors, fonts, style` (film defaults), `badge, repo_remotes, notify_webhook_url, post_webhook_url, auto_refresh` (`off`, `docs`, `all`), `auto_refresh_publish, pr_films`; read-only `embed_key, read_status`. Owners and editors also get `github_webhook_secret`. `PATCH` takes JSON or multipart with a `logo` file. A workspace keeps one brand. |
+| `POST /brands/{id}/read` | Read the website again (202). |
+
+`style` keys: `voice` (an Edge voice id or `none`), `music` (`calm`, `upbeat`, `focus`, `none`),
+`music_volume` (0–1), `burn_captions`, `zoom` (`auto`, `off`), `zoom_strength` (0–2), `cursor`,
+`click_sounds`, `key_sounds`, `title_card`, `end_card`, `background` (`brand`, `light`, `dark`),
+`frame` (`auto`, `browser`, `window`, `none`), `quality` (`720p`, `1080p`).
+
+## Features and docs
+
+| Endpoint | |
+|---|---|
+| `GET /features` | `?brandId=&repoRemote=&search=&without=film&limit=` → `{features, docsSectionsWithoutFilm, brand}`. |
+| `POST /features` | `{title, description?, routes?, brand?, repoRemote?}`. |
+| `PATCH, DELETE /features/{id}` | Edit; delete (not with a capture token). |
+| `GET, POST /docs/sources` | Connected docs sites. `POST {url, platform?, brand?}` reads it in the background (`platform`: `website`, `docusaurus`, `gitbook`, `mintlify`; detected when left out). |
+| `POST, DELETE /docs/sources/{id}` | Read again (202); disconnect. |
+| `GET /docs/sections` | Every section with its `state`: `covered`, `in_progress`, `docs_changed`, `unfinished`, `no_video`, `not_needed`. |
+| `PATCH /docs/sections/{id}` | `{shows_action: true, false or null}`: a person's call on whether a section needs a film (`null` returns it to the detector). |
+| `GET /docs/todo` | The films to record: re-takes first, then new films page by page, each with its `start` arguments for `film_start`. |
+| `GET /docs/embeds` | `?format=mdx|html|gitbook|markdown|link` → every finished docs film by page with its snippet, and the `embed.js` script tag. |
+
+## Takes, films and versions
+
+### Upload a take
+
+`POST /takes`, multipart: `manifest` (the JSON manifest), `footage` (MP4), `poster` (JPEG), and
+optionally `brand`. The `pfa` agent does this in `film_upload`. The server checks the confirmation
+code, the footage hash, the length, the size, the rate limit and the text, then makes the film (or
+a new take of `film_id`) and queues the render:
+
+```json
+{"film": "film_abc", "take": 1, "version": 12, "status": "queued", "studioUrl": "…", "shareUrl": "…", "awaitingPublish": false}
+```
+
+The brand is, in order: the manifest's `brand_id`, the Record request's brand, the brand whose
+`repo_remotes` include the take's git remote, the `brand` field, the first brand you can see.
+
+### Films
+
+| Endpoint | |
+|---|---|
+| `GET /films` | `?brandId=&repoRemote=&search=&stale=1&trash=1` → up to 200 films, newest first. |
+| `GET /films/{id}` | A film (by id or slug) with its published and latest version, latest take, features, docs sections, staleness and embed code. |
+| `PATCH /films/{id}` | `{title?, visibility?: "private" or "unlisted" or "public", watch_paths?, features?}`. |
+| `DELETE /films/{id}` · `POST /films/{id}/restore` | To the trash (emptied after 30 days) and back. |
+| `GET /films/{id}/versions` | The cuts, newest first. |
+| `POST /films/{id}/versions` | `{edits}`: render a new cut. `edits`: `title, kicker, subtitle, style, unbooth`, and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
+| `POST /films/{id}/versions/{versionId}/publish` | Make a ready cut the one share links and embeds play. |
+| `GET /versions/{id}` | One version's status, stage, progress and files (agents poll this after uploading). |
+| `POST /films/{id}/share` | `{publish?, visibility?}` → `{shareUrl, embedUrl, embedHtml, markdown, visibility, playing}`. `publish` releases a take waiting for a person. Not with a capture token. |
+| `GET /films/{id}/stats` | Views, plays, completes, completion rate, embeds and top referrers. |
+| `GET /films/{id}/changes` | For an out-of-date film: code and docs changes since the take, and its lines. |
+| `POST /films/{id}/still-accurate` | `{reason, checkedAt?}`: stop flagging it. Changes after `checkedAt` still count. |
+
+A version's `status` is `queued`, `rendering`, `ready` or `failed`, with `stage` and `progress`
+(0–1) while it renders; a ready version has `video_url`, `poster_url`, `captions_url`,
+`chapters_url`, `social_url`, `gif_url`, `duration` and `timeline`.
+
+## Comments and the booth
+
+| Endpoint | |
+|---|---|
+| `GET /films/{id}/comments` | `?agent=1&include_resolved=1` → `{comments, agentWatching, agent}`. `agent=1` lists the ones sent to the agent. |
+| `POST /films/{id}/comments` | `{body, t, x?, y?, send_to_agent?}`; the line narrated at `t` is attached. Not with a capture token. |
+| `POST /films/{id}/comments/{commentId}` | Reply: `{body, resolve?, agent?}`. |
+| `PATCH /films/{id}/comments/{commentId}` | `{resolved?, sent_to_agent?}`. |
+| `GET /films/{id}/comments/watch` | Long poll up to 25 s: `?cursor=&waitSeconds=&agent=` → `{comments, cursor}`. Marks the agent as watching. |
+| `POST /films/{id}/booth` | Multipart `{beat_id, media (audio/* or video/*, ≤ 60 MB), camera?}`: your own take of a line. Session or personal token only. |
+| `DELETE /films/{id}/booth` | `{beat_id}`: back to the narrator for that line. |
+
+## Prompts, agent status and runners
+
+| Endpoint | |
+|---|---|
+| `POST /record/prompt` | `{mode?: "film" or "docs" or "missing", brand?, film?, featureIds?, docsSectionIds?, instructions?, ownLogin?}` → `{prompt, requestId, token, install}`. The prompt carries a capture token unless `ownLogin`. |
+| `GET /record/requests` | The latest Record requests and what their agents said. |
+| `GET /agent/context` | `?brandId=&repoRemote=`: the brand, its look, counts and upload limits. |
+| `POST /agent/status` | `{state: "continuing" or "waiting" or "blocked", reason?, note?, requestId?, agent?, check?}`. `reason`: `needs_ok_on_check`, `question`, `cant_start_app`, `missing_tool`, `not_product_repo`, `needs_login_or_data`, `needs_restart`, `server_refused`, `nothing_to_show`, `other`. |
+| `GET, POST /runners` | Runners. `POST {name, agents, repos, remotes}` registers (or updates) one, with your own login (owner or editor). |
+| `PATCH, DELETE /runners/{id}` | `{enabled}`; remove. |
+| `POST /runners/{id}/heartbeat` | `{agents?, repos?, remotes?, busy?}` → `{job, token}`: the next job with its unattended prompt and capture token, or `{job: null}`. |
+| `GET, POST /runner-jobs` | `?status=`. `POST {featureIds?, docsSectionIds?, film?, brand?, runner?, agent?, repo?, instructions?}` queues a job. |
+| `GET, PATCH, POST /runner-jobs/{id}` | `GET`: status and the full log. `PATCH` (the runner): `{logAppend?, step?, status?: "succeeded" or "failed", error?}`. `POST`: stop. |
+
+A job's `status` is `queued`, `running`, `succeeded`, `skipped` (nothing a user can see, or the
+film is still accurate), `failed` or `cancelled`.
+
+## GitHub
+
+| Endpoint | |
+|---|---|
+| `GET, POST /ci/keys` | GitHub Action keys. `POST {brand?, name?}` → the key once (`token`). |
+| `POST /ci/pull-request` | With a GitHub Action key: `{number, repo, title?, url?, mergeCommit?, body?, author?, runner?, agent?}` → `{job, status, created, runner, jobUrl, statusUrl}`. One film per pull request: asking again returns the same job (200). |
+| `GET /ci/jobs/{id}` | `{job, status, step, error, film, shareUrl, studioUrl}`. |
+| `POST /integrations/github/{brandId}` | The GitHub webhook (`push`, `pull_request`, `ping`), verified with `X-Hub-Signature-256` and the brand's secret. A push flags films whose `watch_paths` it touched; a merged pull request becomes a feature, and a runner job when the brand has `pr_films` on. |
+
+## Posts
+
+| Endpoint | |
+|---|---|
+| `GET /posts/postable` | Finished films with their lines, share links and existing posts. |
+| `GET /posts` | Every post. |
+| `POST /posts` | `{posts: [{film, platform: "x" or "linkedin" or "bluesky" or "mastodon", text, scheduled_at?, account?}], schedule?, agent?}`. All or nothing. Capture tokens save drafts only. |
+| `PATCH, DELETE /posts/{id}` | `{text?, platform?, scheduled_at?, status?: "draft" or "scheduled"}`. Scheduled posts go to the brand's post webhook when their time comes. |
+
+## Public pages and embeds
+
+These live at the site root, not under `/api/v1/`, and need no account unless the film is private.
+
+| Path | |
+|---|---|
+| `/f/{slug}` | The share page. `?t=<seconds>` or `?s=<docs section id>` starts at a moment. |
+| `/embed/{slug}` | The embeddable player (may be framed anywhere). Same `?t=` and `?s=`. Private films never play in embeds. |
+| `/f/{slug}/film.mp4` (`?download=1`), `poster.jpg`, `captions.vtt`, `chapters.vtt`, `social.mp4`, `preview.gif` | The published version's files, with HTTP range support. |
+| `POST /f/{slug}/event?k=play|complete` | Play counts (the player sends them). |
+| `/oembed?url=` (also `/api/oembed`) | oEmbed for a share or embed link: `maxwidth`, `maxheight`. |
+| `/unfurl?url=` | For apps that turn pasted links into players: `{playable, title, brand, mp4, poster, captions, embed, duration, aspectRatio}`. |
+| `/embed.js` · `/embed/placements?key=&url=` | The docs script: `<script async src="…/embed.js" data-key="<brand embed_key>">` places each docs film under its heading on the live site. |
+| `/media/{path}` | Raw takes, renders and booth recordings, for signed-in members of the film's workspace. |
+| `/skill.md`, `/llms.txt`, `/install.sh`, `/dist/{wheel}` | What coding agents read and install. |

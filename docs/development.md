@@ -1,0 +1,130 @@
+# Development
+
+How to run product-film-ai from a checkout, the checks every change passes, and the end-to-end
+runs that exercise the whole flow with a real coding-agent session.
+
+- [Requirements](#requirements)
+- [Set up](#set-up)
+- [Run the stack](#run-the-stack)
+- [Tests and checks](#tests-and-checks)
+- [End-to-end runs](#end-to-end-runs)
+- [Repository layout](#repository-layout)
+- [Conventions](#conventions)
+
+## Requirements
+
+- Python 3.11+ (3.13 is what CI and the Docker image use), Node 22, ffmpeg.
+- The [Temporal CLI](https://docs.temporal.io/cli) (`brew install temporal`) for the dev server.
+- Docker, for Redis and RabbitMQ (or run your own on the ports in `.env.example`).
+- Optional: `espeak-ng` (the offline narrator), Electron for desktop films (`npm install` in
+  `examples/acme-desktop`).
+
+## Set up
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r server/requirements-dev.txt -e "./agent[agent,dev]"
+.venv/bin/pfa install-browser          # Chromium for the web recorder
+(cd web && npm ci)
+cp .env.example .env                   # optional: scripts fall back to .env.example
+```
+
+The server imports the agent package (the take manifest schema and the secret scanner), which is
+why both install into one environment.
+
+## Run the stack
+
+```bash
+scripts/dev.sh
+```
+
+It starts Redis and RabbitMQ in Docker if they are not running, the Temporal dev server, then the
+Django API on `127.0.0.1:8010`, the render worker, the Celery worker and beat, and the Vite dev
+server on <http://localhost:5273>. Ctrl+C stops everything.
+
+One process at a time, with the same settings: `scripts/run.sh api|worker|celery|beat`, and
+`scripts/run.sh manage <command>` for any management command.
+
+Create an account and a token:
+
+```bash
+scripts/run.sh manage bootstrap --email you@example.com
+```
+
+With `DJANGO_DEBUG=true`, the sign-in page shows the code too, so no mail server is needed.
+
+Without Temporal, set `PFA_RENDER_BACKEND=inline` to render in a thread of the API process.
+Without RabbitMQ, background tasks run in a thread of the process that queued them.
+
+## Tests and checks
+
+| | Command | Covers |
+|---|---|---|
+| Server | `cd server && pytest` | The API, roles and tokens, public pages, docs, posts, runners, the GitHub Action and webhook, settings, odd input, the render engine. `-m "not e2e"` skips the real ffmpeg renders, the Temporal workflow run and the wheel build. |
+| Agent | `cd agent && pytest` | The manifest, the lint of lines, the secret scanner, the safety check, notes, config, the MCP server and the shell route, the API client and the runner, the terminal recorder. `-m "not e2e"` skips recording with Chromium and ffmpeg. |
+| Web | `cd web && npm test` | The API client, the session and workspace handling, components, the sign-in and Settings pages. |
+| Types | `cd web && npm run typecheck` | |
+| Lint | `ruff check .` | Every Python package (config in `ruff.toml`). |
+| Django | `cd server && python manage.py check && python manage.py makemigrations --check --dry-run` | With `--settings=pfa_server.test_settings` when no `.env` is set. |
+| Build | `cd web && npm run build`, `docker compose build` | |
+
+The server tests use `pfa_server.test_settings`: SQLite in a temporary folder, Celery tasks run
+in-process, renders run synchronously with a silent narrator, and nothing reads your `.env`.
+
+## End-to-end runs
+
+These drive the real stack the way a coding agent does. They need the stack running
+(`scripts/dev.sh`) and the Acme Invoices example app:
+
+```bash
+ACME_DEMO_PASSWORD=pick-one python examples/acme-invoices/serve.py --port 5199 &
+```
+
+**An MCP session.** `scripts/e2e_mcp.py` starts `pfa serve` over stdio and calls the tools in the
+order an agent would: guide, check, status, features, start, beats (including one refused because
+it would type a secret on camera), a discarded beat, review, an upload with a wrong code
+(refused), the real upload and render, finish, the app note, share, comments, changes, still
+accurate, posts and whoami.
+
+```bash
+PFA_HOME=$(mktemp -d) .venv/bin/pfa install --token pfa_... --api-url http://localhost:8010 --client none
+PFA_HOME=<that folder> ACME_DEMO_PASSWORD=pick-one .venv/bin/python scripts/e2e_mcp.py
+```
+
+It ends with `E2E OK · film <id>`.
+
+**A runner.** `scripts/scripted_agent.py` stands in for a coding agent: it follows a runner's
+prompt through the shell route (`pfa call`) with fixed steps. Queue a job on the Runners page, then:
+
+```bash
+pfa runner --once --agent-cmd ".venv/bin/python scripts/scripted_agent.py {prompt}"
+```
+
+**The Docker stack.** `docker compose up -d --build`, `bootstrap` inside the `server` container,
+then the MCP session above against `http://localhost:8010`.
+
+## Repository layout
+
+```text
+agent/            the pfa package: MCP server, recorders, safety, CLI, runner (+ tests)
+server/           Django project: accounts, films, rendering, integrations, pfa_server (+ tests)
+web/              React + TypeScript web app (Vite)
+github-action/    the GitHub Action for films of merged pull requests
+docs/             these docs; docs/agents/ is served as /skill.md and /llms.txt
+examples/         Acme Invoices (web) and Acme Tasks (Electron), for films and end-to-end tests
+scripts/          dev.sh, run.sh, install.sh (served as /install.sh), end-to-end scripts
+compose.yaml      the self-hosted stack; Dockerfile builds its one image
+```
+
+## Conventions
+
+- **Messages are for the reader who acts on them.** Tool answers and API errors say what happened
+  and what to do next, in plain words: coding agents read them and decide.
+- **Errors** are JSON with `detail` (or field names) and a stable `code` agents can branch on. Odd
+  input is a 400, never a 500; `server/tests/test_api_inputs.py` sweeps every endpoint.
+- **Security first.** Tokens are hashed at rest; capture tokens are refused everywhere a person
+  should decide; secrets are scanned on both ends.
+- **Tests come with fixes.** A bug fix adds a test that fails without it.
+- Python: ruff (`ruff.toml`), 140 columns, typed where it helps. TypeScript: strict, 2-space indent
+  (`.editorconfig`).
+- Commits: one logical change each, a subject line in the imperative, and a body that says why.
