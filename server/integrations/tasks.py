@@ -164,7 +164,7 @@ def dispatch_due_posts() -> int:
     for p in due:
         brand = p.film.brand
         if not brand.post_webhook_url:
-            p.status, p.error = Post.FAILED, "No post webhook is set for this brand (Settings > Integrations)."
+            p.status, p.error = Post.FAILED, "No post webhook is set for this brand (Brand & look > Integrations)."
             p.save(update_fields=["status", "error"])
             continue
         v = p.film.published_version
