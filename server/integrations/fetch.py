@@ -14,7 +14,7 @@ import httpx
 from django.conf import settings
 
 MAX_BYTES = 5 * 1024 * 1024
-UA = "product-film-ai/0.1 (+https://github.com/product-film-ai/product-film-ai)"
+UA = "product-film-ai/0.1 (+https://github.com/williyam-m/product-film-ai)"
 
 
 class FetchError(RuntimeError):

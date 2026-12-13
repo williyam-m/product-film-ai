@@ -19,7 +19,7 @@ jobs:
     permissions:
       pull-requests: write   # to comment the film's link on the PR
     steps:
-      - uses: product-film-ai/product-film-ai/github-action@main
+      - uses: williyam-m/product-film-ai/github-action@main
         with:
           api-url: ${apiUrl}
           key: \${{ secrets.PFA_KEY }}

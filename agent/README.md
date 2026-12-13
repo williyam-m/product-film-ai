@@ -1,6 +1,6 @@
 # pfa — the product-film-ai agent
 
-The half of [product-film-ai](https://github.com/product-film-ai/product-film-ai) that runs on
+The half of [product-film-ai](https://github.com/williyam-m/product-film-ai) that runs on
 your machine: the MCP server your coding agent records films with, the web, Electron and terminal
 recorders, the safety check, secret scan and local review page, and the `pfa` command line.
 

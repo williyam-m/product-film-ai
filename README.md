@@ -43,7 +43,7 @@ Self-host the whole stack with Docker Compose (Django, Temporal, Celery, RabbitM
 Postgres and the React web app):
 
 ```bash
-git clone https://github.com/product-film-ai/product-film-ai.git
+git clone https://github.com/williyam-m/product-film-ai.git
 cd product-film-ai
 docker compose up -d
 docker compose exec server python manage.py bootstrap --email you@company.com --superuser

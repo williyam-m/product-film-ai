@@ -29,7 +29,7 @@ film_start, film_beat x N, film_review, film_upload, film_finish, film_app_note_
 Pass the prompt's requestId (and featureIds/docsSectionIds/filmId) to film_start."""
 
 server = MCPServer(name="product-film-ai", version=__version__, instructions=INSTRUCTIONS,
-                   website_url="https://github.com/product-film-ai/product-film-ai")
+                   website_url="https://github.com/williyam-m/product-film-ai")
 box = Toolbox()
 # Declaring content blocks as the return type makes the SDK send text + image blocks, not JSON.
 Content = list[str | Image]

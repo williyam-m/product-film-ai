@@ -32,7 +32,7 @@ The machines your coding agents record on need Python 3.11+ and ffmpeg (see the
 ## Start the stack
 
 ```bash
-git clone https://github.com/product-film-ai/product-film-ai.git
+git clone https://github.com/williyam-m/product-film-ai.git
 cd product-film-ai
 docker compose up -d
 ```

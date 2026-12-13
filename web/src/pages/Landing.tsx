@@ -79,7 +79,7 @@ export default function Landing() {
         </p>
         <div className="cta">
           <Link className="btn primary big" to={me ? "/films" : "/login?signup=1"}>Make your first film</Link>
-          <a className="btn big" href="https://github.com/product-film-ai/product-film-ai">Star on GitHub</a>
+          <a className="btn big" href="https://github.com/williyam-m/product-film-ai">Star on GitHub</a>
         </div>
         <div className="agents">
           Works with <span className="chip">Claude Code</span><span className="chip">GitHub Copilot</span><span className="chip">Cursor</span>
@@ -181,7 +181,7 @@ export default function Landing() {
               <h3>Self-hosted</h3>
               <div className="price">$0</div>
               <ul><li>Unlimited films and re-records</li><li>Every feature, no badge required</li><li>docker compose up</li></ul>
-              <a className="btn dark" href="https://github.com/product-film-ai/product-film-ai">Get the code</a>
+              <a className="btn dark" href="https://github.com/williyam-m/product-film-ai">Get the code</a>
             </div>
             <div className="card" style={{ borderColor: "var(--orange)" }}>
               <h3>Cloud</h3>

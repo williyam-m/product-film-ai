@@ -38,7 +38,7 @@ ends as *skipped*.
        permissions:
          pull-requests: write   # to comment the film's link
        steps:
-         - uses: product-film-ai/product-film-ai/github-action@main
+         - uses: williyam-m/product-film-ai/github-action@main
            with:
              api-url: https://films.example.com
              key: ${{ secrets.PFA_KEY }}
