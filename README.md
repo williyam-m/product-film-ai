@@ -11,6 +11,12 @@ Agent:  film_check → demo instance on :5200 → film_start → 6 × film_beat 
         The film is ready (48s). Share link: https://films.example.com/f/k3v9q2xd
 ```
 
+[![product-film-ai, a 48-second product film made with product-film-ai](docs/film/preview.gif)](docs/film/product-film-ai.mp4)
+
+*product-film-ai's own product film (48s, [MP4 with sound](docs/film/product-film-ai.mp4),
+[captions](docs/film/captions.vtt)). A coding agent recorded it with product-film-ai's tools and
+the server voiced and rendered it. [How it was made](docs/film/README.md).*
+
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
 - [Connect your coding agent](#connect-your-coding-agent)
