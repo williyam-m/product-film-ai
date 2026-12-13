@@ -125,6 +125,38 @@ def crawl_docs(self, source_id: int) -> dict:
 
 
 @shared_task
+def refresh_docs(limit: int = 25) -> int:
+    """Read connected docs sites again once their last read is PFA_DOCS_REFRESH_HOURS old (24 by default).
+
+    A docs change is only seen when the docs are read: without this, a changed section flagged its
+    films (and auto-refresh re-recorded them) only after someone pressed Read again. A read still in
+    progress is left alone, unless it has been stuck for twice the interval.
+    """
+    from datetime import timedelta
+
+    from django.db.models import Q
+    from django.db.models.functions import Coalesce
+
+    from films.models import DocsSource
+
+    from .queue import enqueue
+
+    hours = settings.PFA_DOCS_REFRESH_HOURS
+    if hours <= 0:
+        return 0
+    now = timezone.now()
+    ids = list(
+        DocsSource.objects.annotate(last=Coalesce("last_read_at", "created_at"))
+        .filter(Q(status__in=("done", "failed"), last__lt=now - timedelta(hours=hours)) | Q(last__lt=now - timedelta(hours=2 * hours)))
+        .order_by("last").values_list("pk", flat=True)[:limit]
+    )
+    DocsSource.objects.filter(pk__in=ids).update(status="queued")
+    for pk in ids:
+        enqueue(crawl_docs, pk)
+    return len(ids)
+
+
+@shared_task
 def expire_runner_jobs() -> int:
     from films.services import expire_jobs
 

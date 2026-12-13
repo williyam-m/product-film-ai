@@ -157,6 +157,8 @@ PFA_MAX_FOOTAGE_BYTES = int(os.environ.get("PFA_MAX_FOOTAGE_BYTES", str(800 * 10
 PFA_DIST_DIR = Path(os.environ.get("PFA_DIST_DIR", VAR_DIR / "dist"))
 PFA_AGENT_PACKAGE = os.environ.get("PFA_AGENT_PACKAGE", "")
 PFA_UPLOADS_PER_HOUR = int(os.environ.get("PFA_UPLOADS_PER_HOUR", "12"))
+# Connected docs are read again this often, so a changed section flags its films by itself (0: only on request).
+PFA_DOCS_REFRESH_HOURS = float(os.environ.get("PFA_DOCS_REFRESH_HOURS") or 24)
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -220,6 +222,7 @@ CELERY_BEAT_SCHEDULE = {
     "purge-trash": {"task": "integrations.tasks.purge_trash", "schedule": 3600.0},
     "expire-requests": {"task": "integrations.tasks.expire_stale_requests", "schedule": 300.0},
     "expire-runner-jobs": {"task": "integrations.tasks.expire_runner_jobs", "schedule": 120.0},
+    "refresh-docs": {"task": "integrations.tasks.refresh_docs", "schedule": 3600.0},
 }
 
 # Temporal renders films.

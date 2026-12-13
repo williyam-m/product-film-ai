@@ -113,6 +113,37 @@ def test_changed_docs_flag_their_films(owner, monkeypatch):
     assert "Press Send." in send.previous_text and "Press Send now." in send.text
 
 
+def test_docs_are_read_again_every_day_so_changes_flag_their_films(owner, monkeypatch, settings):
+    """A docs change is only seen when the docs are read: films went stale only after someone pressed Read again."""
+    src = _source(owner)
+    monkeypatch.setattr(fetch, "get", _respond({DOCS: QUICKSTART.format(head="")}))
+    tasks.crawl_docs(src.id)
+    send = DocsSection.objects.get(heading="Send your first invoice")
+    film = film_with_take(owner, docs_section_ids=[send.public_id])
+    monkeypatch.setattr(fetch, "get", _respond({DOCS: QUICKSTART.format(head="").replace("Press Send.", "Press Send now.")}))
+    assert tasks.refresh_docs() == 0  # read just now: not due yet
+    DocsSource.objects.filter(pk=src.pk).update(last_read_at=timezone.now() - timedelta(hours=25))
+    assert tasks.refresh_docs() == 1
+    film.refresh_from_db()
+    src.refresh_from_db()
+    assert film.stale and film.stale_reasons[-1]["type"] == "docs"
+    assert src.status == "done" and timezone.now() - src.last_read_at < timedelta(minutes=1)
+    settings.PFA_DOCS_REFRESH_HOURS = 0
+    DocsSource.objects.filter(pk=src.pk).update(last_read_at=timezone.now() - timedelta(days=9))
+    assert tasks.refresh_docs() == 0  # turned off
+
+
+def test_a_docs_read_in_progress_is_not_started_twice(owner, monkeypatch):
+    src = _source(owner)
+    monkeypatch.setattr(fetch, "get", _respond({DOCS: QUICKSTART.format(head="")}))
+    DocsSource.objects.filter(pk=src.pk).update(status="reading", last_read_at=timezone.now() - timedelta(hours=30))
+    assert tasks.refresh_docs() == 0  # someone pressed Read again and that read is still going
+    DocsSource.objects.filter(pk=src.pk).update(last_read_at=timezone.now() - timedelta(hours=49))
+    assert tasks.refresh_docs() == 1  # stuck for two days: read again
+    src.refresh_from_db()
+    assert src.status == "done"
+
+
 def test_sections_gone_from_the_docs_are_marked_removed(owner, monkeypatch):
     src = _source(owner)
     monkeypatch.setattr(fetch, "get", _respond({DOCS: QUICKSTART.format(head="")}))
