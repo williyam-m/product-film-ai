@@ -60,6 +60,14 @@ def test_the_embed_can_be_framed_anywhere(film):
     assert "const start = 4.0;" in resp.content.decode()
 
 
+@pytest.mark.parametrize("t,start", [("inf", "0.0"), ("-inf", "0.0"), ("nan", "0.0"), ("1e309", "0.0"), ("-5", "0.0"),
+                                     ("abc", "0.0"), ("99999999", "86400.0")])
+def test_a_start_time_is_always_a_number_the_player_can_read(film, t, start):
+    """?t= is written into the player's script: `const start = inf;` threw and broke chapters and play counts."""
+    for page in (f"/f/{film.slug}", f"/embed/{film.slug}"):
+        assert f"const start = {start};" in anon().get(page, {"t": t}).content.decode()
+
+
 def test_a_docs_section_embed_starts_at_its_line(owner, film):
     src = DocsSource.objects.create(brand=owner.brand, url="https://docs.acme.test/")
     sec = DocsSection.objects.create(source=src, page_url="https://docs.acme.test/quickstart", page_title="Quickstart",

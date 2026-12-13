@@ -26,6 +26,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from .models import AgentSignupRequest, ApiToken, Brand, DeviceAuthorization, Membership, random_id, sha256
 from .serializers import BrandSerializer, MembershipSerializer, TokenSerializer, WorkspaceSerializer
 from .services import (
+    _brand_pk,
     brands_for,
     check_login_code,
     get_or_create_account,
@@ -336,10 +337,17 @@ def tokens(request):
     ws = workspace_for(request)
     if request.method == "POST":
         brand_id = request.data.get("brand")
-        brand = brands_for(request).filter(pk=brand_id).first() if brand_id else None
+        brand = None
+        if brand_id not in (None, ""):
+            brand = brands_for(request).filter(pk=_brand_pk(brand_id)).first() if _brand_pk(brand_id) else None
+            if not brand:
+                raise ValidationError({"brand": "No such brand in this workspace."})
         kind = ApiToken.CAPTURE if request.data.get("kind") == "capture" else ApiToken.PERSONAL
         if kind == ApiToken.CAPTURE:
             require_publisher(request)  # a capture token uploads films, which viewers cannot
+            if not brand:
+                # Without a brand it would record for every brand in the workspace.
+                raise ValidationError({"brand": "A prompt's token is for one brand: pass its id."})
         t, raw = ApiToken.mint(request.user, ws, kind=kind, brand=brand, name=str(request.data.get("name", "token"))[:80],
                                client=str(request.data.get("client", ""))[:40])
         return Response({**TokenSerializer(t).data, "token": raw}, status=201)

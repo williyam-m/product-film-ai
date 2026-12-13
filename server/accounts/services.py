@@ -125,10 +125,13 @@ def brands_for(request):
 
 
 def _brand_pk(value) -> int | None:
-    try:
-        return int(str(value).strip())
-    except (TypeError, ValueError):
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
         return None
+    try:
+        pk = int(str(value).strip())
+    except ValueError:
+        return None
+    return pk if 0 < pk < 2**63 else None  # out of range is no brand (it used to overflow the database driver)
 
 
 def brand_for(request, brand_id=None, repo_remote: str | None = None, default_id=None) -> Brand:
@@ -155,7 +158,9 @@ def brand_for(request, brand_id=None, repo_remote: str | None = None, default_id
 
 def normalize_remote(url: str) -> str:
     """``git@github.com:acme/app.git``, ``https://github.com/acme/app`` -> ``github.com/acme/app``."""
-    u = (url or "").strip().lower()
+    if not isinstance(url, str):  # a repoRemote from a JSON body can be anything
+        return ""
+    u = url.strip().lower()
     for prefix in ("ssh://", "https://", "http://", "git://"):
         if u.startswith(prefix):
             u = u[len(prefix):]

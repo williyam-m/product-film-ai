@@ -125,6 +125,16 @@ def test_only_publishers_see_the_github_webhook_secret(owner, viewer, editor):
     assert "github_webhook_secret" not in as_json(viewer.client().get(path))
 
 
+def test_tokens_name_a_real_brand(owner, stranger):
+    c = owner.client()
+    assert c.post("/api/v1/tokens", {"kind": "capture"}, format="json").status_code == 400  # a capture token is for one brand
+    for brand in (stranger.brand.id, "abc", ["1"], {"a": 1}, True, "9" * 30):
+        resp = c.post("/api/v1/tokens", {"name": "x", "brand": brand}, format="json")
+        assert resp.status_code == 400, (brand, resp.content)
+    resp = c.post("/api/v1/tokens", {"kind": "capture", "brand": owner.brand.id}, format="json")
+    assert resp.status_code == 201 and as_json(resp)["brand"] == owner.brand.id
+
+
 def test_only_owners_invite_and_roles_are_checked(owner, editor, mailoutbox):
     assert editor.client().post("/api/v1/members", {"email": "x@acme.test"}, format="json").status_code == 403
     c = owner.client()

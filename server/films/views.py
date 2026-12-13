@@ -12,13 +12,14 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from accounts.models import ApiToken
 from accounts.services import brand_for, brands_for, require_publisher, workspace_for
 from integrations import docs_crawler
 from pfa.secrets import SecretScanner
+from pfa_server.parsers import ObjectJSONParser
 
 from . import services
 from .models import (
@@ -188,7 +189,7 @@ def film_detail(request, film_id: str):
         services.trash(film)
         return Response(status=204)
     if "visibility" in request.data:
-        if request.data["visibility"] not in dict(Film.VISIBILITY):
+        if not isinstance(request.data["visibility"], str) or request.data["visibility"] not in dict(Film.VISIBILITY):
             raise ValidationError({"visibility": "private, unlisted or public"})
         film.visibility = request.data["visibility"]
     if "title" in request.data:
@@ -202,7 +203,8 @@ def film_detail(request, film_id: str):
             raise ValidationError({"watch_paths": "a list of repo paths"})
         film.watch_paths = wp[:32]
     if "features" in request.data:
-        film.features.set(Feature.objects.filter(brand=film.brand, public_id__in=request.data["features"] or []))
+        ids = services.id_list(request.data["features"], "features")
+        film.features.set(Feature.objects.filter(brand=film.brand, public_id__in=ids))
     film.save()
     return Response(FilmDetailSerializer(film).data)
 
@@ -441,7 +443,7 @@ def comments_watch(request, film_id: str):
 
 # ------------------------------------------------------------------------------ booth (own voice)
 @api_view(["POST", "DELETE"])
-@parser_classes([MultiPartParser, FormParser, JSONParser])
+@parser_classes([MultiPartParser, FormParser, ObjectJSONParser])
 def booth(request, film_id: str):
     _deny_capture(request, "The booth records a person's own voice: use the studio.")
     require_publisher(request)
@@ -633,8 +635,8 @@ def record_prompt(request):
     film = _film(request, request.data["film"]) if request.data.get("film") else None
     out = services.record_prompt(
         request, brand,
-        feature_ids=request.data.get("featureIds") or [],
-        section_ids=request.data.get("docsSectionIds") or [],
+        feature_ids=services.id_list(request.data.get("featureIds"), "featureIds"),
+        section_ids=services.id_list(request.data.get("docsSectionIds"), "docsSectionIds"),
         film=film,
         instructions=str(request.data.get("instructions") or ""),
         own_login=bool(request.data.get("ownLogin")),
@@ -755,7 +757,8 @@ def runner_jobs(request):
         if _is_capture(request):
             raise PermissionDenied("Use your own login.")
         require_publisher(request)
-        fids, sids = request.data.get("featureIds") or [], request.data.get("docsSectionIds") or []
+        fids = services.id_list(request.data.get("featureIds"), "featureIds")
+        sids = services.id_list(request.data.get("docsSectionIds"), "docsSectionIds")
         film = _film(request, request.data["film"]) if request.data.get("film") else None
         if not fids and not sids and not film:
             raise ValidationError({"detail": "Name at least one feature, docs section or film."})
@@ -843,10 +846,12 @@ def ci_pull_request(request):
     require_publisher(request)  # a key stops working once the person who made it can no longer publish
     d = request.data
     try:
-        number = int(d.get("number"))
+        number = 0 if isinstance(d.get("number"), bool) else int(d.get("number"))
     except (TypeError, ValueError):
-        raise ValidationError({"number": "The pull request number."}) from None
-    repo = str(d.get("repo") or "").strip()
+        number = 0
+    if not 0 < number < 2**31:
+        raise ValidationError({"number": "The pull request number."})
+    repo = d.get("repo").strip() if isinstance(d.get("repo"), str) else ""
     if not repo:
         raise ValidationError({"repo": "owner/name or the clone URL."})
     remote = repo if ("/" in repo and ("." in repo.split("/")[0] or ":" in repo)) else f"github.com/{repo}"

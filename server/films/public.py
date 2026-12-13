@@ -6,6 +6,7 @@ with the link. Embeds may be framed anywhere; everything else denies framing.
 
 from __future__ import annotations
 
+import math
 import mimetypes
 import os
 import re
@@ -70,9 +71,12 @@ def _start_seconds(film: Film, request) -> float:
     if sid and re.fullmatch(r"sec_[a-z0-9]{6,20}", sid):
         return section_start(film, sid)
     try:
-        return max(0.0, float(request.GET.get("t") or 0))
+        t = float(request.GET.get("t") or 0)
     except ValueError:
         return 0.0
+    # The value is written into the player's script: ?t=inf or ?t=nan printed `const start = inf;`, a
+    # ReferenceError that broke chapters and play counts on that page.
+    return min(max(0.0, t), 86400.0) if math.isfinite(t) else 0.0
 
 
 def _context(film: Film, embed: bool, request) -> dict:

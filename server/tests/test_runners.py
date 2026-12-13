@@ -203,8 +203,26 @@ def test_the_action_queues_one_film_per_merged_pull_request(owner, runner):
 def test_the_action_needs_a_runner_and_a_pull_request(owner):
     key = bearer(_ci_key(owner))
     assert key.post("/api/v1/ci/pull-request", {"repo": "acme/app"}, format="json").status_code == 400
+    for bad in ({"number": -1}, {"number": True}, {"number": "9" * 30}, {"repo": ["acme/app"]}, {"repo": 5}):
+        resp = key.post("/api/v1/ci/pull-request", {"number": 1, "repo": "acme/app", **bad}, format="json")
+        assert resp.status_code == 400, (bad, resp.content)
     resp = key.post("/api/v1/ci/pull-request", {"number": 1, "repo": "acme/app"}, format="json")
     assert resp.status_code == 400 and as_json(resp)["code"] == "no_runner"
+
+
+def test_pull_requests_without_a_url_are_not_filed_under_other_features(owner, runner):
+    """Matching features on an empty URL put every such PR under one manual feature, or made a 500 once two had none."""
+    manual = Feature.objects.create(brand=owner.brand, title="Hand-made")
+    Feature.objects.create(brand=owner.brand, title="Another hand-made")
+    key = bearer(_ci_key(owner))
+    for n in (7, 8):
+        resp = key.post("/api/v1/ci/pull-request", {"number": n, "repo": "acme/app", "title": f"PR {n}"}, format="json")
+        assert resp.status_code == 201, resp.content
+        job = RunnerJob.objects.get(public_id=as_json(resp)["job"])
+        feature = job.request.features.get()
+        assert feature != manual and feature.title == f"PR {n}"
+        assert feature.external_ref == f"https://github.com/acme/app/pull/{n}"
+    assert not manual.films.exists() and Feature.objects.filter(brand=owner.brand).count() == 4
 
 
 def test_a_key_stops_working_when_its_maker_can_no_longer_publish(owner, editor, runner):
@@ -224,6 +242,20 @@ def _hook(brand, event: str, payload: dict, secret: str | None = None):
 def test_the_webhook_checks_its_signature(owner):
     assert _hook(owner.brand, "ping", {}, secret="wrong").status_code == 401
     assert as_json(_hook(owner.brand, "ping", {})) == {"ok": True}
+
+
+@pytest.mark.parametrize("event,payload", [
+    ("push", []),
+    ("push", {"commits": "abc"}),
+    ("push", {"commits": [1, None, "x"]}),
+    ("pull_request", {"action": "closed", "pull_request": "x"}),
+    ("pull_request", {"action": "closed", "pull_request": {"merged": True, "html_url": ["x"], "title": 5, "user": "octocat"},
+                      "repository": []}),
+])
+def test_odd_webhook_payloads_are_not_server_errors(owner, event, payload):
+    owner.brand.pr_films = True
+    owner.brand.save()
+    assert _hook(owner.brand, event, payload).status_code < 500
 
 
 def test_a_push_flags_the_films_it_changes(owner):

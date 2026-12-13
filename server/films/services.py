@@ -300,10 +300,21 @@ def mark_still_accurate(film: Film, reason: str, checked_at=None) -> None:
 PROMPT_MODES = ("film", "docs", "missing")
 
 
+def id_list(value, field: str, limit: int = 100) -> list[str]:
+    """Public ids from a request body. Anything but a list of strings is a 400 (it used to be a 500)."""
+    if value in (None, ""):
+        return []
+    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+        raise ValidationError({field: "A list of ids."})
+    return value[:limit]
+
+
 def create_request(request, brand: Brand, *, feature_ids=None, section_ids=None, film: Film | None = None,
                    instructions: str = "", source: str = RecordRequest.PROMPT, pull_request: dict | None = None,
                    auto_publish: bool = False) -> RecordRequest:
     """A Record request: what to film, for which brand, and how the take should be published."""
+    feature_ids = id_list(feature_ids, "featureIds")
+    section_ids = id_list(section_ids, "docsSectionIds")
     req = RecordRequest.objects.create(
         brand=brand, film=film, instructions=(instructions or "")[:2000], created_by=request.user if request else None,
         source=source, pull_request=pull_request or {}, auto_publish=auto_publish,
@@ -516,6 +527,8 @@ def repo_on_runner(runner: Runner, repo_remote: str | None) -> str:
 
 
 def queue_job(req: RecordRequest, runner: Runner, agent: str | None = None, repo: str = "") -> RunnerJob:
+    if agent is not None and not isinstance(agent, str):
+        raise ValidationError({"agent": "The coding agent's name, e.g. claude."})
     agent = agent or (runner.agents[0] if runner.agents else "claude")
     if runner.agents and agent not in runner.agents and agent != "custom":
         raise ValidationError({"agent": f"{runner.name} has {', '.join(runner.agents)}, not {agent}."})
@@ -557,6 +570,24 @@ def canonical_repo(repo: str) -> str:
     return norm[:200]
 
 
+def feature_for_pr(brand: Brand, pr: dict) -> tuple[Feature, bool]:
+    """The feature a merged pull request stands for, found by its URL. Returns (feature, created).
+
+    Without a URL the PR is named by repo and number. An empty reference never matches: manual features
+    have none, and matching on "" filed pull requests under someone's unrelated feature (or made a 500).
+    """
+    number = pr.get("number")
+    repo = canonical_repo(pr.get("repo") or "")
+    ref = str(pr.get("url") or "")[:200] or (f"https://{repo}/pull/{number}"[:200] if repo and number else "")
+    found = Feature.objects.filter(brand=brand, external_ref=ref).order_by("id").first() if ref else None
+    if found:
+        return found, False
+    return Feature.objects.create(
+        brand=brand, external_ref=ref, title=(str(pr.get("title") or "") or f"Pull request #{number}")[:160],
+        description=str(pr.get("body") or "")[:4000], source=Feature.GITHUB,
+    ), True
+
+
 def queue_pr_film(brand: Brand, pr: dict, *, user=None, runner_id: str | None = None, agent: str | None = None) -> tuple[RunnerJob, bool]:
     """A film of a merged pull request, recorded on a runner. Returns (job, created)."""
     pr = {**pr, "repo": canonical_repo(pr.get("repo") or "")}
@@ -573,11 +604,7 @@ def queue_pr_film(brand: Brand, pr: dict, *, user=None, runner_id: str | None = 
         raise ValidationError({"runner": "No runner with this repo is registered. Start `pfa runner` in a checkout of it.",
                                "code": "no_runner"})
     with transaction.atomic():
-        feature, _ = Feature.objects.get_or_create(
-            brand=brand, external_ref=(pr.get("url") or "")[:200],
-            defaults={"title": (pr.get("title") or f"Pull request #{number}")[:160],
-                      "description": (pr.get("body") or "")[:4000], "source": Feature.GITHUB},
-        )
+        feature, _ = feature_for_pr(brand, pr)
         req = create_request(None, brand, feature_ids=[feature.public_id], source=RecordRequest.GITHUB, pull_request=pr)
         req.created_by = user
         req.save(update_fields=["created_by"])
