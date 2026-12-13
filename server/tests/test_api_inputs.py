@@ -121,6 +121,27 @@ def test_odd_field_values_signed_out(db):
     assert _sweep(client, SIGNED_OUT, {}) == []
 
 
+@pytest.mark.parametrize("path", ["/api/v1/no-such-endpoint", "/api/v1/films/", "/api/v2/films", "/api/"])
+def test_unknown_api_paths_are_a_json_404(owner, path):
+    """They used to get Django's HTML page, which an agent cannot read as an error."""
+    for client in (owner.client(), APIClient()):
+        for method in ("get", "post", "patch", "delete"):
+            resp = getattr(client, method)(path)
+            assert resp.status_code == 404, (method, path)
+            assert resp["Content-Type"] == "application/json"
+            assert as_json(resp)["code"] == "not_found"
+
+
+def test_a_crash_is_json_for_the_api_in_production(owner, settings, monkeypatch):
+    settings.DEBUG = False
+    monkeypatch.setattr("films.services.docs_plan", lambda *a, **k: 1 / 0)
+    client = owner.client()
+    client.raise_request_exception = False
+    resp = client.get("/api/v1/docs/todo")
+    assert resp.status_code == 500 and as_json(resp)["code"] == "server_error"
+    assert "ZeroDivisionError" not in resp.content.decode()  # nothing about the code leaks
+
+
 @pytest.mark.parametrize("body", ["[]", "[1]", '"x"', "5", "null", "true"])
 def test_a_body_must_be_a_json_object(owner, ids, body):
     client = owner.client()

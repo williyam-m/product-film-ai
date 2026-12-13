@@ -6,7 +6,9 @@ from films import public
 from films import views as fv
 from integrations.views import github_webhook
 
-from . import site
+from . import errors, site
+
+handler500 = "pfa_server.errors.server_error"
 
 api = [
     # health & agents
@@ -88,6 +90,7 @@ urlpatterns = [
     path("embed/<str:slug>", public.embed_page, name="embed"),
     path("oembed", public.oembed),
     path("api/oembed", public.oembed),
+    re_path(r"^api/", errors.api_not_found),  # after every API route: unknown API paths get a JSON 404
     path("unfurl", public.unfurl),
     re_path(r"^media/(?P<path>.+)$", public.media),
     path("skill.md", site.skill_md),

@@ -1,4 +1,22 @@
+from django.http import JsonResponse
+from django.views import defaults
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework.views import exception_handler as drf_handler
+
+
+@csrf_exempt
+def api_not_found(request, *args, **kwargs):
+    """Any path under /api/ that matches no endpoint: JSON like every other API error, never an HTML page."""
+    return JsonResponse({"detail": f"No API endpoint at {request.path}. See /llms.txt for the API.", "code": "not_found"},
+                        status=404)
+
+
+def server_error(request):
+    """handler500 (production): API clients and coding agents get JSON they can read; pages keep Django's page."""
+    if request.path.startswith("/api/"):
+        return JsonResponse({"detail": "Something went wrong on the server. It is logged; try again, and report it if it "
+                                       "keeps happening.", "code": "server_error"}, status=500)
+    return defaults.server_error(request)
 
 
 def _flat(value):

@@ -67,6 +67,7 @@ forms where noted); anything else is `400 parse_error`.
 | `not_found` | 404 | Not there, or not in your workspace. |
 | `already_member` | 409 | The person is already in the workspace. |
 | `throttled` | 429 | Too many requests; the message says when to try again. |
+| `server_error` | 500 | Something broke on the server. It is logged; retry, and report it if it keeps happening. |
 
 ## Accounts and sign-in
 
