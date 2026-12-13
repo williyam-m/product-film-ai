@@ -71,6 +71,16 @@ Without RabbitMQ, background tasks run in a thread of the process that queued th
 The server tests use `pfa_server.test_settings`: SQLite in a temporary folder, Celery tasks run
 in-process, renders run synchronously with a silent narrator, and nothing reads your `.env`.
 
+Production runs on PostgreSQL, which refuses input SQLite stores (a NUL character, a lone UTF-16
+surrogate, a date before year 1, text longer than its column). CI runs the server suite on both;
+to run it on PostgreSQL locally, point `PFA_TEST_DATABASE_URL` at a server (pytest creates and
+drops its own `test_` database):
+
+```bash
+docker run -d --name pfa-pg -e POSTGRES_USER=pfa -e POSTGRES_PASSWORD=pfa -p 55432:5432 postgres:16-alpine
+cd server && PFA_TEST_DATABASE_URL=postgres://pfa:pfa@127.0.0.1:55432/pfa pytest
+```
+
 ## End-to-end runs
 
 These drive the real stack the way a coding agent does. They need the stack running

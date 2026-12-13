@@ -103,8 +103,17 @@ def _context(film: Film, embed: bool, request) -> dict:
     }
 
 
+def _referrer_host(request) -> str:
+    """The Referer's host, or "" when it is not a URL (``http://[``) or holds what text cannot store."""
+    try:
+        host = urlparse(request.META.get("HTTP_REFERER", "")).hostname or ""
+    except ValueError:
+        return ""
+    return host[:200] if host.isprintable() else ""
+
+
 def _log(request, film: Film, kind: str, surface: str) -> None:
-    ref = urlparse(request.META.get("HTTP_REFERER", "")).hostname or ""
+    ref = _referrer_host(request)
     ViewEvent.objects.create(film=film, kind=kind, surface=surface, referrer_host=ref[:200])
     if kind == "view":
         # In the database, not views + 1 from this request's copy: concurrent views must all count.
@@ -143,7 +152,10 @@ def embed_page(request, slug: str):
 
 def _norm_page(url: str) -> tuple[str, str]:
     """(host+path, path) without query, fragment, index.html or a trailing slash."""
-    p = urlparse(url or "")
+    try:
+        p = urlparse(url or "")
+    except ValueError:  # "http://[": not a URL, so no page of the docs
+        return ("", "")
     path = re.sub(r"(/index\.html?)$", "", p.path or "/").rstrip("/") or "/"
     return (f"{(p.hostname or '').lower()}{path}", path)
 

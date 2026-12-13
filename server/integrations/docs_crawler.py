@@ -58,7 +58,8 @@ def _slug(text: str) -> str:
 
 
 def split_sections(url: str, html: str) -> list[Section]:
-    soup = BeautifulSoup(html, "html.parser")
+    # A page can hold a NUL character; PostgreSQL stores none, and it never belongs in a heading or a line.
+    soup = BeautifulSoup(html.replace("\x00", ""), "html.parser")
     for t in soup(["script", "style", "nav", "header", "footer", "aside", "noscript", "svg"]):
         t.decompose()
     title = (soup.title.string.strip() if soup.title and soup.title.string else "") or url

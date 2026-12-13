@@ -105,7 +105,7 @@ def read_site(url: str) -> dict:
     resp = fetch.get(url)
     if resp.status_code >= 400:
         raise fetch.FetchError(f"{url} answered {resp.status_code}")
-    html = resp.text
+    html = resp.text.replace("\x00", "")  # PostgreSQL stores no NUL (the name and fonts are read from here)
     soup = BeautifulSoup(html, "html.parser")
     css = "\n".join(s.get_text() for s in soup.find_all("style"))
     css += "\n".join(t.get("style", "") for t in soup.find_all(style=True))

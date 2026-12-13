@@ -18,6 +18,7 @@ from accounts.models import ApiToken, Brand, Membership
 from accounts.services import brand_for, brands_for, normalize_remote
 from pfa.manifest import MAX_DURATION_S, Manifest
 from pfa.secrets import SecretScanner
+from pfa_server import parsers
 from rendering.client import start_render
 
 from .models import DocsSection, Feature, Film, RecordRequest, Runner, RunnerJob, Take, Version
@@ -92,7 +93,7 @@ def ingest_take(request, manifest_file, footage, poster, brand_hint=None) -> tup
     default brand), the first brand the token can see.
     """
     try:
-        raw = json.loads(manifest_file.read().decode())
+        raw = parsers.loads(manifest_file.read().decode())  # no NUL, lone surrogate or Infinity reaches the database
         manifest = Manifest.model_validate(raw)
     except (ValueError, UnicodeDecodeError, PydanticError) as exc:
         raise ValidationError({"manifest": f"Not a valid take manifest: {str(exc)[:600]}"})
@@ -205,7 +206,7 @@ def validate_style_values(style: dict, field: str = "style") -> None:
         if key in style:
             try:
                 v = float(style[key])
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):  # OverflowError: an integer with hundreds of digits
                 raise ValidationError({field: f"style.{key} is a number"})
             if not lo <= v <= hi:
                 raise ValidationError({field: f"style.{key} is between {lo} and {hi}"})
@@ -527,7 +528,7 @@ def repo_on_runner(runner: Runner, repo_remote: str | None) -> str:
 
 
 def queue_job(req: RecordRequest, runner: Runner, agent: str | None = None, repo: str = "") -> RunnerJob:
-    if agent is not None and not isinstance(agent, str):
+    if agent is not None and not (isinstance(agent, str) and len(agent) <= 20):
         raise ValidationError({"agent": "The coding agent's name, e.g. claude."})
     agent = agent or (runner.agents[0] if runner.agents else "claude")
     if runner.agents and agent not in runner.agents and agent != "custom":

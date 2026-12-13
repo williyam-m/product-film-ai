@@ -60,7 +60,7 @@ def _is_capture(request) -> bool:
 
 
 class EmailIn(serializers.Serializer):
-    email = serializers.EmailField()
+    email = serializers.EmailField(max_length=254)  # the column's size; a valid address can be longer (320)
     name = serializers.CharField(required=False, allow_blank=True, max_length=120)
     client = serializers.CharField(required=False, allow_blank=True, max_length=40)
     approval = serializers.ChoiceField(choices=["code", "link", "inbox"], required=False)
@@ -456,7 +456,7 @@ def members(request):
         if me_m.role != Membership.OWNER:
             raise PermissionDenied("Only owners invite people.")
         try:
-            email = serializers.EmailField().run_validation(request.data.get("email")).lower()
+            email = serializers.EmailField(max_length=254).run_validation(request.data.get("email")).lower()
         except ValidationError as exc:
             raise ValidationError({"email": exc.detail}) from None
         role = request.data.get("role", Membership.EDITOR)

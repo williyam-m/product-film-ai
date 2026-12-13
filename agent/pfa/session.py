@@ -243,7 +243,8 @@ class SessionManager:
                 footage_start=round(start, 3),
                 footage_end=round(start + dur, 3),
                 steps=result.steps,
-                screen_text=result.screen_text[:20000],
+                # A page or terminal can show a NUL; the server cannot store one (and the scan needs no such byte).
+                screen_text=result.screen_text.replace("\x00", "")[:20000],
             )
             rb = RecordedBeat(beat=beat, segment=seg)
             sess.beats.append(rb)

@@ -50,7 +50,10 @@ Errors are JSON with a message and a stable `code`:
 ```
 
 Field errors use the field's name as the key. Request bodies must be JSON objects (or multipart
-forms where noted); anything else is `400 parse_error`.
+forms where noted); anything else is `400 parse_error`. So is text no database can store (a NUL
+character `\u0000` or a lone UTF-16 surrogate such as `\ud800`), a number out of range (`1e999`,
+`NaN`, `Infinity`) and nesting deeper than 32 levels, anywhere in the body or an uploaded take's
+manifest. A NUL character (`%00`) in the address is `400 invalid`.
 
 | Code | Status | Meaning |
 |---|---|---|

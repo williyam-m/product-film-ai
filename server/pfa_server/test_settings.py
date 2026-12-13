@@ -3,6 +3,9 @@
 Celery tasks run in-process, renders run synchronously with a silent narrator, and every file
 lands in a throwaway folder. Values are forced (not defaulted) so a developer's .env or shell
 never leaks into a test run.
+
+The database is SQLite unless PFA_TEST_DATABASE_URL names a PostgreSQL server (CI runs both):
+PostgreSQL refuses things SQLite lets through, such as a NUL character in text.
 """
 
 import os
@@ -17,7 +20,7 @@ os.environ.update({
     "PFA_MEDIA_ROOT": os.path.join(_VAR, "media"),
     "PFA_STATIC_ROOT": os.path.join(_VAR, "static"),
     "PFA_DIST_DIR": os.path.join(_VAR, "dist"),
-    "DATABASE_URL": f"sqlite:///{_VAR}/test.sqlite3",
+    "DATABASE_URL": os.environ.get("PFA_TEST_DATABASE_URL") or f"sqlite:///{_VAR}/test.sqlite3",
     "PFA_LOCMEM_CACHE": "1",
     "CELERY_TASK_ALWAYS_EAGER": "1",
     "PFA_RENDER_BACKEND": "sync",

@@ -196,7 +196,8 @@ class JobRun:
 
     def _flush(self, scanner: SecretScanner) -> None:
         with self.lock:
-            chunk, self.pending = "\n".join(self.pending), []
+            # The server refuses a NUL character (it cannot store one), which would lose the whole chunk.
+            chunk, self.pending = "\n".join(self.pending).replace("\x00", ""), []
             step = self.step
         body: dict = {"step": step}
         if chunk:

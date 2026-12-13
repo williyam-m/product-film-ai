@@ -15,6 +15,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.models import Brand
 from films.services import detect_stale_from_push, feature_for_pr, queue_pr_film
 from pfa.secrets import SecretScanner
+from pfa_server import parsers
 
 
 def _obj(value) -> dict:
@@ -35,8 +36,9 @@ def github_webhook(request, brand_id: int):
         return HttpResponse("bad signature", status=401)
     event = request.headers.get("X-GitHub-Event", "")
     try:
-        payload = _obj(json.loads(request.body or b"{}"))
-    except ValueError:
+        # GitHub sends what people typed: a NUL in a commit message is dropped, not a reason to lose the push.
+        payload = _obj(parsers.scrub(json.loads(request.body or b"{}")))
+    except (ValueError, RecursionError):
         return HttpResponse("bad json", status=400)
     if event == "ping":
         return JsonResponse({"ok": True})

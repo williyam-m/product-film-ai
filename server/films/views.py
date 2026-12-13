@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from datetime import UTC, datetime
 
@@ -12,14 +13,13 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from accounts.models import ApiToken
 from accounts.services import brand_for, brands_for, require_publisher, workspace_for
 from integrations import docs_crawler
 from pfa.secrets import SecretScanner
-from pfa_server.parsers import ObjectJSONParser
+from pfa_server.parsers import CheckedFormParser, CheckedMultiPartParser, ObjectJSONParser
 
 from . import services
 from .models import (
@@ -77,18 +77,24 @@ def _when(value) -> datetime | None:
     """An ISO 8601 timestamp as an aware datetime (no offset means UTC), or None."""
     try:
         dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
+        dt = (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(UTC)
+    except (ValueError, OverflowError):  # OverflowError: 9999-12-31T23:59-01:00 is past the last instant
         return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+    # Year 1 at +01:00 is 1 BC in UTC, which PostgreSQL refuses; no change to a film is that old or that far off.
+    return dt if 1970 <= dt.year <= 9000 else None
 
 
 def _float_or_none(value, field: str) -> float | None:
     if value in (None, ""):
         return None
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        v = float(value)
+    except (TypeError, ValueError, OverflowError):
         raise ValidationError({field: "a number"}) from None
+    # A form field can say "inf" or "nan": stored, it made the film's comments unreadable (JSON has no inf).
+    if not math.isfinite(v):
+        raise ValidationError({field: "a finite number"})
+    return v
 
 
 def _is_capture(request) -> bool:
@@ -219,7 +225,7 @@ def film_restore(request, film_id: str):
 
 
 @api_view(["POST"])
-@parser_classes([MultiPartParser, FormParser])
+@parser_classes([CheckedMultiPartParser, CheckedFormParser])
 def take_upload(request):
     require_publisher(request, allow_capture=True)
     for name in ("manifest", "footage", "poster"):
@@ -443,7 +449,7 @@ def comments_watch(request, film_id: str):
 
 # ------------------------------------------------------------------------------ booth (own voice)
 @api_view(["POST", "DELETE"])
-@parser_classes([MultiPartParser, FormParser, ObjectJSONParser])
+@parser_classes([CheckedMultiPartParser, CheckedFormParser, ObjectJSONParser])
 def booth(request, film_id: str):
     _deny_capture(request, "The booth records a person's own voice: use the studio.")
     require_publisher(request)
@@ -483,6 +489,8 @@ def docs_sources(request):
         url = str(request.data.get("url", "")).strip()
         if not url.startswith(("https://", "http://")):
             raise ValidationError({"url": "The docs address, starting with https://"})
+        if len(url) > DocsSource._meta.get_field("url").max_length:
+            raise ValidationError({"url": "At most 200 characters: give the docs' home page."})
         platform = request.data.get("platform") or "website"  # read from the site itself when not given
         if platform not in ("website", *docs_crawler.PLATFORMS):
             raise ValidationError({"platform": "website, " + ", ".join(docs_crawler.PLATFORMS)})
@@ -847,7 +855,7 @@ def ci_pull_request(request):
     d = request.data
     try:
         number = 0 if isinstance(d.get("number"), bool) else int(d.get("number"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         number = 0
     if not 0 < number < 2**31:
         raise ValidationError({"number": "The pull request number."})

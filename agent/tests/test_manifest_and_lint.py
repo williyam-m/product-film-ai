@@ -56,6 +56,30 @@ def test_a_take_has_limits():
         _manifest(beats=[{**beat, "say": "x" * 401}])
 
 
+@pytest.mark.parametrize("beat_id", ["b" * 11, "../x", "b 1", ""])
+def test_a_beat_id_is_a_short_path_safe_name(beat_id):
+    """The server stores 10 characters and names the beat's voice file after the id."""
+    with pytest.raises(ValidationError, match="beats.0.id"):
+        _manifest(beats=[{"id": beat_id, "say": "A line.", "footage_start": 0, "footage_end": 1}])
+
+
+def test_beat_ids_are_unique():
+    beat = {"id": "b1", "say": "A line.", "footage_start": 0, "footage_end": 1}
+    with pytest.raises(ValidationError, match="unique"):
+        _manifest(beats=[beat, {**beat, "footage_start": 1, "footage_end": 2}])
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_no_number_in_a_take_is_infinite(value):
+    """JSON has no inf or NaN: a take carrying one could not be stored or rendered."""
+    with pytest.raises(ValidationError):
+        _manifest(beats=[{"id": "b1", "say": "A line.", "footage_start": 0, "footage_end": value}])
+    with pytest.raises(ValidationError):
+        _manifest(viewport={"width": 640, "height": 400}, beats=[
+            {"id": "b1", "say": "A line.", "footage_start": 0, "footage_end": 1,
+             "steps": [{"index": 0, "action": "click", "t_start": 0, "t_end": value}]}])
+
+
 def test_lint_nudges_lines_toward_speech():
     assert lint_line("") == ["The line is empty."]
     assert any("filler" in n for n in lint_line("Now we open the invoice."))

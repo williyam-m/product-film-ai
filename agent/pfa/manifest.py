@@ -21,13 +21,15 @@ MAX_LINE_CHARS = 400
 MAX_TITLE_CHARS = 120
 MAX_DURATION_S = 600
 MAX_STEPS_PER_BEAT = 24
+BEAT_ID_PATTERN = r"^[A-Za-z0-9_-]{1,10}$"
 
 Kind = Literal["web", "terminal", "electron"]
 FrameStyle = Literal["browser", "terminal", "window", "none"]
 
 
 class _Model(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    # No inf or NaN anywhere: JSON has neither, so a take carrying one could not be stored or played.
+    model_config = ConfigDict(extra="ignore", populate_by_name=True, allow_inf_nan=False)
 
 
 class Box(_Model):
@@ -61,7 +63,9 @@ class StepEvent(_Model):
 class Beat(_Model):
     """One narrated line and the footage that covers it."""
 
-    id: str
+    # The recorder numbers beats b1, b2, ... The server stores the id (10 characters) and names the
+    # beat's voice file after it, so it is a short, path-safe name.
+    id: str = Field(pattern=BEAT_ID_PATTERN)
     say: str = Field(max_length=MAX_LINE_CHARS)
     caption: str | None = Field(None, max_length=MAX_LINE_CHARS)
     payoff: bool = False
@@ -132,6 +136,15 @@ class Manifest(_Model):
     viewport: Viewport = Field(default_factory=Viewport)
     fps: int = 30
     beats: list[Beat] = Field(min_length=1, max_length=MAX_BEATS)
+
+    @field_validator("beats")
+    @classmethod
+    def _unique_beat_ids(cls, v: list[Beat]) -> list[Beat]:
+        ids = [b.id for b in v]
+        if len(set(ids)) != len(ids):
+            raise ValueError("beat ids must be unique")
+        return v
+
     checks: list[Check] = Field(default_factory=list)
     guard: GuardStats = Field(default_factory=GuardStats)
     persona_swaps: int = 0
