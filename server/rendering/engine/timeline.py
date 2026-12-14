@@ -131,6 +131,18 @@ def chunk_caption(text: str, max_chars: int = CAPTION_MAX_CHARS) -> list[str]:
             cur = ""
     if cur:
         chunks.append(cur)
+    # A stray last word or two ("too.") would flash by on its own; move words down from the cue
+    # before it so both read evenly.
+    while len(chunks) > 1 and len(chunks[-1]) < max_chars * 0.3:
+        prev = chunks[-2].split(" ")
+        if len(prev) < 2 or re.search(r"[.!?]$", chunks[-2]):
+            break
+        moved = prev.pop()
+        if len(moved) + 1 + len(chunks[-1]) > max_chars:
+            break
+        chunks[-2], chunks[-1] = " ".join(prev), f"{moved} {chunks[-1]}"
+        if len(chunks[-1]) >= len(chunks[-2]):
+            break
     return chunks
 
 

@@ -58,6 +58,9 @@ def test_captions_split_long_lines_and_stay_inside_their_beat():
     long = "Pick a template, drop in your logo, and your first invoice is ready to send to Northwind in seconds."
     assert all(len(c) <= timeline.CAPTION_MAX_CHARS for c in timeline.chunk_caption(long))
     assert " ".join(timeline.chunk_caption(long)) == long
+    # No stray last word on a cue of its own.
+    assert timeline.chunk_caption("The slash commands your coding agent uses run from the shell too.") == [
+        "The slash commands your coding agent uses", "run from the shell too."]
     tl = timeline.plan(manifest(beats=[{"id": "b1", "say": long, "footage_start": 0, "footage_end": 2}]), {"b1": 6.0})
     beat = tl.beats()[0]
     assert len(tl.captions) > 1
@@ -157,6 +160,21 @@ def test_an_uploaded_take_renders_into_a_film(owner, transactional_db, tmp_path)
     page = APIClient().get(f"/f/{film.slug}")
     assert page.status_code == 200 and b"/film.mp4" in page.content
     assert APIClient().get(f"/f/{film.slug}/film.mp4", HTTP_RANGE="bytes=0-99").status_code == 206
+
+
+@pytest.mark.e2e
+@needs_ffmpeg
+def test_a_chunk_that_starts_after_the_footage_ends_holds_the_last_frame(tmp_path):
+    """A beat held on screen while its line is said can start a chunk past the footage's last frame."""
+    path = tmp_path / "footage.mp4"
+    _footage(path)
+    size = render._probe_footage(path)
+    reader = render._SeekReader(path, 30, size, start=10_000)  # far past the end
+    try:
+        frame = reader.get(10_005)
+    finally:
+        reader.close()
+    assert len(frame) == size[0] * size[1] * 3
 
 
 @pytest.mark.e2e
