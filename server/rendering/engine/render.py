@@ -278,12 +278,34 @@ class _SeekReader:
         )
         self.reader.index = -1
         self.reader.current = None
+        self.path, self.size = path, size
 
     def get(self, idx: int) -> bytes:
-        return self.reader.get(max(0, idx - self.start))
+        try:
+            return self.reader.get(max(0, idx - self.start))
+        except MediaError:
+            # The chunk starts past the footage's last frame (a beat held longer than its footage, its
+            # line still being said): hold on the footage's last frame, as the reader does mid-chunk.
+            self.reader.current = _last_frame(self.path, self.size)
+            return self.reader.current
 
     def close(self) -> None:
         self.reader.close()
+
+
+def _last_frame(path: Path, size: tuple[int, int]) -> bytes:
+    """The footage's last frame, read from its final seconds (``-sseof``), whatever its length."""
+    need = size[0] * size[1] * 3
+    for tail in (1.0, 3.0):
+        res = subprocess.run(
+            [ffmpeg(), "-hide_banner", "-loglevel", "error", "-sseof", f"-{tail}", "-i", str(path),
+             "-vf", f"scale={size[0]}:{size[1]}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            capture_output=True,
+        )
+        if res.returncode == 0 and len(res.stdout) >= need:
+            n = len(res.stdout) // need
+            return res.stdout[(n - 1) * need : n * need]
+    return _single_frame(path, 0.0, size)
 
 
 def _single_frame(path: Path, t: float, size: tuple[int, int]) -> bytes:
