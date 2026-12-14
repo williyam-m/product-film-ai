@@ -94,6 +94,36 @@ class Api:
     def patch(self, path: str, json: Any = None, **kw: Any) -> Any:
         return self.request("PATCH", path, json=json, **kw)
 
+    def delete(self, path: str, json: Any = None, **kw: Any) -> Any:
+        return self.request("DELETE", path, json=json, **kw)
+
+    def download(self, url: str, dest: Path, timeout: float = 600) -> int:
+        """Save a film file (a ``/media/...`` or ``/f/...`` URL from the API) to ``dest``; returns its size.
+
+        Only the URL's path is used, against this machine's server address: the API names files by the
+        server's public address, which a machine on the same network may reach under another name.
+        """
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(url)
+        full = f"{self.cfg.api_url}{parts.path}" + (f"?{parts.query}" if parts.query else "")
+        headers = self._headers(auth=bool(self.cfg.token))
+        headers["Accept"] = "*/*"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        size = 0
+        try:
+            with httpx.Client(timeout=timeout, follow_redirects=True) as c, c.stream("GET", full, headers=headers) as resp:
+                if resp.status_code >= 400:
+                    resp.read()
+                    raise ApiError(resp.status_code, f"{resp.status_code}: could not download {parts.path}", "download_failed")
+                with open(dest, "wb") as fh:
+                    for chunk in resp.iter_bytes():
+                        fh.write(chunk)
+                        size += len(chunk)
+        except httpx.HTTPError as exc:
+            raise ApiError(0, f"Cannot reach the product-film-ai server at {self.cfg.api_url}: {exc}", "unreachable") from None
+        return size
+
     def upload_take(self, manifest_path: Path, footage_path: Path, poster_path: Path) -> dict:
         """Upload a reviewed take. The machine's default brand goes along as a hint; the manifest's
         brandId, its Record request and the repo's git remote take precedence on the server."""

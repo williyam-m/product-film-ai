@@ -13,6 +13,9 @@
     pfa watch-comments <filmId>   print new team comments as they arrive (2 h max)
     pfa runner                    record films on request with this machine's coding agent
     pfa skill | version
+
+The web app's pages (films, studio, docs, planner, runners, brand, settings) are commands too:
+see ``webcli.py`` and docs/terminal.md.
 """
 
 from __future__ import annotations
@@ -203,11 +206,15 @@ def cmd_doctor(a) -> int:
     from .check import chromium_available
 
     ok = True
+    as_json = getattr(a, "json", False)
+    rows: list[dict] = []
 
     def row(name: str, good: bool, detail: str, required: bool = True) -> None:
         nonlocal ok
         ok = ok and (good or not required)
-        print(f"[{'ok' if good else 'FAIL' if required else 'info'}] {name}: {detail}")
+        rows.append({"check": name, "ok": good, "required": required, "detail": detail})
+        if not as_json:
+            print(f"[{'ok' if good else 'FAIL' if required else 'info'}] {name}: {detail}")
 
     row("python", sys.version_info >= (3, 11), platform.python_version())
     row("ffmpeg", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "install ffmpeg")
@@ -222,6 +229,8 @@ def cmd_doctor(a) -> int:
             row("server", False, str(exc))
     agents = [n for n in ("claude", "codex", "copilot") if shutil.which(n)]
     row("coding agents (runner)", bool(agents), ", ".join(agents) or "none on the PATH (only needed for `pfa runner`)", required=False)
+    if as_json:
+        print(json.dumps({"ok": ok, "checks": rows}, indent=2))
     return 0 if ok else 1
 
 
@@ -255,8 +264,14 @@ def cmd_tools(a) -> int:
         if not t:
             print(f"No tool {a.tool!r}. Tools: {', '.join(t.name for t in tools)}", file=sys.stderr)
             return 1
+        if getattr(a, "json", False):
+            print(json.dumps({"name": t.name, "description": t.description, "input_schema": _schema(t)}, indent=2))
+            return 0
         print(f"{_signature(t)}\n\n{t.description}\n\nArguments (JSON schema):")
         print(json.dumps(_schema(t), indent=2))
+        return 0
+    if getattr(a, "json", False):
+        print(json.dumps([{"name": t.name, "description": t.description, "input_schema": _schema(t)} for t in tools], indent=2))
         return 0
     print("product-film-ai tools. Call one with: pfa call <tool> '<json args>'  (pfa tools <tool> shows its arguments)\n")
     for t in tools:
@@ -287,7 +302,7 @@ def _print_result(ok: bool, text: str, images: list[str]) -> int:
 
 
 def cmd_call(a) -> int:
-    args = _read_args(a.json)
+    args = _read_args(a.args_json)
     if a.no_daemon:
         from . import daemon, mcp_server
 
@@ -404,12 +419,31 @@ def cmd_runner(a) -> int:
 
 
 # ---------------------------------------------------------------------------- main
+EPILOG = """\
+the web app, from the terminal:
+  whoami · open · styles · films · comments · booth · record · activity · prompts · prompt
+  features · docs · posts · runners · jobs · brand · team · tokens · ci
+
+  pfa films                          every film;  pfa films show <film>  the studio view
+  pfa films edit <film> --say b2="…" --style voice=en-GB-SoniaNeural --watch
+  pfa record --feature <id> --run claude    make the Record prompt and start Claude Code with it
+
+Every web command takes --json (the API's answer) and --plain (no colour). Output is in Super mode
+(the web app's colours) on a terminal; PFA_STYLE=super|plain|json sets it for every command.
+`pfa <command> -h` shows a command's options."""
+
+
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="pfa", description="product-film-ai: product films your coding agent records.")
+    from . import webcli
+
+    common = webcli.common_options()
+    p = argparse.ArgumentParser(prog="pfa", description="product-film-ai: product films your coding agent records.",
+                                parents=[common], epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version", version=f"pfa {__version__}")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("serve", help="Run the MCP server on stdio.")
-    s = sub.add_parser("install", help="Save a token and add the MCP server to your coding agents.")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="<command>")
+    flags = webcli.output_options()  # --json/--plain after any command (install keeps its own --brand)
+    sub.add_parser("serve", parents=[flags], help="Run the MCP server on stdio.")
+    s = sub.add_parser("install", parents=[flags], help="Save a token and add the MCP server to your coding agents.")
     s.add_argument("--token")
     s.add_argument("--api-url")
     s.add_argument("--brand")
@@ -417,44 +451,51 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--project", help="Write project-level config (.vscode/mcp.json, .cursor/mcp.json) in this folder.")
     s.add_argument("--print", action="store_true", help="Only print the setup for each client.")
     s.add_argument("--no-browser", action="store_true")
-    sub.add_parser("install-browser", help="Download Chromium for the web recorder.")
-    s = sub.add_parser("login", help="Sign this machine in with a code you approve.")
+    sub.add_parser("install-browser", parents=[flags], help="Download Chromium for the web recorder.")
+    s = sub.add_parser("login", parents=[flags], help="Sign this machine in with a code you approve.")
     s.add_argument("--api-url")
     s.add_argument("--no-browser", action="store_true")
-    sub.add_parser("doctor", help="Check tools, token and server.")
-    s = sub.add_parser("check", help="Safety checklist for a repo.")
+    sub.add_parser("doctor", parents=[flags], help="Check tools, token and server.")
+    s = sub.add_parser("check", parents=[flags], help="Safety checklist for a repo.")
     s.add_argument("--repo", default=".")
     s.add_argument("--kind", default="web", choices=["web", "electron", "terminal"])
     s.add_argument("--env-file")
-    s = sub.add_parser("tools", help="List the film tools (or one tool's arguments).")
+    s = sub.add_parser("tools", parents=[flags], help="List the film tools (or one tool's arguments).")
     s.add_argument("tool", nargs="?")
-    s = sub.add_parser("call", help="Call one tool and print the answer (the recording stays open between calls).")
+    s = sub.add_parser("call", parents=[flags], help="Call one tool and print the answer (the recording stays open between calls).")
     s.add_argument("tool")
-    s.add_argument("json", nargs="?", help="The arguments as a JSON object, or - to read them from stdin.")
+    s.add_argument("args_json", metavar="json", nargs="?", help="The arguments as a JSON object, or - to read them from stdin.")
     s.add_argument("--no-daemon", action="store_true", help="Run in this process (nothing stays open afterwards).")
-    s = sub.add_parser("daemon", help="The background process behind `pfa call`.")
+    s = sub.add_parser("daemon", parents=[flags], help="The background process behind `pfa call`.")
     s.add_argument("action", choices=["status", "stop", "run"])
     s.add_argument("--all", action="store_true", help="stop: every pfa daemon on this machine.")
     s.add_argument("--identity", help=argparse.SUPPRESS)
-    s = sub.add_parser("run", help="Run a plan of tool calls without an agent.")
+    s = sub.add_parser("run", parents=[flags], help="Run a plan of tool calls without an agent.")
     s.add_argument("plan")
     s.add_argument("--yes", action="store_true", help="Upload a clean take without asking.")
     s.add_argument("--no-upload", action="store_true")
     s.add_argument("--wait", type=int, default=300)
-    s = sub.add_parser("watch-comments", help="Print new team comments on a film.")
+    s = sub.add_parser("watch-comments", parents=[flags], help="Print new team comments on a film.")
     s.add_argument("film_id")
     s.add_argument("--hours", type=float, default=2.0)
     s.add_argument("--agent", default="coding agent")
-    s = sub.add_parser("runner", help="Record films on request with this machine's coding agent.")
+    s = sub.add_parser("runner", parents=[flags], help="Record films on request with this machine's coding agent.")
     s.add_argument("--repo", action="append", help="A checkout to record in (repeat for several). Default: this folder.")
     s.add_argument("--name")
     s.add_argument("--agent-cmd", help="Command template, e.g. 'claude -p {prompt}'.")
     s.add_argument("--interval", type=int, default=10)
     s.add_argument("--timeout", type=int, default=3600)
     s.add_argument("--once", action="store_true", help="Check in once, run at most one job, then exit.")
-    sub.add_parser("skill", help="Print the agent instructions.")
-    sub.add_parser("version")
-    a = p.parse_args(argv)
+    sub.add_parser("skill", parents=[flags], help="Print the agent instructions.")
+    sub.add_parser("version", parents=[flags], help="Print the version.")
+    webcli.register(sub, common)
+    a = p.parse_args(webcli.normalize_argv(list(sys.argv[1:] if argv is None else argv)))
+
+    if getattr(a, "func", None):
+        return webcli.run(a)
+    from . import term
+
+    term.configure(json_out=getattr(a, "json", False), plain=getattr(a, "plain", False))
 
     if a.cmd == "serve":
         from .mcp_server import main as serve

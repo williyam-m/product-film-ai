@@ -1,0 +1,290 @@
+"""The web app from a terminal (`pfa films`, `pfa brand`, …) and its Super mode styling."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from pfa import cli, term
+from pfa.api import Api, ApiError
+
+ME = {
+    "id": 1, "email": "founder@acme.test", "name": "Founder", "role": "owner",
+    "workspace": {"id": 1, "name": "Acme"}, "workspaces": [{"id": 1, "name": "Acme", "role": "owner"}],
+    "brands": [
+        {"id": 1, "name": "Acme", "website": "", "embed_key": "pk_a", "colors": {"primary": "#fb651e"}},
+        {"id": 2, "name": "Initech", "website": "", "embed_key": "pk_i", "colors": {"primary": "#123456"}},
+    ],
+    "publicUrl": "http://films.test", "webUrl": "http://films.test", "token": {"kind": "personal"},
+}
+FILM = {"id": "film_abc", "slug": "s1", "title": "Send an invoice", "kind": "web", "status": "ready", "duration": 48.0,
+        "views": 3, "updated_at": "2026-01-01T00:00:00Z", "visibility": "unlisted", "progress": None}
+
+
+class FakeApi:
+    """Records every call and answers from a table of (method, path prefix) -> body."""
+
+    def __init__(self, answers: dict):
+        self.answers = answers
+        self.calls: list[tuple[str, str, object]] = []
+
+    def __call__(self, api, method, path, **kw):
+        self.calls.append((method, path, kw.get("json")))
+        for (m, prefix), body in self.answers.items():
+            if m == method and path.split("?")[0] == prefix:
+                if isinstance(body, Exception):
+                    raise body
+                return body(path, kw.get("json")) if callable(body) else body
+        raise AssertionError(f"unexpected {method} {path}")
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    monkeypatch.setenv("PFA_TOKEN", "pfa_test")
+    monkeypatch.setenv("PFA_STYLE", "plain")
+    monkeypatch.delenv("PFA_BRAND_ID", raising=False)
+
+    def install(answers: dict) -> FakeApi:
+        f = FakeApi({("GET", "me"): ME, **answers})
+        monkeypatch.setattr(Api, "request", lambda self, method, path, **kw: f(self, method, path, **kw))
+        return f
+
+    return install
+
+
+def run(*argv: str) -> int:
+    term.configure()
+    return cli.main(list(argv))
+
+
+def test_films_list_uses_the_current_brand_and_reads_like_the_web_app(fake, capsys):
+    api = fake({("GET", "films"): [FILM]})
+    assert run("films") == 0
+    out = capsys.readouterr().out
+    assert "Films" in out and "film_abc" in out and "[Ready]" in out and "0:48" in out
+    assert api.calls[-1][1] == "films?brand=1"
+    assert run("films", "--stale", "--brand", "Initech") == 0
+    assert api.calls[-1][1] == "films?brand=2&stale=1"
+
+
+def test_json_flag_prints_the_api_answer_anywhere_on_the_line(fake, capsys):
+    fake({("GET", "films"): [FILM]})
+    assert run("--json", "films") == 0
+    assert json.loads(capsys.readouterr().out) == [FILM]
+    assert run("films", "list", "--json") == 0
+    assert json.loads(capsys.readouterr().out) == [FILM]
+
+
+def test_studio_edits_become_one_new_version(fake, capsys):
+    api = fake({("POST", "films/film_abc/versions"): {"id": 9, "number": 2, "take_number": 1}})
+    assert run("films", "edit", "film_abc", "--title", "Invoices", "--say", "b1=Every invoice.", "--cut", "b3",
+               "--style", "voice=en-GB-SoniaNeural", "--style", "music_volume=0.2", "--style", "cursor=off") == 0
+    method, path, body = api.calls[-1]
+    assert (method, path) == ("POST", "films/film_abc/versions")
+    assert body == {"edits": {"title": "Invoices", "beats": {"b1": {"say": "Every invoice."}, "b3": {"hidden": True}},
+                              "style": {"voice": "en-GB-SoniaNeural", "music_volume": 0.2, "cursor": False}}}
+    assert "version 2" in capsys.readouterr().out
+
+
+def test_mistakes_are_said_plainly_without_calling_the_server(fake, capsys):
+    api = fake({})
+    assert run("films", "edit", "film_abc") == 2
+    assert "Nothing to change" in capsys.readouterr().err
+    assert run("films", "edit", "film_abc", "--style", "sparkle=1") == 2
+    assert "Unknown style key" in capsys.readouterr().err
+    assert run("posts", "add", "--film", "film_abc", "--platform", "x", "--text", "x" * 281) == 2
+    assert "at most 280" in capsys.readouterr().err
+    assert [c for c in api.calls if c[1] != "me"] == []
+
+
+def test_server_errors_exit_1_with_the_servers_words(fake, capsys):
+    fake({("POST", "films/film_abc/versions/7/publish"): ApiError(400, "400: Only a ready version can be published."),
+          ("GET", "films/film_abc/versions"): [{"id": 7, "number": 1, "status": "failed"}]})
+    assert run("films", "publish", "film_abc", "v1") == 1
+    assert "Only a ready version" in capsys.readouterr().err
+    assert run("films", "publish", "film_abc", "v4") == 2
+
+
+def test_destructive_commands_ask_first(fake, capsys):
+    api = fake({("DELETE", "films/film_abc"): {}})
+    assert run("films", "trash", "film_abc") == 2  # no terminal to ask on: needs --yes
+    assert "--yes" in capsys.readouterr().err
+    assert not any(m == "DELETE" for m, _, _ in api.calls)
+    assert run("films", "trash", "film_abc", "--yes") == 0
+    assert ("DELETE", "films/film_abc", None) in api.calls
+
+
+def test_brand_set_merges_colours_and_style(fake):
+    brand = {**ME["brands"][0], "colors": {"primary": "#fb651e", "accent": "#16140f", "background": "#f5f5ee", "text": "#16140f"},
+             "style": {"voice": "en-US-AndrewNeural", "music": "calm"}}
+    api = fake({("GET", "brands/1"): brand, ("PATCH", "brands/1"): brand})
+    assert run("brand", "set", "colors.primary=#000000", "style.music=focus", "pr_films=on", "repo_remotes=a,b") == 0
+    body = api.calls[-1][2]
+    assert body["colors"]["primary"] == "#000000" and body["colors"]["accent"] == "#16140f"
+    assert body["style"] == {"voice": "en-US-AndrewNeural", "music": "focus"}
+    assert body["pr_films"] is True and body["repo_remotes"] == ["a", "b"]
+
+
+def test_brand_use_is_remembered(fake, capsys, tmp_path, monkeypatch):
+    monkeypatch.setenv("PFA_HOME", str(tmp_path))
+    api = fake({("GET", "films"): []})
+    assert run("brand", "use", "Initech") == 0
+    assert json.loads((tmp_path / "config.json").read_text())["brandId"] == "2"
+    assert run("films") == 0
+    assert api.calls[-1][1] == "films?brand=2"
+
+
+def test_record_makes_the_prompt(fake, capsys):
+    api = fake({("POST", "record/prompt"): {"prompt": "Use product-film-ai to …", "requestId": "req_1", "token": "pfa_c",
+                                            "install": ""}})
+    assert run("record", "--feature", "feat_1", "--notes", "short") == 0
+    assert api.calls[-1][2] == {"brand": 1, "featureIds": ["feat_1"], "docsSectionIds": [], "film": None,
+                                "instructions": "short", "ownLogin": False, "mode": "film"}
+    assert "req_1" in capsys.readouterr().out
+
+
+def test_record_refuses_an_agent_that_is_not_installed_before_making_a_request(fake, capsys, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    api = fake({})
+    assert run("record", "--run", "codex") == 2
+    assert not any(p == "record/prompt" for _, p, _ in api.calls)
+
+
+def test_posts_and_comments_send_what_the_planner_and_studio_send(fake):
+    api = fake({("POST", "posts"): {"posts": [{"id": "post_1", "status": "draft"}]},
+                ("POST", "films/film_abc/comments"): {"t": 72.0, "line": "", "sent_to_agent": True}})
+    assert run("posts", "add", "--film", "film_abc", "--platform", "linkedin", "--text", "Hello") == 0
+    assert api.calls[-1][2] == {"posts": [{"film": "film_abc", "platform": "linkedin", "text": "Hello"}], "schedule": False}
+    assert run("comments", "add", "film_abc", "Louder", "--at", "1:12") == 0
+    assert api.calls[-1][2] == {"body": "Louder", "t": 72.0, "send_to_agent": True}
+
+
+def test_download_saves_into_a_folder(fake, tmp_path, monkeypatch):
+    film = {**FILM, "latest_version": {"status": "ready", "number": 2, "video_url": "http://elsewhere/media/v.mp4"}}
+    fake({("GET", "films/film_abc"): film})
+    got = {}
+
+    def download(self, url, dest):
+        got["url"], got["dest"] = url, dest
+        dest.write_bytes(b"mp4")
+        return 3
+
+    monkeypatch.setattr(Api, "download", download)
+    assert run("films", "download", "film_abc", "-o", str(tmp_path / "out") + "/") == 0
+    assert got["dest"] == tmp_path / "out" / "s1.mp4" and got["dest"].read_bytes() == b"mp4"
+
+
+def test_prompts_and_styles_work_without_an_account(monkeypatch, capsys):
+    monkeypatch.delenv("PFA_TOKEN", raising=False)
+    monkeypatch.setenv("PFA_STYLE", "plain")
+    assert run("prompts") == 0
+    assert "record_film" in capsys.readouterr().out
+    assert run("prompt", "record_film", "--feature", "Recurring invoices") == 0
+    assert "Recurring invoices" in capsys.readouterr().out
+    assert run("styles", "--json") == 0
+    assert any(v["id"] == "en-GB-SoniaNeural" for v in json.loads(capsys.readouterr().out)["voices"])
+
+
+def test_not_signed_in_says_how(monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv("PFA_TOKEN", raising=False)
+    monkeypatch.setenv("PFA_HOME", str(tmp_path))
+    assert run("films") == 1
+    assert "pfa login" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------- Super mode
+def test_super_mode_paints_with_the_web_apps_tokens(monkeypatch):
+    monkeypatch.setenv("PFA_STYLE", "super")
+    monkeypatch.setenv("COLORTERM", "truecolor")
+    term.configure()
+    assert term.mode() == "super"
+    assert term.accent("x") == "\x1b[38;2;251;101;30mx\x1b[0m"  # --orange #fb651e
+    assert term.muted("x") == "\x1b[38;2;138;133;117mx\x1b[0m"  # --muted #8a8575
+    ready = term.pill("ready")  # .pill.ready: --green on --green-soft
+    assert "38;2;31;143;78" in ready and "48;2;232;246;234" in ready and "Ready" in ready
+    assert "Waiting for you" in term.pill("waiting") and "38;2;183;116;0" in term.pill("waiting")  # amber, as StatusPill
+    assert term.visible_len(term.pill("ready")) == len(" ● Ready ")
+
+
+def test_super_mode_falls_back_to_256_colours(monkeypatch):
+    monkeypatch.setenv("PFA_STYLE", "super")
+    monkeypatch.delenv("COLORTERM", raising=False)
+    monkeypatch.setenv("TERM_PROGRAM", "xterm")
+    term.configure()
+    assert term.accent("x") == "\x1b[38;5;202mx\x1b[0m"
+    assert term.xterm256(0xF5, 0xF5, 0xEE) == 255
+
+
+def test_plain_and_json_modes_have_no_colour(monkeypatch):
+    monkeypatch.setenv("PFA_STYLE", "super")
+    term.configure(plain=True)
+    assert term.pill("ready") == "[Ready]" and term.accent("x") == "x"
+    term.configure(json_out=True)
+    assert term.is_json() and term.paint("x", "orange") == "x"
+    term.configure()
+    monkeypatch.delenv("PFA_STYLE")
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert term.mode() == "plain"
+
+
+def test_time_formats_match_the_web_app():
+    assert term.fmt_time(48.6) == "0:48" and term.fmt_time(125) == "2:05"
+    assert term.ago(None) == "never"
+    assert term.progress(0.5, "Rendering", bar=10).startswith("[#####-----]  50%")
+
+
+def test_every_web_command_has_help(capsys):
+    for cmd in ("films", "comments", "booth", "record", "activity", "features", "docs", "posts", "runners", "jobs", "brand",
+                "team", "tokens", "ci", "whoami", "open", "styles", "prompts", "prompt"):
+        with pytest.raises(SystemExit) as e:
+            cli.main([cmd, "-h"])
+        assert e.value.code == 0, cmd
+    assert "the web app, from the terminal" in _help(capsys)
+
+
+def _help(capsys) -> str:
+    with pytest.raises(SystemExit):
+        cli.main(["-h"])
+    return capsys.readouterr().out
+
+
+def test_strip_ansi_removes_colour():
+    assert term.strip_ansi("\x1b[1;38;2;1;2;3mhi\x1b[0m") == "hi"
+
+
+def test_comments_film_is_short_for_comments_list(fake, capsys):
+    api = fake({("GET", "films/film_abc/comments"): {"comments": []}})
+    assert run("comments", "film_abc") == 0
+    assert api.calls[-1][1].startswith("films/film_abc/comments")
+
+
+def test_publish_takes_yes_and_download_takes_to(fake, tmp_path, monkeypatch):
+    film = {**FILM, "latest_version": {"id": 7, "status": "ready", "number": 2, "video_url": "http://x/v.mp4"},
+            "versions": [{"id": 7, "number": 2, "status": "ready"}]}
+    fake({("GET", "films/film_abc"): film, ("GET", "films/film_abc/versions"): film["versions"],
+          ("POST", "films/film_abc/versions/7/publish"): {**film, "published_version": {"number": 2}}})
+    assert run("films", "publish", "film_abc", "--yes") == 0
+    monkeypatch.setattr(Api, "download", lambda self, url, dest: dest.write_bytes(b"x") or 1)
+    assert run("films", "download", "film_abc", "--to", str(tmp_path) + "/") == 0
+    assert (tmp_path / "s1.mp4").exists()
+
+
+def test_agent_commands_take_plain_and_json_after_the_command(capsys):
+    assert cli.main(["tools", "--json"]) == 0
+    tools = json.loads(capsys.readouterr().out)
+    assert any(t["name"] == "film_beat" for t in tools)
+    assert cli.main(["tools", "film_beat", "--plain"]) == 0
+    assert "film_beat(" in capsys.readouterr().out
+
+
+def test_terminal_films_draw_symbols_the_font_lacks():
+    from PIL import Image, ImageDraw
+
+    from pfa.recorder.terminal import draw_symbol
+
+    for ch in "─│┌━●▶→✓✗█░":
+        im = Image.new("RGB", (20, 30))
+        assert draw_symbol(ImageDraw.Draw(im), ch, 0, 0, 20, 30, (255, 255, 255)), ch
+        assert im.getbbox(), ch
+    assert not draw_symbol(ImageDraw.Draw(Image.new("RGB", (20, 30))), "A", 0, 0, 20, 30, (255, 255, 255))
