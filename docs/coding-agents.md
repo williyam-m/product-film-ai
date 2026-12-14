@@ -19,15 +19,14 @@ MCP tools, and uploads the take; your server does the rest.
 On the machine where you build the product (Python 3.11+ and ffmpeg):
 
 ```bash
-curl -fsSL https://films.example.com/install.sh | PFA_TOKEN=pfa_... bash
+curl -fsSL http://localhost:8010/install.sh | bash
 ```
 
-Get a token from **Connect your agent** in the web app, or leave `PFA_TOKEN` out: the installer
-then signs the machine in with a code you approve in the browser (`pfa login`).
+A server in local mode (the default, `scripts/local.sh`) needs no token. Only a server with
+`PFA_LOCAL_MODE=false` asks the installer to sign the machine in (`pfa login`).
 
-No account? Ask the agent to sign you up: `Sign me up for product-film-ai. Follow https://films.example.com/skill.md`.
-It asks for your email, product-film-ai sends you a 6-digit code and an Approve link, and the
-agent finishes the setup with whichever you use.
+In local mode there is no account to create. (A server with local mode off also lets an agent sign
+you up through `/skill.md`.)
 
 ### What the installer configures
 

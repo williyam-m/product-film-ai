@@ -45,26 +45,33 @@ the server voiced and rendered it. [How it was made](docs/film/README.md).*
 
 ## Quick start
 
-Self-host the whole stack with Docker Compose (Django, Temporal, Celery, RabbitMQ, Redis,
-Postgres and the React web app):
+Everything runs on your own machine. There is no account, no token and no sign-in.
 
 ```bash
 git clone https://github.com/williyam-m/product-film-ai.git
 cd product-film-ai
-docker compose up -d
-docker compose exec server python manage.py bootstrap --email you@company.com --superuser
+scripts/local.sh
 ```
 
-`bootstrap` prints an API token for your coding agent and a one-time code to sign in at
-<http://localhost:8010/login>. Putting it on a domain with HTTPS, email, backups, upgrades and
-scaling are covered in [docs/self-hosting.md](docs/self-hosting.md).
+That starts the server, the render engine and the web app on <http://localhost:8010> in one
+process (SQLite, no Docker, Redis or Temporal). It needs Python 3.11+, ffmpeg and Node.
+
+Then make a film of any product from its own folder:
+
+```bash
+cd /path/to/your-product
+pfa features add "Create an invoice" --routes /invoices/new
+pfa record --missing --run claude      # or paste the prompt from `pfa record` into any coding agent
+pfa films download <film_id> --to ~/Desktop/demo
+```
+
+The full Docker Compose stack (Postgres, Temporal, Celery, RabbitMQ, Redis) is in
+[docs/self-hosting.md](docs/self-hosting.md).
 
 ## Connect your coding agent
 
-On the machine where you build your product (Python 3.11+ and ffmpeg needed):
-
 ```bash
-curl -fsSL http://localhost:8010/install.sh | PFA_TOKEN=pfa_... bash
+pip install -e "./agent[agent]" && pfa install-browser && pfa install
 ```
 
 It installs the `pfa` CLI and MCP server (the build that matches your server), Chromium for the
@@ -72,14 +79,7 @@ recorder, and adds the `product-film-ai` MCP server to every coding agent it fin
 GitHub Copilot in VS Code, Cursor and Codex. `pfa install --print` shows the setup for any other
 MCP client, and `pfa doctor` checks the result.
 
-No account yet? Your coding agent can sign you up itself. Tell it:
-
-```text
-Sign me up for product-film-ai. Follow http://localhost:8010/skill.md
-```
-
-It asks for your email; you approve with the link or the 6-digit code it sends. Details for each
-agent, the slash commands and the shell route for agents without MCP are in
+Details for each agent, the slash commands and the shell route for agents without MCP are in
 [docs/coding-agents.md](docs/coding-agents.md).
 
 ## Record your first film

@@ -1,8 +1,9 @@
 # The terminal
 
 Everything the web app does, and everything the MCP server does, also works from a terminal with
-the `pfa` command. It uses the same token as your coding agent (`pfa login` or `pfa install`) and
-talks to the same API, so the web app and the terminal show the same films.
+the `pfa` command. It talks to the same API as the web app, so both show the same films. Start the
+server with `scripts/local.sh`: it runs on your machine in local mode, so `pfa` needs no token or
+sign-in. `PFA_API_URL` points `pfa` at a server on another port.
 
 - [Output: Super mode, plain and JSON](#output-super-mode-plain-and-json)
 - [Web app pages and their commands](#web-app-pages-and-their-commands)
@@ -124,8 +125,8 @@ Every command acts for one brand:
 - `pfa brand use ID|NAME` saves the brand in `~/.pfa/config.json` for every later command.
 - Otherwise `pfa` uses the first brand.
 
-A token belongs to one workspace. To work in another workspace, run `pfa login` again and pick
-that workspace in the browser, or use a separate `PFA_HOME` for each workspace.
+In local mode every command acts as the machine's owner. Only a server started with
+`PFA_LOCAL_MODE=false` asks for a token (`pfa login`).
 
 ## Scripts and coding agents
 

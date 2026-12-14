@@ -45,19 +45,18 @@ docker compose ps                              # every service Up; server (healt
 curl -s http://localhost:8010/api/v1/health    # {"ok": true, "db": true, "cache": true, "render": "temporal"}
 ```
 
-Create your account:
+Open http://localhost:8010. The server starts in **local mode**: it is bound to this machine
+only, so there is no account, token or sign-in. `pfa` on the same machine works straight away.
+
+Before other machines can reach it (`PFA_BIND=0.0.0.0`, a domain, a proxy), set
+`PFA_LOCAL_MODE=false` in `.env`. Then people sign in, and coding agents use tokens. Create the
+first account with:
 
 ```bash
 docker compose exec server python manage.py bootstrap --email you@company.com --superuser
 ```
 
-It prints:
-
-- an **API token** for your coding agent (`curl -fsSL http://localhost:8010/install.sh | PFA_TOKEN=pfa_... bash`
-  on the machine you record on),
-- a **one-time code** to sign in to the web app at http://localhost:8010/login (15 minutes;
-  a fresh install has no mail server yet, so the code is printed here),
-- with `--superuser`, access to the Django admin at `/admin/`.
+It prints an API token, a one-time web sign-in code and, with `--superuser`, access to `/admin/`.
 
 Add `--brand "Acme" --website https://acme.com` to name the first brand and read its logo,
 colours and fonts from the website.
