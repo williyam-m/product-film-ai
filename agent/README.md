@@ -36,6 +36,17 @@ need the app's own Electron (`npm install` in the app).
 | `pfa watch-comments <filmId>` | Print new comments your team sends to the agent, as they arrive. |
 | `pfa runner [--repo DIR …] [--agent-cmd CMD] [--once]` | Record films on request with this machine's coding agent, unattended. |
 | `pfa skill` · `pfa version` | Print the recording guide · the version. |
+| `pfa films` · `films show/edit/render/versions/publish/share/download/stats/changes/…` | The Films page and the studio. |
+| `pfa comments` · `pfa booth` | Comments pinned to moments; read the lines yourself (teleprompter, or `--file`). |
+| `pfa record` · `pfa activity` · `pfa prompts` · `pfa prompt <name>` | The Record dialog (`--run claude` starts the agent), Agents at work, the MCP slash commands. |
+| `pfa features` · `pfa docs` · `pfa posts` | Features, Docs films and the Launch planner. |
+| `pfa runners` · `pfa jobs` | Runner machines and their jobs (`jobs record --follow`). |
+| `pfa brand` · `pfa team` · `pfa tokens` · `pfa ci` | Brand & look, and Settings. |
+| `pfa whoami` · `pfa open [page]` · `pfa styles` | The account, a web page in the browser, every look option. |
+
+The web commands take `--json` (the API's answer) and `--plain` (no colour), and `--brand ID|NAME`
+for one command (`pfa brand use` for every command after). In a terminal the output uses the web
+app's colours (Super mode). See [docs/terminal.md](../docs/terminal.md).
 
 ## Configuration
 

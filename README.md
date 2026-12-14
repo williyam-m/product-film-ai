@@ -109,6 +109,9 @@ The film appears on the Films page of the web app a minute or two after the uplo
 - 33 MCP tools and 4 MCP prompts, plus a shell route (`pfa tools`, `pfa call`) with the same
   tools for agents that have a shell but no MCP. The server makes no model calls and needs no
   model API keys: every word comes from your agent.
+- The whole web app works from the terminal too: `pfa films`, `pfa films edit`, `pfa docs`,
+  `pfa posts`, `pfa jobs`, `pfa brand`, `pfa team` and more, in the web app's colours, with
+  `--json` for scripts ([docs/terminal.md](docs/terminal.md)).
 
 **Finishing**
 - Neural narrator voices (Microsoft Edge voices, with `espeak-ng` as a fallback), burned-in
@@ -217,6 +220,7 @@ More in [docs/architecture.md](docs/architecture.md).
 |---|---|
 | [Self-hosting](docs/self-hosting.md) | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling |
 | [Coding agents](docs/coding-agents.md) | Each agent's setup, slash commands, the recording flow, the shell route, runners |
+| [The terminal](docs/terminal.md) | Every web app page and MCP tool as a `pfa` command, Super mode output, `--json` for scripts |
 | [Architecture](docs/architecture.md) | Components, the render pipeline, background jobs, data model |
 | [HTTP API](docs/api.md) | Authentication, tokens and roles, every endpoint, errors |
 | [Development](docs/development.md) | Running the stack natively, tests, lint, end-to-end checks |
