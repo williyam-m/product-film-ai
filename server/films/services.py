@@ -440,7 +440,8 @@ def issue_prompt(req: RecordRequest, *, own_login: bool = False, mode: str = "fi
     from accounts.services import mint_capture_token
 
     raw = None
-    if not own_login:
+    # Local mode needs no token, so the prompt carries none.
+    if not own_login and not settings.PFA_LOCAL_MODE:
         tok, raw = mint_capture_token(user or req.created_by, req.brand.workspace, req.brand)
         req.token = tok
         req.save(update_fields=["token", "updated_at"])

@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .api import Api, ApiError
+from .api import Api, ApiError, NotConfigured
 from .config import config_path, describe, load_config, save_config
 
 SERVER_NAME = "product-film-ai"
@@ -129,14 +129,17 @@ def cmd_install(a) -> int:
         cfg.api_base_url = a.api_url
     if a.brand:
         cfg.brand_id = a.brand
-    if not cfg.token:
-        print("No token yet. Signing in with a code you approve in the browser...")
-        if cmd_login(a) != 0:
-            return 1
-        cfg = load_config()
     try:
-        me = Api(cfg).get("me")
-        print(f"Signed in as {me['email']} ({me['workspace']['name']}).")
+        try:
+            me = Api(cfg).get("me")
+        except NotConfigured:
+            # Only a server with local mode off asks for a token.
+            print("This server asks for a token. Signing in with a code you approve in the browser...")
+            if cmd_login(a) != 0:
+                return 1
+            cfg = load_config()
+            me = Api(cfg).get("me")
+        print(f"Connected to {cfg.api_url} ({me['workspace']['name']}).")
         if not cfg.brand_id and me.get("brands"):
             cfg.brand_id = str(me["brands"][0]["id"])
         if not cfg.web_base_url and me.get("webUrl"):
@@ -220,13 +223,13 @@ def cmd_doctor(a) -> int:
     row("ffmpeg", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "install ffmpeg")
     row("chromium", chromium_available(), "found" if chromium_available() else "run: pfa install-browser")
     cfg = load_config()
-    row("config", bool(cfg.token), f"{config_path()} {describe(cfg)}")
-    if cfg.token:
-        try:
-            me = Api(cfg).get("me")
-            row("server", True, f"{cfg.api_url} as {me['email']}")
-        except ApiError as exc:
-            row("server", False, str(exc))
+    row("config", True, f"{config_path()} {describe(cfg)}", required=False)
+    try:
+        me = Api(cfg).get("me")
+        mode = "local mode, no token needed" if me.get("localMode") else f"as {me['email']}"
+        row("server", True, f"{cfg.api_url} ({mode})")
+    except ApiError as exc:
+        row("server", False, str(exc))
     agents = [n for n in ("claude", "codex", "copilot") if shutil.which(n)]
     row("coding agents (runner)", bool(agents), ", ".join(agents) or "none on the PATH (only needed for `pfa runner`)", required=False)
     if as_json:

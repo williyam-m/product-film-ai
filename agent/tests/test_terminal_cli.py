@@ -186,11 +186,11 @@ def test_prompts_and_styles_work_without_an_account(monkeypatch, capsys):
     assert any(v["id"] == "en-GB-SoniaNeural" for v in json.loads(capsys.readouterr().out)["voices"])
 
 
-def test_not_signed_in_says_how(monkeypatch, capsys, tmp_path):
+def test_no_server_says_how_to_start_one(monkeypatch, capsys, tmp_path):
     monkeypatch.delenv("PFA_TOKEN", raising=False)
     monkeypatch.setenv("PFA_HOME", str(tmp_path))
     assert run("films") == 1
-    assert "pfa login" in capsys.readouterr().err
+    assert "scripts/local.sh" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------------------- Super mode

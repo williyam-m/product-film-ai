@@ -84,7 +84,7 @@ class Toolbox:
                 except ApiError as exc:
                     text += f"\n\n# Account\nCould not reach the server: {exc}"
             else:
-                text += "\n\n# Account\nNot signed in on this machine: run `pfa login`, or `pfa install --token <token>`."
+                text += "\n\n# Account\nNo server: start one with `scripts/local.sh`."
         return text, None
 
     async def film_app_notes(self, app_key: str | None = None, repo_dir: str | None = None) -> Result:
@@ -122,13 +122,13 @@ class Toolbox:
         """The product-film-ai row: signed in, which brand, uploads left this hour."""
         if not self.api.configured:
             row = {"name": "product-film-ai", "status": "stop",
-                   "lines": ["Not signed in on this machine: run `pfa login` (or `pfa install --token <token>`)."]}
+                   "lines": ["No server: start one with `scripts/local.sh`."]}
         else:
             try:
                 ctx = await asyncio.to_thread(self.api.get, "agent/context", params=self._brand_params(None, repo_dir))
                 left = ctx["limits"].get("uploadsLeftThisHour")
                 row = {"name": "product-film-ai", "status": "ok" if left != 0 else "stop", "lines": [
-                    f"Signed in ({ctx['token']['kind']} token) · brand {ctx['brand']['name']} (id {ctx['brand']['id']}).",
+                    f"Connected ({ctx['token']['kind'] if ctx['token']['kind'] != 'session' else 'local'}) · brand {ctx['brand']['name']} (id {ctx['brand']['id']}).",
                     f"{left} upload(s) left this hour." if left is not None else "Uploads: no limit reported.",
                 ]}
             except ApiError as exc:

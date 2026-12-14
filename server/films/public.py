@@ -34,7 +34,18 @@ class PrivateFilm(Exception):
         self.film = film
 
 
+def _local_user(request):
+    """In local mode (one machine, no sign-in) a request with no login acts as the local owner."""
+    if request.user.is_authenticated or not settings.PFA_LOCAL_MODE:
+        return request.user
+    from accounts.auth import local_owner
+
+    request.user = local_owner()
+    return request.user
+
+
 def _is_member(request, film: Film) -> bool:
+    _local_user(request)
     return request.user.is_authenticated and Membership.objects.filter(user=request.user, workspace=film.brand.workspace).exists()
 
 
@@ -318,6 +329,8 @@ def film_asset(request, slug: str, name: str):
 @require_GET
 def media(request, path: str):
     """Media for signed-in members (studio previews, takes, booth recordings)."""
+    if not request.headers.get("Authorization"):
+        _local_user(request)
     if not request.user.is_authenticated and not request.headers.get("Authorization"):
         raise Http404()
     from rest_framework.exceptions import APIException

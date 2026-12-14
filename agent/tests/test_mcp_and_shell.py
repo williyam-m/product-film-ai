@@ -45,9 +45,9 @@ async def test_arguments_are_checked_like_mcp_does():
     assert not ok and "kind" in text
 
 
-async def test_guide_works_offline_and_says_how_to_sign_in():
+async def test_guide_works_offline_and_says_the_server_is_down():
     ok, text, _ = await mcp_server.call("film_guide", {})
-    assert ok and "film_check" in text and "Not signed in" in text
+    assert ok and "film_check" in text and "Could not reach the server" in text
     ok, text, _ = await mcp_server.call("film_guide", {"topic": "electron"})
     assert ok and "Desktop apps (Electron)" in text
     ok, text, _ = await mcp_server.call("film_guide", {"topic": "nope"})

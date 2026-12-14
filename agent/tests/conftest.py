@@ -14,7 +14,9 @@ import pytest
 
 os.environ["PFA_HOME"] = tempfile.mkdtemp(prefix="pfa-test-home-")
 os.environ["PFA_DAEMON_IDLE"] = "120"
-for _name in ("PFA_TOKEN", "PFA_API_URL", "PFA_WEB_URL", "PFA_BRAND_ID", "PFA_REQUEST_ID"):
+# Never a real server on this machine: local mode needs no token, so calls would reach it.
+os.environ["PFA_API_URL"] = "http://127.0.0.1:9"
+for _name in ("PFA_TOKEN", "PFA_WEB_URL", "PFA_BRAND_ID", "PFA_REQUEST_ID"):
     os.environ.pop(_name, None)
 
 

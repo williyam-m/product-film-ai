@@ -209,10 +209,11 @@ def cmd_whoami(ctx: Ctx, a) -> int:
     if t.is_json():
         t.out_json(me)
         return 0
-    t.header(me.get("name") or me["email"], "Signed in", me["email"] if me.get("name") else None)
+    local = bool(me.get("localMode"))
+    t.header(me.get("name") or me["email"], "Local mode" if local else "Signed in", me["email"] if me.get("name") else None)
     tok = me.get("token") or {}
     t.kv([("Workspace", me["workspace"]["name"]), ("Role", me.get("role")), ("Server", ctx.api.cfg.api_url),
-          ("Web app", ctx.web_url), ("Token", tok.get("kind"))])
+          ("Web app", ctx.web_url), ("Access", "this machine, no token needed" if local else tok.get("kind"))])
     t.section("Brands")
     current = ctx.brand()
     t.table(["", "ID", "Brand", "Website"], [
@@ -651,7 +652,8 @@ def cmd_films_download(ctx: Ctx, a) -> int:
         raise CliError(f"This film has no {a.what} yet" + (" (it is still rendering)." if v.get("status") != "ready" else "."))
     name = f"{f.get('slug') or f['id']}.{ext}"
     dest = Path(a.out) if a.out else Path(name)
-    if a.out and (a.out.endswith(("/", "\\")) or dest.is_dir()):
+    # A folder when it ends in a slash, already is one, or has no file extension (`--to ~/Desktop/demo`).
+    if a.out and (a.out.endswith(("/", "\\")) or dest.is_dir() or not dest.suffix):
         dest.mkdir(parents=True, exist_ok=True)
         dest = dest / name
     size = ctx.api.download(url, dest)

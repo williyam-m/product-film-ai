@@ -326,6 +326,7 @@ def me(request):
     out["brands"] = BrandSerializer(brands_for(request), many=True).data
     out["publicUrl"] = settings.PFA_PUBLIC_URL
     out["webUrl"] = settings.PFA_WEB_URL
+    out["localMode"] = bool(settings.PFA_LOCAL_MODE)
     return Response(out)
 
 

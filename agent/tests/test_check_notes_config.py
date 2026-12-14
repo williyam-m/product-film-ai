@@ -82,6 +82,7 @@ def test_config_file_is_private_and_env_wins(tmp_path: Path, monkeypatch):
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(home.stat().st_mode) == 0o700
     monkeypatch.setenv("PFA_HOME", str(home))
+    monkeypatch.delenv("PFA_API_URL", raising=False)
     cfg = load_config()
     assert (cfg.token, cfg.api_url, cfg.brand_id) == ("pfa_file", "https://films.example.com", "3")
     monkeypatch.setenv("PFA_TOKEN", "pfa_env")

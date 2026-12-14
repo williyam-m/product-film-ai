@@ -60,6 +60,9 @@ SECRET_KEY = _secret_key(DEBUG)
 # Public URLs used in share links, prompts and emails.
 PFA_PUBLIC_URL = os.environ.get("PFA_PUBLIC_URL", "http://localhost:8010").rstrip("/")
 PFA_WEB_URL = os.environ.get("PFA_WEB_URL", "http://localhost:5273").rstrip("/")
+# Local mode (default): the server runs on your own machine, so no token or sign-in is needed.
+# Turn it off (PFA_LOCAL_MODE=false) before you let other machines reach the server.
+PFA_LOCAL_MODE = env_bool("PFA_LOCAL_MODE", True)
 
 
 def _origin(url: str) -> str:
@@ -181,6 +184,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "accounts.auth.BearerTokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
+        "accounts.auth.LocalModeAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PARSER_CLASSES": [

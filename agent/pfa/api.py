@@ -18,11 +18,13 @@ class ApiError(RuntimeError):
 
 
 class NotConfigured(ApiError):
+    """The server wants a token (it runs with PFA_LOCAL_MODE=false) and this machine has none."""
+
     def __init__(self) -> None:
         super().__init__(
             401,
-            "No product-film-ai token on this machine. Run `pfa login` (or `pfa install --token <token>`), "
-            "or ask your person for the prompt from the Record dialog.",
+            "This server asks for a token (local mode is off). Run `pfa login`, or start your own server "
+            "with `scripts/local.sh`, which needs none.",
             "not_configured",
         )
 
@@ -34,15 +36,14 @@ class Api:
 
     @property
     def configured(self) -> bool:
-        return bool(self.cfg.token)
+        """Always: a local server needs no token, and one that does says so with a 401."""
+        return True
 
     def _headers(self, auth: bool = True) -> dict[str, str]:
         from . import __version__
 
         h = {"Accept": "application/json", "User-Agent": f"pfa-agent/{__version__}"}
-        if auth:
-            if not self.cfg.token:
-                raise NotConfigured()
+        if auth and self.cfg.token:
             h["Authorization"] = f"Bearer {self.cfg.token}"
         return h
 
@@ -79,7 +80,10 @@ class Api:
             with httpx.Client(timeout=timeout or self.timeout) as c:
                 resp = c.request(method, self._url(path), headers=self._headers(auth), **kw)
         except httpx.HTTPError as exc:
-            raise ApiError(0, f"Cannot reach the product-film-ai server at {self.cfg.api_url}: {exc}", "unreachable")
+            raise ApiError(0, f"Cannot reach the product-film-ai server at {self.cfg.api_url} ({exc}). "
+                              "Start it with `scripts/local.sh`.", "unreachable")
+        if resp.status_code == 401 and auth and not self.cfg.token:
+            raise NotConfigured()
         self._raise(resp)
         if resp.status_code == 204 or not resp.content:
             return {}

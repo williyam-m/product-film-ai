@@ -31,8 +31,23 @@ def test_api_errors_read_like_sentences():
     Api._raise(_resp(200, {"ok": True}))  # no error
 
 
-def test_api_without_a_token_says_how_to_sign_in():
-    with pytest.raises(NotConfigured, match="pfa login"):
+def test_no_token_is_sent_to_a_local_server(monkeypatch):
+    seen = {}
+
+    def reply(req):
+        seen["auth"] = req.headers.get("Authorization")
+        return httpx.Response(200, json={"email": "local@localhost", "localMode": True})
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(reply), **kw))
+    assert Api(Config(token=None)).get("me")["localMode"] is True and seen["auth"] is None
+
+
+def test_a_server_that_wants_a_token_says_how(monkeypatch):
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(
+        lambda req: httpx.Response(401, json={"detail": "no"})), **kw))
+    with pytest.raises(NotConfigured, match="scripts/local.sh"):
         Api(Config(token=None)).get("me")
 
 
