@@ -66,7 +66,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           )}
           {brand && <div>Brand: <b style={{ color: "var(--ink)" }}>{brand.name}</b></div>}
           <div title={me?.email}>{me?.email}</div>
-          <button className="btn small" onClick={logout}>Sign out</button>
+                    {!me?.localMode && <button className="btn small" onClick={logout}>Sign out</button>}
         </div>
       </aside>
       {/* Keyed by workspace: switching remounts the page, so it loads the other workspace's data. */}

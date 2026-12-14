@@ -37,7 +37,7 @@ export default function RecordDialog({
   title?: string;
   mode?: Mode;
 }) {
-  const { brand, toast } = useSession();
+  const { brand, toast, me } = useSession();
   const [out, setOut] = useState<PromptOut | null>(null);
   const [notes, setNotes] = useState("");
   const [ownLogin, setOwnLogin] = useState(false);
@@ -79,10 +79,10 @@ export default function RecordDialog({
               Notes for the agent (optional)
               <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sign in as demo@acme.test. Start it with npm run dev:demo. Keep it under 45 seconds." />
             </label>
-            <label className="check">
+            {!me?.localMode && <label className="check">
               <input type="checkbox" checked={ownLogin} onChange={(e) => setOwnLogin(e.target.checked)} />
               Record it with my own login (no prompt token; re-records publish straight away)
-            </label>
+            </label>}
             <ol className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
               <li>Before it starts anything, the agent runs a safety check and tells you what it found.</li>
               <li>It films a second copy of the app on a free port, with made-up data. Your dev server is left alone.</li>

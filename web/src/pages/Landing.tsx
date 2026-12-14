@@ -39,7 +39,7 @@ const FAQ: [string, string][] = [
   ["What is a product film?", "A short narrated video of your product in use: title card, walkthrough with cursor, zoom and captions, and an end card with your call to action. product-film-ai makes one from a single prompt to your coding agent."],
   ["Which coding agents does it work with?", "Any MCP client. `pfa install` configures Claude Code, VS Code (GitHub Copilot agent mode), Cursor and Codex automatically and prints the config for anything else."],
   ["What leaves my machine?", "The raw footage of a throwaway demo instance, a poster frame, and a manifest of the lines, steps and checks. Never your source code, .env files, cookies or network traffic. The take is scanned for secrets on your machine before it uploads, and a local review page records exactly what was sent."],
-  ["Do I need an account?", "Self-host the whole stack with Docker Compose for free, or use a hosted server. Your agent can sign you up itself: it emails you a code and you read it back."],
+  ["Do I need an account?", "No. It is open source and runs on your own machine: start it with scripts/local.sh and everything works without a sign-in, a token or a payment."],
   ["How is it rendered?", "A Temporal workflow voices each line, plans the camera and cursor, renders video chunks in parallel across workers, mixes the soundtrack and publishes. Any step can fail and retry without starting over."],
 ];
 
@@ -54,7 +54,6 @@ export default function Landing() {
             <a href="#how">How it works</a>
             <a href="#features">Features</a>
             <a href="#compare">Compare</a>
-            <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
             <a href="/skill.md">For agents</a>
           </nav>
@@ -64,7 +63,7 @@ export default function Landing() {
           ) : (
             <>
               <Link className="btn ghost" to="/login">Sign in</Link>
-              <Link className="btn primary" to="/login?signup=1">Start free</Link>
+              <Link className="btn primary" to="/login?signup=1">Get started</Link>
             </>
           )}
         </div>
@@ -167,35 +166,6 @@ export default function Landing() {
               ))}
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <section className="section" id="pricing">
-        <div className="container">
-          <div className="head">
-            <div className="kicker">Pricing</div>
-            <h2>Free forever when you host it.</h2>
-          </div>
-          <div className="pricing">
-            <div className="card">
-              <h3>Self-hosted</h3>
-              <div className="price">$0</div>
-              <ul><li>Unlimited films and re-records</li><li>Every feature, no badge required</li><li>docker compose up</li></ul>
-              <a className="btn dark" href="https://github.com/williyam-m/product-film-ai">Get the code</a>
-            </div>
-            <div className="card" style={{ borderColor: "var(--orange)" }}>
-              <h3>Cloud</h3>
-              <div className="price">$19<span className="muted" style={{ fontSize: 16 }}>/mo</span></div>
-              <ul><li>We run Temporal, workers and storage</li><li>Premium neural voices</li><li>Stale-film alerts and runners</li></ul>
-              <Link className="btn primary" to="/login?signup=1">Start free</Link>
-            </div>
-            <div className="card">
-              <h3>Enterprise</h3>
-              <div className="price">Talk to us</div>
-              <ul><li>SSO, audit log, private render fleet</li><li>Embed the studio in your product</li><li>Support SLA</li></ul>
-              <a className="btn" href="mailto:hello@product-film-ai.dev">Contact</a>
-            </div>
-          </div>
         </div>
       </section>
 

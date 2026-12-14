@@ -73,8 +73,9 @@ export default function App() {
   return (
     <SessionContext.Provider value={session}>
       <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/login" element={<Login />} />
+        {/* Local mode (the default): no sign-in, so the app opens straight on the films. */}
+        <Route path="/" element={me?.localMode ? <Navigate to="/films" replace /> : <Landing />} />
+        <Route path="/login" element={me?.localMode ? <Navigate to="/films" replace /> : <Login />} />
         <Route path="/agent/approve" element={<AgentApprove />} />
         <Route path="/device" element={authed(<Device />)} />
         <Route path="/films" element={authed(<Films />)} />

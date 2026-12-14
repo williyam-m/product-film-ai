@@ -49,6 +49,8 @@ export interface Me {
   workspaces: { id: number; name: string; role: string }[];
   brands: Brand[];
   publicUrl: string;
+    /** The server runs on this machine without sign-in (PFA_LOCAL_MODE, the default). */
+    localMode?: boolean;
 }
 
 export interface Segment {
