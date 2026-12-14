@@ -61,6 +61,89 @@ def _color(name: str, default: tuple[int, int, int]) -> tuple[int, int, int]:
     return default
 
 
+def _glyph_bitmap(font: ImageFont.FreeTypeFont, ch: str) -> bytes:
+    size = int(font.size * 1.6)
+    im = Image.new("L", (size, size))
+    ImageDraw.Draw(im).text((2, 2), ch, font=font, fill=255)
+    return im.tobytes()
+
+
+# Box drawing: which arms (left, right, up, down) each character has; heavy and double draw thicker.
+_LIGHT = {"─": "lr", "│": "ud", "┌": "rd", "┐": "ld", "└": "ru", "┘": "lu", "├": "udr", "┤": "udl",
+          "┬": "lrd", "┴": "lru", "┼": "lrud", "╭": "rd", "╮": "ld", "╰": "ru", "╯": "lu", "╴": "l", "╶": "r",
+          "╵": "u", "╷": "d"}
+_HEAVY = {"━": "lr", "┃": "ud", "┏": "rd", "┓": "ld", "┗": "ru", "┛": "lu", "┣": "udr", "┫": "udl",
+          "┳": "lrd", "┻": "lru", "╋": "lrud", "═": "lr", "║": "ud", "╔": "rd", "╗": "ld", "╚": "ru", "╝": "lu"}
+_BLOCKS = {"█": (0, 0, 1, 1), "▀": (0, 0, 1, .5), "▄": (0, .5, 1, 1), "▌": (0, 0, .5, 1), "▐": (.5, 0, 1, 1),
+           "▏": (0, 0, .125, 1), "▎": (0, 0, .25, 1), "▍": (0, 0, .375, 1), "▋": (0, 0, .625, 1), "▊": (0, 0, .75, 1),
+           "▉": (0, 0, .875, 1), "▁": (0, .875, 1, 1), "▂": (0, .75, 1, 1), "▃": (0, .625, 1, 1), "▅": (0, .375, 1, 1),
+           "▆": (0, .25, 1, 1), "▇": (0, .125, 1, 1)}
+_SHADES = {"░": 0.25, "▒": 0.5, "▓": 0.75}
+
+
+def draw_symbol(d: ImageDraw.ImageDraw, ch: str, x: float, y: float, w: float, h: float,
+                fg: tuple[int, int, int], bold: bool = False) -> bool:
+    """Draw a symbol the font lacks as shapes in its cell. False when there is no drawing for it."""
+    cx, cy = x + w / 2, y + h / 2
+    lw = max(1, round(w / 9)) * (2 if bold else 1)
+    if ch in _LIGHT or ch in _HEAVY:
+        arms = _LIGHT.get(ch) or _HEAVY[ch]
+        # Pixel-snapped rectangles: lines with fractional ends drift a pixel cell to cell and look wavy.
+        t = lw * (2 if ch in _HEAVY else 1)
+        x0, x1, y0, y1 = round(x), round(x + w), round(y), round(y + h)
+        mx, my = round(cx - t / 2), round(cy - t / 2)
+        boxes = {"l": (x0, my, mx + t - 1, my + t - 1), "r": (mx, my, x1, my + t - 1),
+                 "u": (mx, y0, mx + t - 1, my + t - 1), "d": (mx, my, mx + t - 1, y1)}
+        for a in arms:
+            d.rectangle(boxes[a], fill=fg)
+        return True
+    if ch in _BLOCKS:
+        x0, y0, x1, y1 = _BLOCKS[ch]
+        d.rectangle([x + x0 * w, y + y0 * h, x + x1 * w, y + y1 * h], fill=fg)
+        return True
+    if ch in _SHADES:
+        bg = d.im.getpixel((int(cx), int(cy)))
+        k = _SHADES[ch]
+        d.rectangle([x, y, x + w, y + h], fill=tuple(int(b + (f - b) * k) for f, b in zip(fg, bg[:3], strict=False)))
+        return True
+    r = w * 0.32
+    if ch in "●◉⬤":
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fg)
+    elif ch in "○◯":
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=fg, width=lw)
+    elif ch in "■◼":
+        d.rectangle([cx - r, cy - r, cx + r, cy + r], fill=fg)
+    elif ch in "▶►▸":
+        d.polygon([(cx - r, cy - r * 1.2), (cx + r * 1.1, cy), (cx - r, cy + r * 1.2)], fill=fg)
+    elif ch in "◀◄◂":
+        d.polygon([(cx + r, cy - r * 1.2), (cx - r * 1.1, cy), (cx + r, cy + r * 1.2)], fill=fg)
+    elif ch in "▲":
+        d.polygon([(cx - r * 1.2, cy + r), (cx, cy - r * 1.1), (cx + r * 1.2, cy + r)], fill=fg)
+    elif ch in "▼":
+        d.polygon([(cx - r * 1.2, cy - r), (cx, cy + r * 1.1), (cx + r * 1.2, cy - r)], fill=fg)
+    elif ch in "→←↑↓":
+        a = w * 0.42
+        (x0, y0), (x1, y1) = {"→": ((cx - a, cy), (cx + a, cy)), "←": ((cx + a, cy), (cx - a, cy)),
+                              "↑": ((cx, cy + a), (cx, cy - a)), "↓": ((cx, cy - a), (cx, cy + a))}[ch]
+        d.line([(x0, y0), (x1, y1)], fill=fg, width=lw)
+        ux, uy = (x1 - x0) / (2 * a), (y1 - y0) / (2 * a)
+        hd = w * 0.28
+        d.line([(x1, y1), (x1 - hd * (ux - uy), y1 - hd * (uy + ux))], fill=fg, width=lw)
+        d.line([(x1, y1), (x1 - hd * (ux + uy), y1 - hd * (uy - ux))], fill=fg, width=lw)
+    elif ch == "↳":
+        d.line([(cx - r, cy - r * 1.6), (cx - r, cy + r * 0.6), (cx + r * 1.3, cy + r * 0.6)], fill=fg, width=lw)
+        d.line([(cx + r * 1.3, cy + r * 0.6), (cx + r * 0.5, cy - r * 0.2)], fill=fg, width=lw)
+        d.line([(cx + r * 1.3, cy + r * 0.6), (cx + r * 0.5, cy + r * 1.4)], fill=fg, width=lw)
+    elif ch in "✓✔":
+        d.line([(cx - r * 1.2, cy), (cx - r * 0.3, cy + r), (cx + r * 1.3, cy - r * 1.2)], fill=fg, width=lw + 1)
+    elif ch in "✗✘✕×":
+        d.line([(cx - r, cy - r), (cx + r, cy + r)], fill=fg, width=lw + 1)
+        d.line([(cx - r, cy + r), (cx + r, cy - r)], fill=fg, width=lw + 1)
+    else:
+        return False
+    return True
+
+
 def key_sequence(spec: str) -> str:
     parts = spec.split("+")
     if len(parts) == 2 and parts[0] in ("Control", "Ctrl") and len(parts[1]) == 1:
@@ -267,13 +350,24 @@ class TerminalRecorder(Recorder):
                 if bg != BG:
                     d.rectangle([px, py, px + self.cell_w, py + self.cell_h], fill=bg)
                 if ch.data.strip():
-                    d.text((px, py + self.cell_h * 0.12), ch.data, font=self.font_bold if ch.bold else self.font, fill=fg)
+                    font = self.font_bold if ch.bold else self.font
+                    if not self._has_glyph(font, ch.data) and draw_symbol(d, ch.data, px, py, self.cell_w, self.cell_h, fg, ch.bold):
+                        continue
+                    d.text((px, py + self.cell_h * 0.12), ch.data, font=font, fill=fg)
         c = self.screen.cursor
         if not c.hidden:
             px = self.pad_x + c.x * self.cell_w
             py = self.pad_y + c.y * self.cell_h
             d.rectangle([px, py + 2, px + self.cell_w - 1, py + self.cell_h - 2], fill=(251, 101, 30))
         return img
+
+    def _has_glyph(self, font: ImageFont.FreeTypeFont, ch: str) -> bool:
+        """Whether the font draws ``ch`` (the bundled subset has no box drawing, ●, →, ✓…)."""
+        cache = self.__dict__.setdefault("_glyphs", {})
+        key = (id(font), ch)
+        if key not in cache:
+            cache[key] = ord(ch) < 0x2190 or _glyph_bitmap(font, ch) != _glyph_bitmap(font, "\ue000")
+        return cache[key]
 
     def _push_frame(self) -> None:
         out = io.BytesIO()
