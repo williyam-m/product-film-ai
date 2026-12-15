@@ -19,10 +19,15 @@ the server voiced and rendered it. [How it was made](docs/film/README.md).*
 
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
-- [Connect your coding agent](#connect-your-coding-agent)
+- [Setup guide, start to finish](#setup-guide-start-to-finish)
+  - [1. Requirements](#1-requirements)
+  - [2. Start the server](#2-start-the-server)
+  - [3. Install the `pfa` CLI and MCP server](#3-install-the-pfa-cli-and-mcp-server)
+  - [4. Connect your coding agent](#4-connect-your-coding-agent)
+  - [5. Check the setup](#5-check-the-setup)
 - [Record your first film](#record-your-first-film)
+- [Demo walkthroughs](#demo-walkthroughs)
 - [Features](#features)
-- [product-film-ai and tday.com](#product-film-ai-and-tdaycom)
 - [Architecture](#architecture)
 - [Documentation](#documentation)
 - [Contributing](#contributing) · [Security](#security) · [License](#license)
@@ -50,41 +55,183 @@ Everything runs on your own machine. There is no account, no token and no sign-i
 ```bash
 git clone https://github.com/williyam-m/product-film-ai.git
 cd product-film-ai
+scripts/local.sh                                   # terminal 1: server + web app on :8010
+```
+
+```bash
+source .venv/bin/activate                          # terminal 2: the `pfa` CLI local.sh installed
+pfa install-browser
+pfa install --client claude                        # or vscode, cursor, codex (repeat --client for several)
+```
+
+Reload your agent's MCP servers and ask it: *"Use product-film-ai to record a film of the feature
+I just built."* The [setup guide](#setup-guide-start-to-finish) below walks through every step and
+every agent, and the [demo walkthroughs](#demo-walkthroughs) show how to film a whole product or a
+single feature.
+
+## Setup guide, start to finish
+
+### 1. Requirements
+
+| Need                    | Why                                          | Install                                                                  |
+| ----------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| Python 3.11+            | Server and the `pfa` CLI                   | `brew install python@3.12` / your package manager                      |
+| ffmpeg                  | Recording and rendering                      | `brew install ffmpeg` / `apt install ffmpeg`                         |
+| Node 18+                | Builds the web app once (and Electron demos) | `brew install node`                                                    |
+| A coding agent          | Writes the script and drives the app         | Claude Code, GitHub Copilot in VS Code, Cursor, Codex or the Copilot CLI |
+| Optional: `espeak-ng` | Offline narrator fallback                    | `brew install espeak-ng`                                               |
+
+### 2. Start the server
+
+```bash
+git clone https://github.com/williyam-m/product-film-ai.git
+cd product-film-ai
 scripts/local.sh
 ```
 
-That starts the server, the render engine and the web app on <http://localhost:8010> in one
-process (SQLite, no Docker, Redis or Temporal). It needs Python 3.11+, ffmpeg and Node.
+On the first run it creates `.venv`, installs the server and the agent package, builds the web
+app, and then serves the web app and API at [http://localhost:8010](http://localhost:8010) in one
+process (SQLite, inline renders, no Docker, Redis or Temporal). Data lives in `server/var`. Leave
+this terminal open.
 
-Then make a film of any product from its own folder:
+- Another port: `PFA_PORT=8099 scripts/local.sh`, then `export PFA_API_URL=http://localhost:8099`
+  wherever you run `pfa`.
+- A team server with Postgres, Temporal, Celery, RabbitMQ and Redis: see
+  [docs/self-hosting.md](docs/self-hosting.md). Everything below works the same way against it;
+  pass `--api-url https://films.example.com` to `pfa install` and sign in with `pfa login`.
+
+### 3. Install the `pfa` CLI and MCP server
+
+Pick **one** of these, on the machine where you build your product.
+
+**A. Same machine as the checkout (simplest).** `scripts/local.sh` already installed `pfa` into
+`.venv`:
 
 ```bash
+source /path/to/product-film-ai/.venv/bin/activate
+pfa install-browser          # Chromium for the web recorder
+```
+
+**B. The installer served by your server** (pipx or `~/.pfa/venv`, works on any machine that can
+reach the server):
+
+```bash
+curl -fsSL http://localhost:8010/install.sh | bash
+```
+
+It installs `pfa`, Chromium, and runs `pfa install` for every agent it finds. Skip to step 5.
+
+**C. Editable install into a venv of your own:**
+
+```bash
+python3 -m venv ~/.pfa/venv && source ~/.pfa/venv/bin/activate
+pip install -e "/path/to/product-film-ai/agent[agent]"
+pfa install-browser
+```
+
+### 4. Connect your coding agent
+
+`pfa install` saves the server address in `~/.pfa` and adds a stdio MCP server named
+`product-film-ai` (it runs `python -m pfa serve`) to your agents. With no `--client`, it sets up
+every agent it detects. With `--client`, it sets up only the ones you name:
+
+```bash
+pfa install                                    # every agent found on this machine
+pfa install --client claude                    # Claude Code only
+pfa install --client vscode --client cursor    # several at once
+pfa install --client vscode --project .        # write .vscode/mcp.json and .cursor/mcp.json into this repo
+pfa install --print                            # only print the config for any MCP client
+pfa install --client none                      # save the server address, touch no agent config
+pfa install --api-url https://films.example.com --client codex   # point at a team server
+```
+
+| Agent                     | Command                         | What it writes                                                                       | Slash command                                    |
+| ------------------------- | ------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Claude Code               | `pfa install --client claude` | `claude mcp add product-film-ai --scope user`                                      | `/mcp__product-film-ai__record_film`           |
+| GitHub Copilot in VS Code | `pfa install --client vscode` | `mcp.json` in the VS Code user folder (or `.vscode/mcp.json` with `--project`) | `/mcp.product-film-ai.record_film`             |
+| Cursor                    | `pfa install --client cursor` | `~/.cursor/mcp.json` (or `.cursor/mcp.json` with `--project`)                  | Plain words, or paste `pfa prompt record_film` |
+| Codex                     | `pfa install --client codex`  | `[mcp_servers.product-film-ai]` in `~/.codex/config.toml`                        | Plain words                                      |
+| GitHub Copilot CLI        | Nothing to install              | Uses the shell route (`pfa call`)                                                  | `pfa record --run copilot`                     |
+| Any other MCP client      | `pfa install --print`         | Copy the printed stdio config                                                        | Depends on the client                            |
+| Agents without MCP        | Nothing to install              | Uses the shell route (`pfa call`)                                                  | Paste the `pfa record` prompt                  |
+
+#### Claude Code
+
+```bash
+pfa install --client claude
+claude mcp list                     # product-film-ai should be listed
+cd /path/to/your-product && claude
+```
+
+In the session, `/mcp` shows the server and its tools. Then type
+`/mcp__product-film-ai__record_film` or ask in plain words. To start Claude Code with the prompt
+already filled in: `pfa prompt record_film --feature "CSV export" --run claude`.
+
+#### GitHub Copilot in VS Code
+
+```bash
+pfa install --client vscode                 # for you, in every workspace
+pfa install --client vscode --project .     # or: for everyone who opens this repo
+```
+
+1. Reload VS Code (**Developer: Reload Window**), then run **MCP: List Servers** and start
+   `product-film-ai` if it is not running.
+2. Open Copilot Chat and switch to **Agent** mode. The tools picker shows the `film_*` tools.
+3. Type `/mcp.product-film-ai.record_film` or ask in plain words.
+
+#### Cursor
+
+```bash
+pfa install --client cursor                 # or add --project . for a repo-level config
+```
+
+1. Open **Cursor Settings → MCP** (Tools & Integrations) and check that `product-film-ai` is
+   enabled and shows its tools.
+2. Open the chat in **Agent** mode and ask in plain words, or paste a prompt:
+   `pfa prompt record_film --feature "CSV export" --copy`.
+
+#### Codex
+
+```bash
+pfa install --client codex
 cd /path/to/your-product
-pfa features add "Create an invoice" --routes /invoices/new
-pfa record --missing --run claude      # or paste the prompt from `pfa record` into any coding agent
-pfa films download <film_id> --to ~/Desktop/demo
+codex "Use product-film-ai to record a narrated film of the CSV export."
 ```
 
-The full Docker Compose stack (Postgres, Temporal, Celery, RabbitMQ, Redis) is in
-[docs/self-hosting.md](docs/self-hosting.md).
+Inside a Codex session, `/mcp` lists the server. For an unattended run:
+`codex exec --full-auto "<prompt>"`.
 
-## Connect your coding agent
+#### GitHub Copilot CLI and agents without MCP
+
+Any agent that can run shell commands uses the same tools through `pfa call`. The prompts that
+`pfa record` and `pfa prompt` produce already explain that route, so the agent needs no setup:
 
 ```bash
-pip install -e "./agent[agent]" && pfa install-browser && pfa install
+pfa record --feature feat_123 --run copilot        # starts `copilot -p "<prompt>"`
+pfa prompt record_film --feature "CSV export" --copy   # or paste it into any agent
 ```
 
-It installs the `pfa` CLI and MCP server (the build that matches your server), Chromium for the
-recorder, and adds the `product-film-ai` MCP server to every coding agent it finds: Claude Code,
-GitHub Copilot in VS Code, Cursor and Codex. `pfa install --print` shows the setup for any other
-MCP client, and `pfa doctor` checks the result.
+To try the shell route by hand: `pfa tools`, then `pfa call film_check '{"kind": "web"}'`.
 
-Details for each agent, the slash commands and the shell route for agents without MCP are in
-[docs/coding-agents.md](docs/coding-agents.md).
+#### Any other MCP client
+
+`pfa install --print` prints the stdio command and ready-made JSON and TOML snippets. Add a
+server named `product-film-ai` that runs that command, then reload the client.
+
+### 5. Check the setup
+
+```bash
+pfa doctor
+```
+
+Every required row should say `ok`: Python, ffmpeg, Chromium and the server (local mode needs no
+token). If your agent does not show the tools, reload its MCP servers and compare its config
+with `pfa install --print`. More fixes are in
+[docs/coding-agents.md](docs/coding-agents.md#troubleshooting).
 
 ## Record your first film
 
-Reload your agent's MCP servers, then ask:
+Open your agent **in the product's own folder** and ask:
 
 ```text
 Use product-film-ai to record a narrated film of the feature I just built.
@@ -93,14 +240,129 @@ Use product-film-ai to record a narrated film of the feature I just built.
 Or use a slash command: `/mcp__product-film-ai__record_film` in Claude Code,
 `/mcp.product-film-ai.record_film` in VS Code. The other three are `films_needed` (features
 without a film and films that went out of date), `docs_films` (the films your docs need, with
-the embeds put into the docs) and `launch_posts`.
+the embeds put into the docs) and `launch_posts`. `pfa prompts` lists them all.
 
-The agent shows you what the safety check found and waits for your OK if anything needs it.
-The film appears on the Films page of the web app a minute or two after the upload.
+What happens next:
+
+1. `film_check` runs the read-only safety check. The agent shows you the result and waits for
+   your OK if anything needs it.
+2. The agent starts a demo instance of your app on a free port with made-up data.
+3. `film_start` and a few `film_beat` calls record the film, one narrated line at a time.
+4. `film_review` scans for secrets and writes a local review page. Only a clean take gets the
+   confirmation code `film_upload` needs.
+5. The film appears on the **Films** page at [http://localhost:8010](http://localhost:8010) a
+   minute or two after the upload. `pfa activity` shows what each agent is doing meanwhile.
+
+## Demo walkthroughs
+
+### Demo the whole product (a product tour)
+
+The repo ships **Acme Invoices** (`examples/acme-invoices`), a small web app with an in-memory
+API, so you can try the whole flow before pointing it at your own product.
+
+```bash
+# terminal 3: the demo app
+cd /path/to/product-film-ai
+ACME_DEMO_PASSWORD=pick-one python3 examples/acme-invoices/serve.py --port 5199
+```
+
+Then export the same password in the shell you start your agent from (`export ACME_DEMO_PASSWORD=pick-one`), open the agent in the product-film-ai folder and ask:
+
+```text
+Use product-film-ai to record a 60-second product tour of Acme Invoices
+(examples/acme-invoices, running on http://localhost:5199). Sign in off camera with the
+Password field and $env:ACME_DEMO_PASSWORD. Show the invoice list, create an invoice for
+Northwind Traders, send it, and end on the payment link. Show app.acme.test in the address bar.
+```
+
+For **your own product**, describe the tour in the same way: which flows, in what order, what to
+end on, and how to start the app (or let the agent read the README). The agent saves how it
+started the app with `film_app_note_save`, so the next film starts the same way.
+
+### Demo a single feature
+
+Register the feature once, then record it from any agent:
+
+```bash
+cd /path/to/your-product
+pfa features add "Create an invoice" --routes /invoices/new   # prints feat_…
+pfa record --feature feat_123 --run claude    # or --run codex / --run copilot
+pfa record --feature feat_123 --copy          # or copy the prompt and paste it into VS Code or Cursor
+```
+
+Or skip the registration and ask in chat:
+
+```text
+Record a film of the new CSV export, 30 seconds, ending on the downloaded file.
+```
+
+To film every feature that has no film yet: `pfa record --missing --run claude`, or the
+`films_needed` slash command.
+
+### Demo a desktop app or a terminal tool
+
+```bash
+cd examples/acme-desktop && npm install       # the Electron example, Acme Tasks
+```
+
+```text
+Use product-film-ai to record a desktop film of Acme Tasks (Electron app in examples/acme-desktop):
+add a task to Today and mark it done.
+```
+
+```text
+Use product-film-ai to record a terminal film: run `pfa films` and `pfa features` in this repo
+and explain what each shows.
+```
+
+### Before and after a change
+
+```text
+Use product-film-ai to record a before-and-after film of the new checkout: the old flow on main,
+then the new one on this branch.
+```
+
+The agent films the other branch in a throwaway worktree (`film_worktree`).
+
+### Docs films and launch posts
+
+```bash
+pfa docs                       # connected docs, sections that need a film
+pfa record --docs --run claude # record every docs film the docs need
+pfa docs embeds --format mdx   # the embed to paste under each heading
+```
+
+Or use the `docs_films` and `launch_posts` slash commands. Posts land as drafts on the launch
+planner (`pfa posts`).
+
+### Hands-free: runners and pull requests
+
+```bash
+cd /path/to/your-product && pfa runner            # records queued jobs with the local agent
+pfa jobs record --feature feat_123 --follow       # from anywhere: ask a runner for a film
+```
+
+Films of merged pull requests come from the [GitHub Action](github-action/README.md). See
+[docs/coding-agents.md](docs/coding-agents.md#runners-films-with-nobody-at-the-keyboard).
+
+### After the film
+
+```bash
+pfa films                                         # every film
+pfa films show <film>                             # the studio view
+pfa films edit <film> --say b2="A sharper line." --watch   # rewrite a line, re-render
+pfa films share <film> --copy                     # share link, embed and Markdown
+pfa films download <film> --to ~/Desktop/demo     # MP4 (--what for clip, GIF, poster, captions)
+pfa comments add <film> "Zoom in on the total" --at 0:12   # sent to the agent for a new take
+```
+
+Everything here is also in the web app at [http://localhost:8010](http://localhost:8010). Every
+command is listed in [docs/terminal.md](docs/terminal.md).
 
 ## Features
 
 **Recording, by the coding agent you already use**
+
 - Web apps in headless Chromium, Electron desktop apps (with the repo's own Electron and a
   throwaway profile, or attached to an app you started) and terminal tools in a real shell.
 - The agent writes the script and the steps (click, type, select, press, drag, upload, scroll…);
@@ -114,6 +376,7 @@ The film appears on the Films page of the web app a minute or two after the uplo
   `--json` for scripts ([docs/terminal.md](docs/terminal.md)).
 
 **Finishing**
+
 - Neural narrator voices (Microsoft Edge voices, with `espeak-ng` as a fallback), burned-in
   captions plus WebVTT captions and chapters.
 - Smooth cursor, clicks, auto zoom and pan, highlights, callouts, key caps, chapters, title and
@@ -125,6 +388,7 @@ The film appears on the Films page of the web app a minute or two after the uplo
 - Every film comes with an MP4, a poster, a 4:5 social clip of up to 30 seconds and a preview GIF.
 
 **The studio and the team**
+
 - Rewrite any line, caption, callout or chapter, hide beats, change the voice, music or frame,
   and render a new cut (only the changed lines are voiced again). Every cut is a version you can
   publish.
@@ -133,6 +397,7 @@ The film appears on the Films page of the web app a minute or two after the uplo
 - Workspaces, owner, editor and viewer roles, invites, and tokens scoped to what they do.
 
 **Sharing and docs**
+
 - Share pages, embeds, private, unlisted or public films, oEmbed and an `/unfurl` endpoint for
   apps that turn pasted links into players, Markdown for READMEs and pull requests, view, play
   and completion stats.
@@ -142,6 +407,7 @@ The film appears on the Films page of the web app a minute or two after the uplo
   each platform's own form, or one `embed.js` script tag places every player under its heading.
 
 **Keeping films current**
+
 - Films watch the code they show: a GitHub push to a watched path, or a docs section that
   changed (docs are read again every day), flags the film out of date. The agent checks the
   change with `film_changes` and either records a new take or marks the film still accurate.
@@ -151,41 +417,19 @@ The film appears on the Films page of the web app a minute or two after the uplo
   requests through the [GitHub Action](github-action/README.md) or a webhook.
 
 **Launching**
+
 - Agents write launch posts for X, LinkedIn, Bluesky and Mastodon from what they know of the
   feature; your team edits and schedules them on the launch planner, and they go out through a
   webhook (Zapier, Make, n8n, Buffer) with the social clip. A Slack-compatible webhook announces
   every finished film.
 
 **Safe by default**
+
 - A read-only safety check before recording (repo, data, queues, server keys, ports, tools).
 - An outbound guard that blocks the app's writes to anything off the machine while filming,
   persona swaps for your name, email, user and host name, secrets typed off camera from
   `$env:NAME`, and a secret scan of every line, step and the text on screen, on your machine and
   again on the server. See [SECURITY.md](SECURITY.md).
-
-## product-film-ai and tday.com
-
-product-film-ai is an open-source alternative to [tday.com](https://tday.com). The same idea
-(paste one prompt, your coding agent records, the service finishes the film) with your own server
-and the model you already pay for.
-
-| tday.com | product-film-ai |
-|---|---|
-| One prompt in Claude Code, Cursor, Codex or any MCP client | The same, plus GitHub Copilot in VS Code set up by the installer, MCP slash commands, and a shell route for agents without MCP |
-| Agent sign-up through `skill.md` | `/skill.md` sign-up with an emailed code or an Approve link, and `pfa login` device sign-in |
-| Web apps, desktop apps, terminal | Web apps, Electron desktop apps, terminal tools |
-| Narrated, captioned lines | Lines written by your agent, neural voices, burned-in and WebVTT captions |
-| Zoom, cursor, callouts, your brand | Auto zoom, smooth cursor, clicks, highlights, callouts, key caps, chapters, cards, frames, brand read from your website |
-| Say the lines yourself | The booth: teleprompter, your voice line by line, optional camera |
-| Change anything after | The studio: lines, captions, callouts, chapters, hidden beats, look, versions |
-| Docs embeds | Docs crawler, section-anchored embeds in each platform's form, `embed.js` auto-placement |
-| Flags stale demos | Watched code paths, daily docs re-reads, `film_changes` / `film_still_accurate`, auto-refresh on runners |
-| Release demos, demos from anywhere | Films of merged pull requests (GitHub Action or webhook), runners |
-| Share links, private team demos, pasted-link players | Share pages, embeds, private, unlisted and public films, oEmbed, `/unfurl` |
-| Secrets blocked, records on your machine | Safety check, outbound guard, persona swaps, secret scan on both ends, local review page and confirmation code |
-| Hosted, priced by saved demos | Apache-2.0 and self-hosted, with no limit on films |
-| | Comments the coding agent answers with a new take; launch posts written by the agent |
-| iPhone and Android, a Mac screen recorder | Not yet. Contributions welcome |
 
 ## Architecture
 
@@ -216,17 +460,17 @@ More in [docs/architecture.md](docs/architecture.md).
 
 ## Documentation
 
-| | |
-|---|---|
-| [Self-hosting](docs/self-hosting.md) | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling |
-| [Coding agents](docs/coding-agents.md) | Each agent's setup, slash commands, the recording flow, the shell route, runners |
-| [The terminal](docs/terminal.md) | Every web app page and MCP tool as a `pfa` command, Super mode output, `--json` for scripts |
-| [Architecture](docs/architecture.md) | Components, the render pipeline, background jobs, data model |
-| [HTTP API](docs/api.md) | Authentication, tokens and roles, every endpoint, errors |
-| [Development](docs/development.md) | Running the stack natively, tests, lint, end-to-end checks |
-| [The `pfa` agent](agent/README.md) | The CLI and MCP server |
-| [GitHub Action](github-action/README.md) | A film of every merged pull request |
-| [Security](SECURITY.md) | What leaves your machine, safeguards, reporting a vulnerability |
+|                                         |                                                                                                 |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Self-hosting](docs/self-hosting.md)     | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling                         |
+| [Coding agents](docs/coding-agents.md)   | Each agent's setup, slash commands, the recording flow, the shell route, runners                |
+| [The terminal](docs/terminal.md)         | Every web app page and MCP tool as a `pfa` command, Super mode output, `--json` for scripts |
+| [Architecture](docs/architecture.md)     | Components, the render pipeline, background jobs, data model                                    |
+| [HTTP API](docs/api.md)                  | Authentication, tokens and roles, every endpoint, errors                                        |
+| [Development](docs/development.md)       | Running the stack natively, tests, lint, end-to-end checks                                      |
+| [The `pfa` agent](agent/README.md)     | The CLI and MCP server                                                                          |
+| [GitHub Action](github-action/README.md) | A film of every merged pull request                                                             |
+| [Security](SECURITY.md)                  | What leaves your machine, safeguards, reporting a vulnerability                                 |
 
 Coding agents read [`/skill.md`](docs/agents/skill.md) and [`/llms.txt`](docs/agents/llms.txt)
 from your server.
