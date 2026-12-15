@@ -98,7 +98,7 @@ manifest. A NUL character (`%00`) in the address is `400 invalid`.
 | `PATCH /members/{id}` | Owners: `{role}`. |
 | `DELETE /members/{id}` | Owners remove someone; anyone can remove themselves (leave). Their tokens in the workspace are revoked. |
 | `GET, POST /brands` | Brands. `POST {name, website?, …}`; a website is read for its logo, colours and fonts in the background. |
-| `GET, PATCH, DELETE /brands/{id}` | One brand: `name, website, colors, fonts, style` (film defaults), `badge, repo_remotes, notify_webhook_url, post_webhook_url, auto_refresh` (`off`, `docs`, `all`), `auto_refresh_publish, pr_films`; read-only `embed_key, read_status`. Owners and editors also get `github_webhook_secret`. `PATCH` takes JSON or multipart with a `logo` file. A workspace keeps one brand. |
+| `GET, PATCH, DELETE /brands/{id}` | One brand: `name, website, colors, fonts, locked, style` (film defaults); `colors`/`fonts` changed by hand are added to `locked` (`colors.primary`, `fonts.heading`…) so nothing learned replaces them, and sending `locked` sets it exactly. Read-only `look` (what films are cut in, with `sources`: `you`, `app`, `website`, `default`) and `learned_look` (read from the product while recording), `badge, repo_remotes, notify_webhook_url, post_webhook_url, auto_refresh` (`off`, `docs`, `all`), `auto_refresh_publish, pr_films`; read-only `embed_key, read_status`. Owners and editors also get `github_webhook_secret`. `PATCH` takes JSON or multipart with a `logo` file. A workspace keeps one brand. |
 | `POST /brands/{id}/read` | Read the website again (202). |
 
 `style` keys: `voice` (an Edge voice id or `none`), `music` (`calm`, `upbeat`, `focus`, `none`),

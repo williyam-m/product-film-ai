@@ -285,6 +285,12 @@ class Toolbox:
             f"Recording started: a {sess.kind} film \"{sess.title}\".",
             f"Persona: {sess.persona_swaps} swap(s) on screen. Outbound guard: {guard}.",
         ]
+        if sess.look:
+            lk = sess.look
+            parts = [f"{k} {lk[k]}" for k in ("primary", "accent", "background", "text") if lk.get(k)]
+            parts += [f"{k.replace('_font', '')} font {lk[k]}" for k in ("heading_font", "body_font") if lk.get(k)]
+            lines.append("Product look learned (the cards and captions follow it unless the brand sets its own): "
+                         + ", ".join(parts) + ".")
         lines += [f"Warning: {w}" for w in warnings]
         lines.append("Now record one film_beat per narrated line. The picture is the screen as the first beat will start.")
         return "\n".join(lines), shot

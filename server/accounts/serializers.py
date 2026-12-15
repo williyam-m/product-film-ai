@@ -5,20 +5,23 @@ from rest_framework import serializers
 from .models import ApiToken, Brand, Membership, Workspace, default_style
 
 HEX = r"^#[0-9a-fA-F]{6}$"
+FONT_NAME = r"^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,59}$"
 
 
 class BrandSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
+    look = serializers.SerializerMethodField()
     style = serializers.JSONField(required=False)
+    locked = serializers.JSONField(required=False)
 
     class Meta:
         model = Brand
         fields = [
-            "id", "name", "website", "logo_url", "colors", "fonts", "style", "badge", "repo_remotes",
-            "notify_webhook_url", "post_webhook_url", "auto_refresh", "auto_refresh_publish", "pr_films", "embed_key",
-            "read_status", "read_error", "created_at",
+            "id", "name", "website", "logo_url", "colors", "fonts", "locked", "learned_look", "look", "style", "badge",
+            "repo_remotes", "notify_webhook_url", "post_webhook_url", "auto_refresh", "auto_refresh_publish", "pr_films",
+            "embed_key", "read_status", "read_error", "created_at",
         ]
-        read_only_fields = ["id", "logo_url", "embed_key", "read_status", "read_error", "created_at"]
+        read_only_fields = ["id", "logo_url", "learned_look", "look", "embed_key", "read_status", "read_error", "created_at"]
 
     def get_logo_url(self, obj: Brand) -> str | None:
         return obj.logo.url if obj.logo else None
@@ -49,6 +52,26 @@ class BrandSerializer(serializers.ModelSerializer):
         except DRFValidationError as exc:
             raise serializers.ValidationError(exc.detail.get("style") if isinstance(exc.detail, dict) else exc.detail)
         return value
+
+    def validate_fonts(self, value):
+        import re
+
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("fonts must be an object.")
+        for k, v in value.items():
+            if k not in ("heading", "body") or not isinstance(v, str) or not re.match(FONT_NAME, v.strip()):
+                raise serializers.ValidationError(f"fonts.{k} must be heading or body, a font family name such as \"DM Sans\".")
+        return {k: v.strip() for k, v in value.items()}
+
+    def validate_locked(self, value):
+        from rendering.brand_look import LOCKABLE
+
+        if not isinstance(value, list) or not all(isinstance(v, str) and v in LOCKABLE for v in value):
+            raise serializers.ValidationError(f"locked is a list of: {', '.join(LOCKABLE)}.")
+        return sorted(set(value))
+
+    def get_look(self, obj: Brand) -> dict:
+        return obj.resolved_look()
 
     def validate_repo_remotes(self, value):
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):

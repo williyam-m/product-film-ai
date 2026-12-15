@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, MUSIC, VOICES, type Brand as BrandT, type FilmStyle, type Runner } from "../api";
+import { api, MUSIC, VOICES, type Brand as BrandT, type FilmStyle, type LookSource, type Runner } from "../api";
 import FrameSelect from "../components/FrameSelect";
 import { copy, useInterval, useLoad, useSession } from "../hooks";
+
+const SOURCE: Record<LookSource, string> = {
+  you: "set by you",
+  app: "from your product",
+  website: "from your website",
+  default: "default",
+};
 
 export default function Brand() {
   const { me, brand, refresh, toast } = useSession();
@@ -19,6 +26,15 @@ export default function Brand() {
   const st = b.style;
   const setStyle = (p: Partial<FilmStyle>) => setB({ ...b, style: { ...st, ...p } });
   const noRunner = runners.data?.length === 0;
+  const locked = b.locked ?? [];
+  const isLocked = (key: string) => locked.includes(key);
+  // What films are cut in: a value set by hand, else what was learned from the product or website.
+  const shown = (section: "colors" | "fonts", k: string): string =>
+    isLocked(`${section}.${k}`) ? (b[section] as Record<string, string>)[k] : ((b.look?.[section] as Record<string, string> | undefined)?.[k] ?? (b[section] as Record<string, string>)[k]);
+  const source = (key: string): string => (isLocked(key) ? SOURCE.you : SOURCE[b.look?.sources[key] ?? "default"]);
+  const setLook = (section: "colors" | "fonts", k: string, v: string) =>
+    setB({ ...b, [section]: { ...b[section], [k]: v }, locked: Array.from(new Set([...locked, `${section}.${k}`])) });
+  const unlock = (key: string) => setB({ ...b, locked: locked.filter((x) => x !== key) });
 
   const save = async () => {
     setError(null);
@@ -26,7 +42,7 @@ export default function Brand() {
       await api(`brands/${b.id}`, {
         method: "PATCH",
         body: {
-          name: b.name, website: b.website, colors: b.colors, style: b.style, badge: b.badge, repo_remotes: b.repo_remotes,
+          name: b.name, website: b.website, colors: b.colors, fonts: b.fonts, locked, style: b.style, badge: b.badge, repo_remotes: b.repo_remotes,
           notify_webhook_url: b.notify_webhook_url, post_webhook_url: b.post_webhook_url,
           auto_refresh: b.auto_refresh, auto_refresh_publish: b.auto_refresh_publish, pr_films: b.pr_films,
         },
@@ -52,7 +68,7 @@ export default function Brand() {
   return (
     <div>
       <div className="page-head">
-        <div><h1>Brand & look</h1><p>Every film is cut in your brand. We read your logo, colours and fonts from your website; adjust anything.</p></div>
+        <div><h1>Brand & look</h1><p>Every film is cut in your brand. We learn your colours and fonts from your product while it records, and from your website; anything you set here wins.</p></div>
         <button className="btn primary" onClick={save}>Save</button>
       </div>
       {error && <div className="notice err" style={{ marginBottom: 12 }}>{error}</div>}
@@ -71,13 +87,24 @@ export default function Brand() {
           </div>
           <div className="grid2">
             {(["primary", "accent", "background", "text"] as const).map((k) => (
-              <label key={k} className="field">{k[0].toUpperCase() + k.slice(1)}
-                <div className="row"><input type="color" value={b.colors[k]} onChange={(e) => setB({ ...b, colors: { ...b.colors, [k]: e.target.value } })} aria-label={`${k} colour`} />
-                  <input className="input mono" value={b.colors[k]} onChange={(e) => setB({ ...b, colors: { ...b.colors, [k]: e.target.value } })} /></div>
-              </label>
+              <div key={k} className="field">
+                <label htmlFor={`color-${k}`}>{k[0].toUpperCase() + k.slice(1)}</label>
+                <div className="row"><input type="color" value={shown("colors", k)} onChange={(e) => setLook("colors", k, e.target.value)} aria-label={`${k} colour`} />
+                  <input id={`color-${k}`} className="input mono" value={shown("colors", k)} onChange={(e) => setLook("colors", k, e.target.value)} /></div>
+                <LookSourceLine text={source(`colors.${k}`)} onReset={isLocked(`colors.${k}`) ? () => unlock(`colors.${k}`) : undefined} />
+              </div>
             ))}
           </div>
-          <div className="muted" style={{ fontSize: 13 }}>Fonts on your site: {b.fonts.heading} / {b.fonts.body}</div>
+          <div className="grid2">
+            {(["heading", "body"] as const).map((k) => (
+              <div key={k} className="field">
+                <label htmlFor={`font-${k}`}>{k === "heading" ? "Heading font" : "Body font"}</label>
+                <input id={`font-${k}`} className="input" value={shown("fonts", k)} onChange={(e) => setLook("fonts", k, e.target.value)} placeholder="A Google Fonts family" />
+                <LookSourceLine text={source(`fonts.${k}`)} onReset={isLocked(`fonts.${k}`) ? () => unlock(`fonts.${k}`) : undefined} />
+              </div>
+            ))}
+          </div>
+          <div className="muted" style={{ fontSize: 13 }}>Title cards, captions, callouts and end cards follow these. Fonts load from Google Fonts; a font it does not have falls back to Inter and Source Serif 4.</div>
           <label className="check"><input type="checkbox" checked={b.badge} onChange={(e) => setB({ ...b, badge: e.target.checked })} />“Made with product-film-ai” on the end card</label>
         </div>
 
@@ -142,5 +169,14 @@ export default function Brand() {
         </div>
       </div>
     </div>
+  );
+}
+
+function LookSourceLine({ text, onReset }: { text: string; onReset?: () => void }) {
+  return (
+    <span className="muted" style={{ fontSize: 12 }}>
+      {text}
+      {onReset && <> · <button type="button" className="btn small" style={{ padding: "0 6px" }} onClick={onReset}>Use your product's</button></>}
+    </span>
   );
 }

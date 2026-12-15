@@ -382,7 +382,11 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 - Smooth cursor, clicks, auto zoom and pan, highlights, callouts, key caps, chapters, title and
   end cards, a browser or window frame, generated music beds with ducking, click and key sounds,
   720p or 1080p.
-- Your brand's logo, colours and fonts, read from its website.
+- Your brand's look, learned automatically: while the agent records, `pfa` reads the colours, fonts and
+  button corner radius your app actually renders, and the server sets the title card, captions, callouts
+  and end card in them (fonts fetched from Google Fonts). Your website fills in anything the app did not
+  show. A colour or font you set on the Brand page or with `pfa brand set colors.primary=#… fonts.heading=…`
+  always wins; `pfa brand set unlock=colors.primary` hands it back to what was learned.
 - The booth: read the lines yourself off a teleprompter, with your camera in the corner if you
   like. Your voice replaces the narrator line by line.
 - Every film comes with an MP4, a poster, a 4:5 social clip of up to 30 seconds and a preview GIF.

@@ -104,3 +104,52 @@ async def test_web_take_blocks_outbound_writes(repo: Path, site: str):
         assert m.display_host == "app.acme.test" and m.frame == "browser"
     finally:
         await sm.finish()
+
+
+STYLED = """<!doctype html><html><head><title>Acme</title><style>
+@font-face { font-family: 'Brand Mono'; src: url(/mono.ttf); }
+:root { --brand: #4f46e5; }
+body { margin: 0; background: #f9fafb; color: #111827; font-family: 'Brand Mono', sans-serif; }
+main { padding: 20px; }
+h1 { font-weight: 700; }
+button.primary { background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; }
+a { color: #e8590c; }
+</style></head><body><main><h1>Invoices</h1><button class="primary">New invoice</button>
+<a href="#">Help</a></main><script>document.fonts.load('16px "Brand Mono"');</script></body></html>"""
+
+
+@pytest.fixture
+def styled_site(tmp_path: Path):
+    root = tmp_path / "styled"
+    root.mkdir()
+    (root / "index.html").write_text(STYLED)
+    (root / "mono.ttf").write_bytes((Path(__file__).parents[1] / "pfa" / "assets" / "JetBrainsMono-Regular.ttf").read_bytes())
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(root)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+@pytest.mark.skipif(not chromium_available(), reason="needs Playwright Chromium (pfa install-browser)")
+async def test_a_web_take_learns_the_products_look(repo: Path, styled_site: str):
+    sm = SessionManager()
+    await sm.start({"kind": "web", "title": "New invoice", "repoDir": str(repo), "web": {"appUrl": styled_site}})
+    try:
+        await sm.beat({"say": "Start a new invoice from here.", "payoff": True,
+                       "do": [{"action": "click", "target": {"role": "button", "name": "New invoice"}}]})
+        look = (await sm.review())["manifest"].look
+        assert look is not None
+        assert (look.primary, look.accent, look.background, look.text) == ("#4f46e5", "#e8590c", "#f9fafb", "#111827")
+        assert look.heading_font == "Brand Mono" and look.body_font == "Brand Mono"
+        assert look.heading_weight == 700 and look.radius == 8
+    finally:
+        await sm.finish()
+
+
+async def test_a_terminal_take_has_no_look(repo: Path):
+    sm = SessionManager()
+    sess, _ = await sm.start({"kind": "terminal", "title": "CLI", "repoDir": str(repo), "terminal": {"cwd": str(repo)}})
+    try:
+        assert sess.look == {}
+    finally:
+        await sm.finish()

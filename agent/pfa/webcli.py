@@ -1408,10 +1408,18 @@ def cmd_brand_show(ctx: Ctx, a) -> int:
     t.header(b["name"], "Brand & look", "Every film is cut in your brand. Change anything with `pfa brand set KEY=VALUE`.")
     t.kv([("ID", b["id"]), ("Website", b.get("website")), ("Logo", "yes" if b.get("logo_url") else "none (`pfa brand logo <file>`)"),
           ("Website read", b["read_status"] + (f" · {b['read_error']}" if b.get("read_error") else "")),
-          ("Fonts on your site", f"{b['fonts'].get('heading')} / {b['fonts'].get('body')}"),
           ("End card badge", "on" if b.get("badge") else "off")])
-    t.section("Colours")
-    t.kv([(k.capitalize(), t.swatch(v) + v) for k, v in b["colors"].items()])
+    look = b.get("look") or {"colors": b["colors"], "fonts": b["fonts"], "sources": {}}
+    src = look.get("sources") or {}
+    names = {"you": "set by you", "app": "from your product", "website": "from your website", "default": "default"}
+
+    def where(key: str) -> str:
+        return t.muted(f"  ({names.get(src.get(key, 'default'), src.get(key))})")
+
+    t.section("Colours (what films are cut in)")
+    t.kv([(k.capitalize(), t.swatch(v) + v + where(f"colors.{k}")) for k, v in look["colors"].items()])
+    t.section("Fonts")
+    t.kv([(k.capitalize(), (v or "") + where(f"fonts.{k}")) for k, v in look["fonts"].items()])
     t.section("Film defaults")
     st = b.get("style") or {}
     voice = dict(VOICES).get(st.get("voice"), st.get("voice"))
@@ -1426,6 +1434,7 @@ def cmd_brand_show(ctx: Ctx, a) -> int:
     t.kv([("Repos", ", ".join(b.get("repo_remotes") or [])), ("“Film ready” webhook", b.get("notify_webhook_url")),
           ("Post webhook", b.get("post_webhook_url"))])
     print()
+    print(t.muted("Values you set win over what is learned from your product; `pfa brand set unlock=colors.primary` hands one back."))
     print(t.muted("`pfa brand webhook` prints the GitHub webhook; `pfa brand embed` the docs script tag."))
     return 0
 
@@ -1434,6 +1443,8 @@ def cmd_brand_set(ctx: Ctx, a) -> int:
     brand = ctx.api.get(f"brands/{ctx.brand()['id']}")
     body: dict[str, Any] = {}
     colors = dict(brand["colors"])
+    fonts = dict(brand.get("fonts") or {})
+    locked = set(brand.get("locked") or [])
     style: dict[str, Any] = {}
     for k, v in pairs(a.pairs, "pfa brand set"):
         key = k.replace("-", "_")
@@ -1443,6 +1454,25 @@ def cmd_brand_set(ctx: Ctx, a) -> int:
                 raise CliError("Colours are primary, accent, background and text.")
             colors[c] = v
             body["colors"] = colors
+            locked.add(f"colors.{c}")
+            body["locked"] = sorted(locked)
+        elif key.startswith("fonts.") or key.startswith("font."):
+            f = key.split(".", 1)[1]
+            if f not in ("heading", "body"):
+                raise CliError("Fonts are heading and body.")
+            fonts[f] = v
+            body["fonts"] = fonts
+            locked.add(f"fonts.{f}")
+            body["locked"] = sorted(locked)
+        elif key == "unlock":
+            for item in [x.strip() for x in v.split(",") if x.strip()]:
+                if item == "all":
+                    locked.clear()
+                elif item not in {f"colors.{c}" for c in colors} | {"fonts.heading", "fonts.body"}:
+                    raise CliError("unlock takes colors.<name>, fonts.heading, fonts.body or all.")
+                else:
+                    locked.discard(item)
+            body["locked"] = sorted(locked)
         elif key.startswith("style."):
             s = key.split(".", 1)[1]
             if s not in STYLE_OPTIONS:
@@ -1459,7 +1489,7 @@ def cmd_brand_set(ctx: Ctx, a) -> int:
         elif key in BRAND_FIELDS:
             body[key] = v
         else:
-            raise CliError(f"Unknown brand setting {k!r}. Settings: {', '.join(sorted(BRAND_FIELDS))}, colors.<name>, style.<key>.")
+            raise CliError(f"Unknown brand setting {k!r}. Settings: {', '.join(sorted(BRAND_FIELDS))}, colors.<name>, fonts.<heading|body>, unlock, style.<key>.")
     if style:
         body["style"] = {**(brand.get("style") or {}), **style}
     if not body:
@@ -2005,7 +2035,7 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("--website")
     s = _p(bs, "use", common, "Act for this brand from now on.", cmd_brand_use)
     s.add_argument("brand", help="Brand id or name.")
-    s = _p(bs, "set", common, "Change settings: name, website, colors.primary, style.voice, auto_refresh, pr_films…", cmd_brand_set)
+    s = _p(bs, "set", common, "Change settings: name, website, colors.primary, fonts.heading, unlock=colors.primary, style.voice…", cmd_brand_set)
     s.add_argument("pairs", nargs="+", metavar="KEY=VALUE")
     s = _p(bs, "logo", common, "Upload a logo (PNG, JPEG or WebP).", cmd_brand_logo)
     s.add_argument("file")

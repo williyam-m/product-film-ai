@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -100,6 +101,65 @@ class Cta(_Model):
         return v
 
 
+_HEX6 = re.compile(r"^#[0-9a-f]{6}$")
+_FONT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,59}$")
+
+
+class Look(_Model):
+    """The product's own look, read from the live app while it was recorded.
+
+    The server uses it for everything around the footage (cards, captions, callouts) unless the
+    brand's owner set a value by hand. Every field is optional and a value that does not parse is
+    dropped, never an error: an odd stylesheet must not block a take.
+    """
+
+    primary: str | None = None
+    accent: str | None = None
+    background: str | None = None
+    text: str | None = None
+    heading_font: str | None = None
+    body_font: str | None = None
+    heading_weight: int | None = None
+    radius: float | None = Field(None, description="Corner radius of the app's buttons, CSS pixels.")
+
+    @field_validator("primary", "accent", "background", "text", mode="before")
+    @classmethod
+    def _hex(cls, v):
+        if not isinstance(v, str):
+            return None
+        v = v.strip().lower()
+        return v if _HEX6.match(v) else None
+
+    @field_validator("heading_font", "body_font", mode="before")
+    @classmethod
+    def _font(cls, v):
+        if not isinstance(v, str):
+            return None
+        v = v.strip().strip("'\"").strip()
+        return v if _FONT_NAME.match(v) else None
+
+    @field_validator("heading_weight", mode="before")
+    @classmethod
+    def _weight(cls, v):
+        try:
+            w = int(float(v))
+        except (TypeError, ValueError):
+            return None
+        return w if 100 <= w <= 900 else None
+
+    @field_validator("radius", mode="before")
+    @classmethod
+    def _radius(cls, v):
+        try:
+            r = float(v)
+        except (TypeError, ValueError):
+            return None
+        return round(min(max(r, 0.0), 999.0), 1) if r == r else None  # r == r: not NaN
+
+    def is_empty(self) -> bool:
+        return all(v is None for v in self.model_dump().values())
+
+
 class Viewport(_Model):
     width: int = 1440
     height: int = 900
@@ -134,6 +194,7 @@ class Manifest(_Model):
     app_name: str | None = None
     display_host: str | None = Field(None, description="Host shown in the browser frame's address bar.")
     viewport: Viewport = Field(default_factory=Viewport)
+    look: Look | None = Field(None, description="The product's look, read from the live app.")
     fps: int = 30
     beats: list[Beat] = Field(min_length=1, max_length=MAX_BEATS)
 
@@ -165,8 +226,12 @@ class Manifest(_Model):
         return sum(b.footage_duration for b in self.beats)
 
     def canonical_json(self) -> str:
-        """JSON used for the confirmation code: everything except the code itself."""
-        data = self.model_dump(mode="json", exclude={"confirmation_code"})
+        """JSON used for the confirmation code: everything except the code itself.
+
+        ``look`` is left out too: it only styles the cards, and a server from before it existed
+        drops it on parsing, so signing it would break uploads to that server.
+        """
+        data = self.model_dump(mode="json", exclude={"confirmation_code", "look"})
         return json.dumps(data, sort_keys=True, separators=(",", ":"))
 
     def compute_confirmation_code(self) -> str:

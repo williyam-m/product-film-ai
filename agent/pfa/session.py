@@ -32,6 +32,7 @@ from .manifest import (
     Cta,
     GitInfo,
     GuardStats,
+    Look,
     Manifest,
     Viewport,
     file_sha256,
@@ -71,6 +72,8 @@ class Session:
     review_dir: Path | None = None
     warnings: list[str] = field(default_factory=list)
     check_ran: bool = False
+    look: dict[str, Any] = field(default_factory=dict)
+    look_reads: int = 0
     beat_counter: int = 0
     started_at: float = field(default_factory=time.time)
 
@@ -179,6 +182,7 @@ class SessionManager:
             if host and len(host) >= 3:
                 swaps.append((host, "demo-mac"))
             sess.persona_swaps = await recorder.apply_swaps(swaps) if swaps else 0
+            await _learn_look(sess)
             self.session = sess
             return sess, warnings
 
@@ -248,6 +252,7 @@ class SessionManager:
             )
             rb = RecordedBeat(beat=beat, segment=seg)
             sess.beats.append(rb)
+            await _learn_look(sess)
             sess.reviewed_code = None
             notes = lint_line(say, args.get("caption"), dur)
             return rb, notes
@@ -375,6 +380,7 @@ class SessionManager:
                 app_name=sess.options.get("appName"),
                 display_host=sess.options.get("displayHost") or _display_host(sess),
                 viewport=Viewport(width=vw, height=vh),
+                look=_manifest_look(sess),
                 fps=FPS,
                 beats=beats,
                 checks=checks,
@@ -453,6 +459,31 @@ class SessionManager:
             "repo_changes": changed,
             "review_dir": str(sess.review_dir) if sess.review_dir else None,
         }
+
+
+LOOK_READS = 4  # the start and the first beats; later screens rarely add anything
+
+
+async def _learn_look(sess: Session) -> None:
+    """Read the app's look while it is on screen. The first screen may be a sign-in page with no
+    buttons yet, so later reads fill in what earlier ones missed; a value once found is kept."""
+    if sess.options.get("learnLook") is False or sess.look_reads >= LOOK_READS:
+        return
+    sess.look_reads += 1
+    try:
+        found = await sess.recorder.read_look()
+    except Exception:
+        found = None
+    for k, v in (found or {}).items():
+        if v not in (None, "") and sess.look.get(k) in (None, ""):
+            sess.look[k] = v
+
+
+def _manifest_look(sess: Session) -> Look | None:
+    if not sess.look:
+        return None
+    look = Look.model_validate(sess.look)
+    return None if look.is_empty() else look
 
 
 def _display_host(sess: Session) -> str | None:

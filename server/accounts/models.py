@@ -85,6 +85,13 @@ class Brand(models.Model):
     logo = models.FileField(upload_to="brands/", blank=True)
     colors = models.JSONField(default=default_colors)
     fonts = models.JSONField(default=default_fonts)
+    locked = models.JSONField(
+        default=list, blank=True,
+        help_text="Look values set by hand (colors.primary, fonts.heading...). Nothing learned replaces them.",
+    )
+    learned_look = models.JSONField(
+        default=dict, blank=True, help_text="The product's look as the recorder last read it from the live app.",
+    )
     style = models.JSONField(default=default_style)
     badge = models.BooleanField(default=True, help_text="'Made with product-film-ai' on the end card.")
     repo_remotes = models.JSONField(default=list, blank=True, help_text="Git remotes that map a repo to this brand.")
@@ -121,6 +128,12 @@ class Brand(models.Model):
     @property
     def resolved_style(self) -> dict:
         return {**default_style(), **(self.style or {})}
+
+    def resolved_look(self, take_look: dict | None = None) -> dict:
+        """The colours, fonts and design details films are cut in, with where each came from."""
+        from rendering.brand_look import resolve
+
+        return resolve(self.colors, self.fonts, self.locked, self.learned_look, take_look)
 
 
 class ApiToken(models.Model):

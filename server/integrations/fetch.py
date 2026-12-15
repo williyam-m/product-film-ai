@@ -50,7 +50,9 @@ def get(url: str, timeout: float = 15.0, max_redirects: int = 5) -> httpx.Respon
                     body += chunk
                     if len(body) > MAX_BYTES:
                         raise FetchError("Response too large.")
-                return httpx.Response(r.status_code, headers=r.headers, content=body, request=r.request)
+                # iter_bytes() already decoded gzip/br: drop the encoding headers or httpx decodes it twice.
+                headers = [(k, v) for k, v in r.headers.multi_items() if k.lower() not in ("content-encoding", "content-length")]
+                return httpx.Response(r.status_code, headers=headers, content=body, request=r.request)
     raise FetchError("Too many redirects.")
 
 

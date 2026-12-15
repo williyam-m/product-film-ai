@@ -104,6 +104,10 @@ class Recorder(ABC):
     async def apply_swaps(self, swaps: list[tuple[str, str]], whole_words: bool = True) -> int:
         return 0
 
+    async def read_look(self) -> dict | None:
+        """The app's colours, fonts and corner radius as it renders them, or None (a terminal)."""
+        return None
+
     @property
     def guard_stats(self) -> tuple[int, list[str]]:
         return 0, []

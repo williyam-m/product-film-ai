@@ -239,6 +239,8 @@ PFA_RENDER_BACKEND = os.environ.get("PFA_RENDER_BACKEND", "temporal")
 PFA_TTS = os.environ.get("PFA_TTS", "auto")  # auto | edge | say | espeak | silent
 PFA_RENDER_PARALLELISM = int(os.environ.get("PFA_RENDER_PARALLELISM", "4"))
 PFA_ALLOW_PRIVATE_FETCH = env_bool("PFA_ALLOW_PRIVATE_FETCH", DEBUG)
+# Set the cards and captions in the brand's own fonts, fetched from Google Fonts and cached.
+PFA_BRAND_FONTS = env_bool("PFA_BRAND_FONTS", True)
 
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "product-film-ai <films@localhost>")

@@ -257,13 +257,14 @@ async def film_start(
     data: DataOptions | None = None,
     persona: Persona | None = None,
     headed: bool = False,
+    learnLook: Annotated[bool, Field(description="Read the app's colours, fonts and corner radius so the cards and captions match it (default on).")] = True,
 ) -> Content:
     args = {
         "kind": kind, "title": title, "kicker": kicker, "subtitle": subtitle, "cta": _dump(cta), "appName": appName,
         "web": _dump(web), "electron": _dump(electron), "terminal": _dump(terminal), "featureIds": featureIds,
         "docsSectionIds": docsSectionIds, "filmId": filmId, "requestId": requestId, "brandId": brandId,
         "watchPaths": watchPaths, "repoDir": repoDir, "envFile": envFile, "data": _dump(data), "persona": _dump(persona),
-        "headed": headed,
+        "headed": headed, "learnLook": learnLook,
     }
     if web and web.displayHost:
         args["displayHost"] = web.displayHost

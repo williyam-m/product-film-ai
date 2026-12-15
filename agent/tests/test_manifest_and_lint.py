@@ -96,3 +96,14 @@ def test_lint_warns_when_the_line_outruns_the_footage():
     assert speech_seconds(line) > 4
     assert any("last frame will hold" in n for n in lint_line(line, footage_seconds=1.0))
     assert not any("last frame will hold" in n for n in lint_line(line, footage_seconds=10.0))
+
+
+def test_a_learned_look_keeps_what_parses_and_drops_the_rest():
+    from pfa.manifest import Look
+
+    look = Look.model_validate({"primary": "#2F6FED", "accent": "rgb(1,2,3)", "heading_font": "'DM Sans'",
+                                "body_font": "x;}{", "heading_weight": "700", "radius": "6.25", "extra": 1})
+    assert look.primary == "#2f6fed" and look.accent is None
+    assert look.heading_font == "DM Sans" and look.body_font is None
+    assert look.heading_weight == 700 and look.radius == 6.2
+    assert Look.model_validate({"radius": float("nan"), "heading_weight": 50}).is_empty()

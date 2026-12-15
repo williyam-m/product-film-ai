@@ -89,8 +89,8 @@ def background(look: BrandLook, size: tuple[int, int]) -> Image.Image:
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     t = (xx / w * 0.6 + yy / h * 0.4)[..., None]
     if mode == "dark":
-        a = np.array((22, 20, 15), np.float32)
-        b = np.array(mix((22, 20, 15), look.primary, 0.22), np.float32)
+        a = np.array(look.ink, np.float32)
+        b = np.array(mix(look.ink, look.primary, 0.22), np.float32)
     elif mode == "light":
         a = np.array(look.background, np.float32)
         b = np.array(mix(look.background, (255, 255, 255), 0.6), np.float32)
@@ -223,6 +223,12 @@ def _pill(text: str, f, bg: RGB, fg: RGB, pad_x: float, pad_y: float, radius: fl
     return img
 
 
+def _corner(look: BrandLook, f, pad_y: float, u: float) -> float:
+    """Corner radius of a pill set in ``f``: the app's own button radius when it was read."""
+    asc, desc = f.getmetrics()
+    return look.corner(u, asc + desc + 2 * pad_y)
+
+
 def caption_image(A: Assets, text: str) -> Image.Image:
     if text in A.caption_cache:
         return A.caption_cache[text]
@@ -235,7 +241,7 @@ def caption_image(A: Assets, text: str) -> Image.Image:
     h = int(lh * len(lines) + 30 * u)
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14 * u, fill=(22, 20, 15, 218))
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=A.look.corner(u, h, 14), fill=(*A.look.overlay, 218))
     for i, ln in enumerate(lines):
         lw = f.getlength(ln)
         d.text(((w - lw) / 2, 15 * u + i * lh - 2 * u), ln, font=f, fill=(255, 255, 255))
@@ -281,7 +287,7 @@ def callout_image(A: Assets, text: str) -> Image.Image:
         return A.callout_cache[text]
     u = A.u
     f = font("sans-semibold", int(30 * u))
-    img = _pill(text, f, A.look.primary, on_color(A.look.primary), 22 * u, 12 * u, radius=12 * u)
+    img = _pill(text, f, A.look.primary, on_color(A.look.primary), 22 * u, 12 * u, radius=_corner(A.look, f, 12 * u, u))
     A.callout_cache[text] = img
     return img
 
@@ -292,7 +298,7 @@ def chapter_image(A: Assets, text: str) -> Image.Image:
     u = A.u
     f = font("sans-semibold", int(24 * u))
     label = text.upper()
-    img = _pill(label, f, (22, 20, 15), (255, 255, 255), 18 * u, 9 * u, alpha=225)
+    img = _pill(label, f, A.look.overlay, (255, 255, 255), 18 * u, 9 * u, alpha=225)
     d = ImageDraw.Draw(img)
     d.ellipse([7 * u, img.height / 2 - 4 * u, 15 * u, img.height / 2 + 4 * u], fill=A.look.primary)
     A.chapter_cache[text] = img
@@ -325,7 +331,7 @@ def build_cards(A: Assets) -> None:
     grad = background(look, (W, H)) if look.style.get("background") != "dark" else bg
     A.card_bg = Image.blend(bg, grad, 0.35)
     fg = look.card_text
-    muted = mix(fg, look.card_bg, 0.45)
+    muted = look.muted
 
     layers: list[tuple[Image.Image, tuple[int, int], float]] = []
     y = H * 0.30
@@ -334,7 +340,7 @@ def build_cards(A: Assets) -> None:
         layers.append((logo, (int((W - logo.width) / 2), int(y - logo.height - 40 * u)), 0.0))
     elif A.app_name:
         f = font("sans-bold", int(34 * u))
-        im = _pill(A.app_name, f, look.primary, on_color(look.primary), 20 * u, 10 * u, radius=12 * u)
+        im = _pill(A.app_name, f, look.primary, on_color(look.primary), 20 * u, 10 * u, radius=_corner(look, f, 10 * u, u))
         layers.append((im, (int((W - im.width) / 2), int(y - im.height - 40 * u)), 0.0))
     if A.kicker:
         f = font("sans-bold", int(26 * u))
@@ -344,7 +350,7 @@ def build_cards(A: Assets) -> None:
         d = ImageDraw.Draw(im)
         x = 0.0
         for ch in txt:
-            d.text((x, 0), ch, font=f, fill=look.primary)
+            d.text((x, 0), ch, font=f, fill=look.emphasis)
             x += f.getlength(ch) + 2.5 * u
         layers.append((im, (int((W - im.width) / 2), int(y)), 0.12))
         y += 58 * u
@@ -383,7 +389,7 @@ def build_cards(A: Assets) -> None:
     y += 128 * u
     if A.cta_label:
         fb = font("sans-semibold", int(36 * u))
-        btn = _pill(A.cta_label, fb, look.primary, on_color(look.primary), 40 * u, 20 * u, radius=12 * u)
+        btn = _pill(A.cta_label, fb, look.primary, on_color(look.primary), 40 * u, 20 * u, radius=_corner(look, fb, 20 * u, u))
         end.append((btn, (int((W - btn.width) / 2), int(y)), 0.2))
         y += btn.height + 26 * u
     if A.cta_url:

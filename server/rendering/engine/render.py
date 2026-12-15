@@ -26,6 +26,7 @@ from pfa.manifest import Manifest
 from . import audio as audio_mod
 from . import motion, timeline
 from .compositor import Assets, Compositor
+from .fonts import font_path, use_brand_fonts
 from .media import SR, FrameReader, MediaError, ffmpeg, has_video_stream, read_small_frames, write_wav
 from .style import BrandLook
 from .tts import Narrator, booth_line
@@ -165,6 +166,7 @@ def _assets(spec: dict, m: Manifest, L: motion.Layout, out_size: tuple[int, int]
     brand = dict(spec.get("brand") or {})
     brand["style"] = style
     look = BrandLook.from_dict(brand)
+    use_brand_fonts(brand.get("font_files"))
     cta = m.cta
     return Assets(
         layout=L,
@@ -427,11 +429,11 @@ def _social_clip(film: Path, out: Path, tl: timeline.Timeline, spec: dict) -> No
     look = BrandLook.from_dict({**(spec.get("brand") or {}), "style": _style(spec)})
     bg = "0x{:02x}{:02x}{:02x}".format(*look.card_bg)
     fg = "0x{:02x}{:02x}{:02x}".format(*look.card_text)
-    from .fonts import FONT_DIR
+    use_brand_fonts((spec.get("brand") or {}).get("font_files"))
 
     title = ((spec.get("edits") or {}).get("title") or spec["manifest"]["title"])[:60]
     title = title.replace("\\", "").replace(":", "\\:").replace("'", "\u2019").replace("%", "\\%")
-    fontfile = str(FONT_DIR / "SourceSerif4-Medium.ttf").replace(":", "\\:")
+    fontfile = font_path("serif").replace("\\", "/").replace(":", "\\:").replace("'", "")
     dur = end - start
     vf = (
         f"scale=1080:-2,pad=1080:1350:0:(oh-ih)/2+60:color={bg},"

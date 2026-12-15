@@ -31,9 +31,33 @@ KEY_WORDS = {"⌘": "Cmd", "⌃": "Ctrl", "⌥": "Opt", "⇧": "Shift", "↵": "
              "↑": "Up", "↓": "Down", "←": "Left", "→": "Right"}
 
 
-@lru_cache(maxsize=64)
+# Role -> font file for this render (the brand's own fonts). Roles left out use FILES.
+_BRAND: dict[str, str] = {}
+
+
+def use_brand_fonts(files: dict | None) -> None:
+    """Set the brand's font files for the cards and captions; files that do not open are skipped."""
+    _BRAND.clear()
+    for role, path in (files or {}).items():
+        if role in FILES and path and Path(path).is_file():
+            try:
+                _load(str(path), 24)
+            except OSError:
+                continue
+            _BRAND[role] = str(path)
+
+
+@lru_cache(maxsize=128)
+def _load(path: str, size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(path, size)
+
+
+def font_path(name: str) -> str:
+    return _BRAND.get(name) or str(FONT_DIR / FILES[name])
+
+
 def font(name: str, size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(FONT_DIR / FILES[name]), size)
+    return _load(font_path(name), size)
 
 
 def _missing(f: ImageFont.FreeTypeFont, ch: str) -> bool:

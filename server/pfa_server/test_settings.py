@@ -30,6 +30,7 @@ os.environ.update({
     "PFA_WEB_URL": "http://testserver",
     "PFA_AGENT_PACKAGE": "",
     "PFA_LOCAL_MODE": "false",  # the suite tests tokens and roles; local mode has its own tests
+    "PFA_BRAND_FONTS": "false",  # no font downloads from a test run
     "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend",
     "LOG_LEVEL": "WARNING",
 })

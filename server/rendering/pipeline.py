@@ -65,6 +65,7 @@ def prepare(version_id: int) -> str:
     for bid in (v.edits or {}).get("unbooth", []):
         booth.pop(bid, None)
     style = {**brand.resolved_style, **(v.style or {})}
+    look = brand.resolved_look((take.manifest or {}).get("look"))
     spec = {
         "manifest": take.manifest,
         "footage": take.footage.path,
@@ -72,7 +73,10 @@ def prepare(version_id: int) -> str:
         "style": style,
         "brand": {
             "name": brand.name,
-            "colors": brand.colors,
+            "colors": look["colors"],
+            "fonts": look["fonts"],
+            "font_files": _font_files(look),
+            "design": look["design"],
             "logo_path": brand.logo.path if brand.logo else None,
             "badge": brand.badge,
         },
@@ -81,6 +85,18 @@ def prepare(version_id: int) -> str:
     engine.write_spec(work, spec)
     Version.objects.filter(pk=version_id).update(style=style)
     return str(work)
+
+
+def _font_files(look: dict) -> dict:
+    """Font files for the brand's fonts. A font that cannot be had never fails a render: the
+    bundled fonts stand in for it."""
+    from .brand_fonts import files_for
+
+    try:
+        return files_for(look["fonts"], look["design"].get("heading_weight"))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Brand fonts unavailable, using the bundled ones: %s", exc)
+        return {}
 
 
 def voice(version_id: int, work: str) -> dict:

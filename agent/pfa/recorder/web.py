@@ -69,6 +69,77 @@ SWAP_SCRIPT = r"""
 """
 
 
+# Reads the look the app actually renders: computed styles, not the stylesheet's source, so CSS
+# variables, Tailwind classes and CSS-in-JS all resolve to the colours and fonts on screen.
+LOOK_SCRIPT = r"""
+() => {
+  const SYSTEM = new Set(['sans-serif','serif','monospace','system-ui','ui-sans-serif','ui-serif','ui-monospace',
+    'ui-rounded','cursive','fantasy','emoji','math','fangsong','inherit','initial','-apple-system','blinkmacsystemfont',
+    'segoe ui','helvetica','helvetica neue','arial','apple color emoji','segoe ui emoji','segoe ui symbol',
+    'noto color emoji','roboto','sf pro text','sf pro display']);
+  const hex = (c) => {
+    const m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?/.exec(c || '');
+    if (!m) return null;
+    let a = m[4] === undefined ? 1 : (m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
+    if (a < 0.6) return null;
+    return '#' + [m[1], m[2], m[3]].map(v => Math.round(+v).toString(16).padStart(2, '0')).join('');
+  };
+  const hsl = (h) => {
+    const r = parseInt(h.slice(1, 3), 16) / 255, g = parseInt(h.slice(3, 5), 16) / 255, b = parseInt(h.slice(5, 7), 16) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    const s = mx === mn ? 0 : (l > 0.5 ? (mx - mn) / (2 - mx - mn) : (mx - mn) / (mx + mn));
+    return { s, l };
+  };
+  const vivid = (h) => { const { s, l } = hsl(h); return s > 0.35 && l > 0.2 && l < 0.75; };
+  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+    return r.width > 4 && r.height > 4 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.3; };
+  const family = (stack) => {
+    const fams = (stack || '').split(',').map(f => f.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+    const loaded = new Set();
+    try { document.fonts.forEach(f => { if (f.status === 'loaded') loaded.add(f.family.replace(/^['"]|['"]$/g, '').toLowerCase()); }); } catch (e) {}
+    return fams.find(f => loaded.has(f.toLowerCase())) || fams.find(f => !SYSTEM.has(f.toLowerCase()) && !f.startsWith('var(')) || null;
+  };
+  const surface = (el) => { for (let e = el; e; e = e.parentElement) { const c = hex(getComputedStyle(e).backgroundColor); if (c) return c; } return '#ffffff'; };
+
+  // Primary: the vivid fill that covers the most area on buttons and button-like links.
+  const fills = new Map(); const radii = [];
+  const actions = [...document.querySelectorAll('button, [role=button], a[class*=btn], a[class*=button], input[type=submit], [class*=primary]')].slice(0, 400);
+  for (const el of actions) {
+    if (!visible(el)) continue;
+    const cs = getComputedStyle(el); const c = hex(cs.backgroundColor);
+    const r = el.getBoundingClientRect();
+    if (c && vivid(c)) fills.set(c, (fills.get(c) || 0) + r.width * r.height);
+    const rad = parseFloat(cs.borderTopLeftRadius);
+    if (!isNaN(rad) && c) radii.push(Math.min(rad, r.height / 2));
+  }
+  // Accent: vivid text colours (links, active nav items), and vivid fills anywhere else.
+  const inks = new Map();
+  for (const el of [...document.querySelectorAll('a, [aria-current], [class*=active], h1, h2, svg')].slice(0, 400)) {
+    if (!visible(el)) continue;
+    const c = hex(getComputedStyle(el).color); if (c && vivid(c)) inks.set(c, (inks.get(c) || 0) + 1);
+  }
+  const rank = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+  const fillRank = rank(fills), inkRank = rank(inks);
+  const primary = fillRank[0] || inkRank[0] || null;
+  const accent = [...fillRank, ...inkRank].find(c => c !== primary) || null;
+
+  const body = document.body || document.documentElement;
+  const main = document.querySelector('main, [role=main], #root > *, #app > *') || body;
+  const background = surface(main);
+  const text = hex(getComputedStyle(main).color) || hex(getComputedStyle(body).color);
+  const heading = [...document.querySelectorAll('h1, h2, [class*=title], [class*=heading]')].find(visible) || null;
+  radii.sort((a, b) => a - b);
+  return {
+    primary, accent, background, text,
+    heading_font: family(getComputedStyle(heading || body).fontFamily),
+    body_font: family(getComputedStyle(main).fontFamily),
+    heading_weight: heading ? parseInt(getComputedStyle(heading).fontWeight, 10) : null,
+    radius: radii.length ? radii[Math.floor(radii.length / 2)] : null,
+  };
+}
+"""
+
+
 class WebRecorder(Recorder):
     kind = "web"
 
@@ -478,6 +549,13 @@ class WebRecorder(Recorder):
             )
         except Exception:
             return ""
+
+    async def read_look(self) -> dict | None:
+        try:
+            out = await self.page.evaluate(LOOK_SCRIPT)
+        except Exception:
+            return None
+        return out if isinstance(out, dict) else None
 
     async def apply_swaps(self, swaps: list[tuple[str, str]], whole_words: bool = True) -> int:
         for frm, to in swaps:

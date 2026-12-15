@@ -34,8 +34,10 @@ def read_brand(self, brand_id: int) -> dict:
         Brand.objects.filter(pk=brand_id).update(read_status="failed", read_error=str(exc)[:300])
         return {"error": str(exc)}
     brand.refresh_from_db()
-    brand.colors = found["colors"]
-    brand.fonts = found["fonts"]
+    # A colour or font set by hand stays: the website only fills in the rest.
+    locked = set(brand.locked or [])
+    brand.colors = {**found["colors"], **{k: v for k, v in (brand.colors or {}).items() if f"colors.{k}" in locked}}
+    brand.fonts = {**found["fonts"], **{k: v for k, v in (brand.fonts or {}).items() if f"fonts.{k}" in locked}}
     if found["name"] and brand.name in ("", brand.website):
         brand.name = found["name"]
     if found["logo_png"] and not brand.logo:

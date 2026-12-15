@@ -2,6 +2,15 @@
 
 export type Status = "ready" | "rendering" | "failed" | "stale" | "draft" | "awaiting_publish";
 
+export type LookSource = "you" | "app" | "website" | "default";
+
+export interface BrandLook {
+  colors: { primary: string; accent: string; background: string; text: string };
+  fonts: { heading: string; body: string };
+  design: { radius: number | null; heading_weight: number | null };
+  sources: Record<string, LookSource>;
+}
+
 export interface Brand {
   id: number;
   name: string;
@@ -9,6 +18,10 @@ export interface Brand {
   logo_url: string | null;
   colors: { primary: string; accent: string; background: string; text: string };
   fonts: { heading: string; body: string };
+  /** Look values set by hand ("colors.primary", "fonts.heading"…); nothing learned replaces them. */
+  locked?: string[];
+  /** What films are actually cut in, and where each value came from. */
+  look?: BrandLook;
   style: FilmStyle;
   badge: boolean;
   repo_remotes: string[];
@@ -49,8 +62,8 @@ export interface Me {
   workspaces: { id: number; name: string; role: string }[];
   brands: Brand[];
   publicUrl: string;
-    /** The server runs on this machine without sign-in (PFA_LOCAL_MODE, the default). */
-    localMode?: boolean;
+  /** The server runs on this machine without sign-in (PFA_LOCAL_MODE, the default). */
+  localMode?: boolean;
 }
 
 export interface Segment {

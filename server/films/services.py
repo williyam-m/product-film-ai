@@ -175,6 +175,7 @@ def ingest_take(request, manifest_file, footage, poster, brand_hint=None) -> tup
     take.footage.save("footage.mp4", footage, save=False)
     take.poster.save("poster.jpg", poster, save=False)
     take.save()
+    _learn_look(brand, manifest)
 
     # A re-record from a prompt's capture token waits for a person before it replaces what people see,
     # unless the request asked for it to go live (auto-refresh with auto-publish on).
@@ -195,6 +196,20 @@ def ingest_take(request, manifest_file, footage, poster, brand_hint=None) -> tup
         RunnerJob.objects.filter(request=req, film__isnull=True).update(film=film)
     start_render(version.id)
     return film, take, version
+
+
+def _learn_look(brand: Brand, manifest: Manifest) -> None:
+    """Remember the product's look the recorder read, so films re-rendered later and takes from a
+    terminal (which has no look to read) are cut in it too. Newer values replace older ones."""
+    from rendering.brand_look import clean_look
+
+    found = clean_look(manifest.look.model_dump() if manifest.look else None)
+    if not found:
+        return
+    learned = {**(brand.learned_look or {}), **found}
+    if learned != brand.learned_look:
+        type(brand).objects.filter(pk=brand.pk).update(learned_look=learned)
+        brand.learned_look = learned
 
 
 def validate_style_values(style: dict, field: str = "style") -> None:

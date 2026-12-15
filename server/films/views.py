@@ -115,7 +115,7 @@ def agent_context(request):
     films = Film.objects.filter(brand=brand, deleted_at__isnull=True)
     return Response({
         "brand": {"id": brand.id, "name": brand.name, "website": brand.website, "colors": brand.colors,
-                  "style": brand.resolved_style},
+                  "look": brand.resolved_look(), "style": brand.resolved_style},
         "films": films.count(),
         "stale": films.filter(stale=True).count(),
         "featuresWithoutFilm": Feature.objects.filter(brand=brand, films__isnull=True).count(),

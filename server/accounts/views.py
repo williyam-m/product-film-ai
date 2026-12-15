@@ -376,12 +376,32 @@ def token_revoke(request, pk: int):
 
 
 # ---------------------------------------------------------------------------- brands & members
+def _lock_hand_set(data: dict, brand: Brand | None) -> None:
+    """A colour or font someone changes by hand is theirs: lock it so nothing learned replaces it.
+
+    A request that sends ``locked`` itself says exactly what is locked (the Brand page's "use the
+    product's" sends it without the key), and a value sent unchanged locks nothing.
+    """
+    if "locked" in data:
+        return
+    locked = set(brand.locked or []) if brand else set()
+    before = locked.copy()
+    for section in ("colors", "fonts"):
+        old = (getattr(brand, section, None) or {}) if brand else {}
+        for k, v in (data.get(section) or {}).items():
+            if old.get(k) != v:
+                locked.add(f"{section}.{k}")
+    if locked != before:
+        data["locked"] = sorted(locked)
+
+
 @api_view(["GET", "POST"])
 def brands(request):
     if request.method == "POST":
         require_publisher(request)
         s = BrandSerializer(data=request.data)
         s.is_valid(raise_exception=True)
+        _lock_hand_set(s.validated_data, None)
         brand = s.save(workspace=workspace_for(request))
         if brand.website:
             from integrations.queue import enqueue
@@ -412,6 +432,7 @@ def brand_detail(request, pk: int):
     s.is_valid(raise_exception=True)
     if "style" in s.validated_data:
         s.validated_data["style"] = {**brand.resolved_style, **s.validated_data["style"]}
+    _lock_hand_set(s.validated_data, brand)
     old_site = brand.website
     brand = s.save()
     if request.FILES.get("logo"):
