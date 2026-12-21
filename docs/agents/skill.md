@@ -70,6 +70,10 @@ Use `film_share` for the video, guide and available interactive tour. For a tran
 content. Keep the step IDs, product names and commands. Preserve existing edits and save the draft
 with `film_save_translation` using the same revision. Leave publication to the editor in Studio.
 
+Before recommending a replacement or rollback, call `film_impact` with its numeric `versionId`.
+Flag lost translations, changes to the viewer button and affected learning paths. An editor
+can open Studio to check the new cut and publish. Offline courses will need a new export.
+
 ## 5. Prepare a learning path
 
 Use `film_list` with `shareable=true` to choose films in teaching order. Check `film_paths`

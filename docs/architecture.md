@@ -37,7 +37,7 @@ flowchart LR
 
 | Module | What it does |
 |---|---|
-| `mcp_server.py` | The MCP server (`pfa serve`): 37 tools and 6 prompts, with argument schemas and read/write annotations. |
+| `mcp_server.py` | The MCP server (`pfa serve`): 38 tools and 6 prompts, with argument schemas and read/write annotations. |
 | `tools.py` | Every tool as a plain async method. The MCP server, the shell route and `pfa run` all go through the MCP server's own `call_tool`, so arguments are validated the same way everywhere. |
 | `session.py` | One take from `film_start` to `film_finish`: recorder, beats, persona swaps, review, upload, clean-up. |
 | `recorder/web.py` | Headless Chromium over CDP: screencast footage at device scale, steps with where they acted, the outbound guard. |
@@ -102,6 +102,17 @@ undo history in memory and stores the current edit patch in session storage by w
 film and base version. A submitted patch merges on the server under a film lock. The base version
 guard rejects edits against a superseded cut. Publishing changes the selected version and film
 metadata in one transaction. The public player reads the published timeline.
+
+Studio obtains a publication report from `films/impact.py` and sends its digest to the
+publish endpoint. The server checks the digest again under the film lock. The check covers
+all affected paths, including those beyond the preview, and the released translations.
+Other resources can still change independently after the check.
+
+`films/paths.py` builds a release report using the live snapshot, eligible films and
+selected published translations. `films/courses.py` uses the same report before and after
+packaging. It copies assets into a capped temporary archive outside any database transaction,
+then hands the completed file to Django for streaming. The online and offline players
+share search and navigation. Only the offline template includes the LMS adapter.
 
 Migration `0003_playback_events` keeps historical events and adds optional version and per-page
 keys. The player reports each reached step at most once per page. A uniqueness constraint handles

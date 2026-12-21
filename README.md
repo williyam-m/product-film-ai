@@ -382,7 +382,7 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 - The agent writes the script and the steps (click, type, select, press, drag, upload, scroll…);
   `film_view` looks around off camera, `film_fill` swaps real-looking data for demo data,
   `film_worktree` films another branch for before-and-after films.
-- 37 MCP tools and 6 MCP prompts, plus a shell route (`pfa tools`, `pfa call`) with the same
+- 38 MCP tools and 6 MCP prompts, plus a shell route (`pfa tools`, `pfa call`) with the same
   tools for agents that have a shell but no MCP. The server makes no model calls and needs no
   model API keys: every word comes from your agent.
 - The whole web app works from the terminal too: `pfa films`, `pfa films edit`, `pfa docs`,
@@ -457,6 +457,16 @@ command is listed in [docs/terminal.md](docs/terminal.md).
   gaps in Spanish coverage. Ask your agent for a draft with
   `pfa prompt learning_path --arg goal="Teach a new customer to send invoices"`.
   [Create, check and share a path](docs/learning-paths.md).
+
+- Choose **Download course ZIP** on a ready live path for an offline copy or a SCORM 1.2
+  learning management system. Compare an existing course with the live lessons using
+  `pfa paths check "$PATH_ID" --against course.zip`. [Export and update a course](docs/courses.md).
+- [Review publication in Studio](docs/publishing.md#review-a-replacement-or-rollback) to see
+  which paths will update, which translations will disappear and what the viewer button will do.
+
+| Review a replacement before publishing | Take an interactive course offline |
+| --- | --- |
+| [![Studio showing a Spanish translation that will disappear](docs/screens/publication-review.jpg)](docs/screens/publication-review.jpg) | [![Practice inside an offline course](docs/screens/offline-course.jpg)](docs/screens/offline-course.jpg) |
 
 **Keeping films current**
 

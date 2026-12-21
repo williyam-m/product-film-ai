@@ -32,6 +32,7 @@ Recording:
 
 After:
 - film_list(stale?, search?, limit?, brandId?, repoDir?, shareable?, page?) · film_whoami()
+- film_impact(versionId) previews a ready cut, its live paths, language changes, action button, open threads and media availability. Use a numeric version ID. Leave the release decision to the editor.
 - film_paths(pathId?, page?, brandId?, repoDir?, check?, language?) lists paths or opens one. Use check=live or draft with a pathId for release issues. Add language=es to check Spanish coverage.
 - film_save_path(title, filmIds, description?, pathId?, revision?, brandId?, repoDir?) saves a workspace draft from film_list(shareable=true). Pass both pathId and revision to update a path. Editors publish in Learning paths.
 - film_postable() · film_plan_posts(posts[{film, platform=x|linkedin|bluesky|mastodon, text, scheduled_at?}], schedule?)

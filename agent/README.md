@@ -68,7 +68,7 @@ private notes, ignored by git).
 `film_view`, `film_discard_beat`, `film_worktree`, `film_temp_file`, `film_review`,
 `film_upload`, `film_finish`. After: `film_list`, `film_whoami`, `film_postable`,
 `film_plan_posts`, `film_runners`, `film_record_on_runner`, `film_runner_job`,
-`film_stop_runner_job`, `film_translation`, `film_save_translation`, `film_paths` and `film_save_path`.
+`film_stop_runner_job`, `film_impact`, `film_translation`, `film_save_translation`, `film_paths` and `film_save_path`.
 `pfa tools <tool>` prints any tool's arguments.
 
 **Prompts** (slash commands): `record_film`, `films_needed`, `docs_films`, `translate_film`, `learning_path` and `launch_posts`.

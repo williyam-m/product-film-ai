@@ -6,6 +6,26 @@
 
 ![Tour of the Acme invoice list with the New invoice control highlighted](screens/tour.jpg)
 
+## Review a replacement or rollback
+
+Choose **Publish** on a ready version in Studio. Compare the current and proposed titles,
+duration and number of steps. Check which live paths follow this film and which languages,
+tours or viewer buttons would change. You can open the affected path, review translations
+or read unresolved comments before deciding. A missing video blocks confirmation.
+
+![Studio comparing a new cut with the live version](screens/publication-review.jpg)
+
+Use **Confirm publication** to switch the live version. If a teammate changes the impact
+while you are reviewing, select **Recheck impact** and read the new report before confirming.
+To roll back, select an earlier ready version and review the same details. Live links follow
+the chosen cut. [Offline courses](courses.md) keep their existing copy until you replace it.
+
+For a terminal review, run `pfa films impact "$FILM_ID" v3`. Copy the review ID to
+`REVIEW` and run `pfa films publish "$FILM_ID" v3 --review "$REVIEW"`. Use the same
+version in both commands. A coding agent can read the report with `film_impact`. To require
+a decision before a render goes live, create a draft. Existing automatic publication flows
+continue to use their configured settings.
+
 ## Choose how people will follow along
 
 Open a finished film in Studio. **Share** always uses the live version. Publish a ready cut in

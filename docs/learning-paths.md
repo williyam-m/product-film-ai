@@ -38,13 +38,24 @@ the second receives a conflict. Copy your edits, reload the saved path and merge
   selected translation fall back to their original text and carry an **Original** label.
   The path title and introduction remain as authored.
 - Finishing a video or tour, or using **Mark complete**, checks off the lesson. The viewer
-  remembers the last lesson, video position and completed version IDs in local browser storage.
+  remembers the last lesson, each video's position and completed version IDs in local browser storage.
   Publishing a different cut clears completion for that lesson on the next load. **Reset**
   clears the path's progress. Storage may be unavailable or partitioned inside another site.
 - **Path activity** counts player loads, plays, video finishes, tours, tour finishes and
   action clicks across all versions and previous lessons. Opening another format reloads
   the player. These are event counts. Manual completion, searches and saved positions
   stay in the browser. The same plays also count in each film's Studio stats.
+
+**Live lesson completion** breaks the activity down by each current cut in teaching order.
+Switch between **Video** and **Tour**. For example, three finishes from twelve starts
+shows 25%. Repeat visits count separately. Use the figures to find steps worth reviewing.
+They cannot tell you how many people learned a skill.
+Use `pfa paths show "$PATH_ID" --json` to read the same counts in `activity`.
+
+![Tour completion per lesson and a ready course export](screens/path-activity.jpg)
+
+To distribute a fixed copy with videos, guides and practice, [export a course](courses.md).
+Offline viewing and LMS activity are separate from these counters.
 
 ## Access and withdrawal
 

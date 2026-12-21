@@ -131,7 +131,7 @@ checks withdrawal and republication. The Studio check then edits one step and ve
 other three translations can be reused.
 
 The Studio check uses a simulated microphone and intercepts the example action destination. It exercises
-script recovery, draft review, comment resolution, switching versions, exports, timed playback,
+script recovery, publication review and rollback, comment resolution, exports, timed playback,
 the transcript, an embed, published step counts and narrow screens. Run it once per new fixture.
 To test the distributed renderer, use the same three checks with a disposable local-mode Compose
 stack and `PFA_API_URL` set to its public loopback origin. The authenticated deployment flow
@@ -153,9 +153,15 @@ SECOND=$(cat "$PFA_HOME/e2e-film")
 ```
 
 The check covers draft recovery, ordering, publication, release checks, embeds, timed search,
-language fallback, completion and withdrawal. The shorter pytest browser test also checks
-progress after a replacement cut and with blocked storage. The Python 3.13 CI job installs
-Chromium to exercise that test and the browser recorder.
+language fallback, per-lesson activity and withdrawal. It also downloads a live course, checks
+its release ID, disables networking and completes a video and practice tour from the ZIP.
+The Python 3.13 CI job installs Chromium to exercise the recorder and player tests, including
+blocked storage and progress after a replacement cut.
+
+Run `cd server && pytest -q tests/test_courses.py tests/test_impact.py` for coverage of
+archive contents, release conflicts, access controls and publishing. With Chromium and ffmpeg
+installed, the suite also loads a translated offline course, checks captions and seeks, and
+uses a simulated SCORM 1.2 host to exercise resume, completion, retry and read-only sessions.
 
 **A runner.** `scripts/scripted_agent.py` stands in for a coding agent: it follows a runner's
 prompt through the shell route (`pfa call`) with fixed steps. Queue a job on the Runners page, then:

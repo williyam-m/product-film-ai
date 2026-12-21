@@ -148,7 +148,8 @@ The brand is, in order: the manifest's `brand_id`, the Record request's brand, t
 | `DELETE /films/{id}` · `POST /films/{id}/restore` | To the trash (emptied after 30 days) and back. |
 | `GET /films/{id}/versions` | The newest 50 cuts including version titles and take numbers. |
 | `POST /films/{id}/versions` | Render a new cut from `{edits, draft?, baseVersion?}`. Edits can include `title, kicker, subtitle, cta, style, unbooth` and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
-| `POST /films/{id}/versions/{versionId}/publish` | Make a ready cut the one share links and embeds play. |
+| `GET /versions/{versionId}/impact` | Preview the effect of publishing a ready version. Requires a workspace session or personal token. |
+| `POST /films/{id}/versions/{versionId}/publish` | Switch links and embeds to this ready cut. Supply `{"review": "<id>"}` to guard against changes since review. |
 | `GET /versions/{id}` | One version's status, stage, progress and files (agents poll this after uploading). |
 | `POST /films/{id}/share` | `{publish?, visibility?}` → `{shareUrl, guideUrl, tourUrl, embedUrl, embedHtml, markdown, visibility, playing}`. `publish` releases a take waiting for a person. Not with a capture token. |
 | `GET /films/{id}/stats` | Lifetime `views, plays, completes, completionRate, actions, embeds, guides, tours, toursFinished, topReferrers` and the current cut under `published`. |
@@ -189,6 +190,15 @@ on later edits. In other cases, omitting `draft` preserves automatic publishing 
 A draft can be `ready` with `awaiting_publish: true`. To release it or roll back, post to
 `/films/{id}/versions/{versionId}/publish` using the version's numeric **id**. Existing links
 switch to that cut. Explicit changes to visibility or film metadata via `PATCH` take effect immediately.
+
+For a [publication review](publishing.md#review-a-replacement-or-rollback), fetch the impact
+of the numeric version ID. Compare `live` (possibly null) and `candidate`. The response includes
+`video_available`, `visibility`, `languages`, `lost_languages`, `added_languages`, `open_threads`,
+`docs_sections`, `path_count` and up to eight affected live `paths` with lesson numbers.
+Studio sends the returned `review` ID on publication. A changed report yields HTTP 409
+with `review_changed`. Fetch a fresh report and review it again. A missing candidate video
+on an otherwise matching review yields HTTP 400 with `video_missing`. Omitting `review`
+preserves the original publication behavior for existing integrations.
 
 An action requires a label of 1–60 characters and an HTTPS URL of up to 500 characters without
 credentials. It appears on the share page, at the end of embeds and in enabled end cards.
@@ -251,9 +261,10 @@ tokens and GitHub Action keys cannot access these endpoints.
 | `GET /films?shareable=1&brand=1&page=1` | Eligible public or unlisted films with a ready published version. Combine with `search` and `limit`. |
 | `GET /paths?brand=1&page=1&search=setup` | Returns `items`, `total`, `page` and `limit`. Searches draft titles. Each page holds up to 12 paths. |
 | `POST /paths` | Create a workspace draft with `brand`, `title` (1–120 characters), optional `description` (up to 600), and `films` (1–24 distinct film IDs in order). Returns 201 and revision 1. |
-| `GET /paths/{id}` | Returns draft title, description, ordered film summaries, `revision`, live snapshot in `published` or null, `changed`, hidden live lesson count in `hidden`, `url`, `embed_html` and path event counts in `stats`. |
+| `GET /paths/{id}` | Returns draft title, description, ordered film summaries, `revision`, live snapshot in `published` or null, `changed`, hidden live lesson count in `hidden`, `url`, `embed_html`, lifetime path event counts in `stats` and current lesson counts in `activity` (ordered `id, title, version, stats`). |
 | `POST /paths/{id}` | Pass `revision` and `action`. Send complete content for `save` or `publish`. Use `revert` to copy the live snapshot to the draft or `withdraw` to disable the shared link while keeping the draft. |
 | `GET /paths/{id}/check?lang=es` | Live readiness report. Add `draft=1` to check the saved draft. Omit `lang` to skip translation checks. Returns `ready`, revision and ordered `lessons` with issues. |
+| `GET /paths/{id}/course.zip?release={release}&lang=es` | [Download a course](courses.md) as `application/zip`. Owners and editors only. Pass the live check's release ID and the same language, omitting `lang` for the original. |
 | `DELETE /paths/{id}` | JSON body with `revision`. Removes the path and detaches its events. Individual films and their stats remain. |
 
 Writes increment the revision. A conflicting write returns 409 with `path_changed`.
@@ -261,6 +272,11 @@ Supplying an ineligible film returns 400 with `film_unavailable`. Readiness issu
 `unavailable`, `video_missing`, `storage_unavailable`, `stale` and `translation_missing`.
 An unpublished path fails the live check with `unpublished`. A failed readiness check
 returns HTTP 200 with `ready` set to false.
+
+A ready live check includes a 64-character `release` ID, `video_bytes` and `export_limit`.
+The final ZIP size includes additional assets. The export can return HTTP 409
+(`release_changed`), 413 (`course_too_large`), 429 (six attempts per minute per user) or
+503 (`course_unavailable`). Request a fresh check before retrying a release conflict.
 
 ## Comments and the booth
 

@@ -171,6 +171,7 @@ Set these in `.env` next to `compose.yaml` (see [`.env.example`](../.env.example
 | Variable | Default | |
 |---|---|---|
 | `PFA_PUBLIC_URL` | `http://localhost:8010` | The address of the server for people, agents, share links and embeds. |
+| `PFA_MAX_COURSE_BYTES` | `536870912` | Maximum [course ZIP](courses.md) in bytes, including media and archive overhead. Allow at least this much free temporary disk per concurrent export. |
 | `PFA_PORT` | `8010` | The host port the server is published on. |
 | `PFA_LOCAL_MODE` | `true` on local Compose | Allow sign-in-free owner access only on a loopback setup. A standalone production process without a declared loopback binding requires sign-in. |
 | `PFA_BIND` | `127.0.0.1` | The host address it is published on; `0.0.0.0` serves other machines directly. |

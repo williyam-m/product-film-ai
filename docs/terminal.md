@@ -49,6 +49,7 @@ and its JSON schema).
 |---|---|
 | Films | `pfa films` · `--stale` · `--trash` · `--review` · `--failed` · `--search TEXT` · `--kind web` · `--sort views` · `--page 1 --limit 24` |
 | [Learning paths](learning-paths.md) | `pfa paths` · `pfa films --shareable` · `pfa paths create --title "Setup" --films ID ID` · `pfa paths show ID` · `pfa paths check ID [--draft] [--lang es]` · `pfa paths publish ID --revision N` |
+| [Offline and SCORM courses](courses.md) | `pfa paths export ID [--lang es] [--release HASH] [--to course.zip]` · `pfa paths check ID --against course.zip` |
 | Agents at work | `pfa activity` (`--all` includes finished requests) |
 | Record a film (dialog) | `pfa record [--feature ID] [--film ID] [--docs\|--missing] [--notes …] [--own-login] [--copy] [--run claude\|codex\|copilot]` |
 | Studio | `pfa films show <film>` and the commands in [The studio](#the-studio) |
@@ -79,7 +80,8 @@ pfa films edit film_k3v9q2xd \
     --draft --watch                           # review the result before publishing
 pfa films edit film_k3v9q2xd --edits edits.json   # the studio's edits format, or - for stdin
 pfa films versions film_k3v9q2xd
-pfa films publish film_k3v9q2xd v3            # without a version: the take waiting for you
+pfa films impact film_k3v9q2xd v3            # review affected paths and languages
+pfa films publish film_k3v9q2xd v3 --review "$REVIEW"   # use the review ID from impact
 pfa films share film_k3v9q2xd --visibility unlisted --copy
 pfa films download film_k3v9q2xd --what video --to out/   # video, social, gif, poster, captions, chapters or guide
 pfa films download film_k3v9q2xd --what guide --version v1 --to out/
@@ -112,7 +114,7 @@ To record from the terminal:
 
 - **Use a coding agent.** `pfa record --feature feat_… --run claude` creates the Record request
   and starts Claude Code with the prompt. `pfa activity` then shows what the agent tells you.
-- **Use the shell route.** `pfa tools` lists the 37 MCP tools. `pfa call <tool> '<json>'` calls
+- **Use the shell route.** `pfa tools` lists the 38 MCP tools. `pfa call <tool> '<json>'` calls
   one, and the recording stays open between calls.
 - **Use a plan.** `pfa run plan.json --yes` runs a list of tool calls with no agent: it reviews
   the take, uploads it and finishes the session.
