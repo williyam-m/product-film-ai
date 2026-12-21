@@ -11,6 +11,8 @@ export default defineConfig({
       "/api": api,
       "/media": api,
       "/f/": api,
+      "/learn/": api,
+      "/example/": api,
       "/embed/": api,
       "/oembed": api,
       "/skill.md": api,

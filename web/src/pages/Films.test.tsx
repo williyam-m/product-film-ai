@@ -18,6 +18,8 @@ it("separates the first visit from a fruitless script search", async () => {
   const fetchMock = vi.fn(async () => page([]));
   library(fetchMock);
   expect(await screen.findByLabelText("Example product film")).toBeTruthy();
+  expect(screen.getByText("Take the tour").getAttribute("href")).toBe("/example/tour.html");
+  expect(screen.getByText("Read guide").getAttribute("href")).toBe("/example/index.html");
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "unknown" } });
   expect(await screen.findByText("No matching films")).toBeTruthy();
   expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining("search=unknown"));

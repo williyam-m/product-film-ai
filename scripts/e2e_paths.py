@@ -1,0 +1,154 @@
+"""Check a full author and viewer session against two published films on a disposable local server."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def main(origin: str, first: str, second: str):
+    if urlsplit(origin).hostname not in {"127.0.0.1", "localhost"} or first == second:
+        raise ValueError("Use a disposable local server with two distinct Acme films.")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        ctx = browser.new_context(base_url=origin, permissions=["clipboard-read", "clipboard-write"])
+        assert ctx.request.get("/api/v1/me").json()["localMode"]
+        films = [ctx.request.get(f"/api/v1/films/{film}").json() for film in (first, second)]
+        a, b = (film["title"] for film in films)
+        assert a == "Send your first invoice" and b == "Find and share the payment link"
+        p = ctx.new_page()
+        errors = []
+        p.on("pageerror", lambda error: errors.append(str(error)))
+        p.on("dialog", lambda dialog: dialog.accept())
+        p.set_default_timeout(10000)
+        p.set_viewport_size({"width": 1366, "height": 940})
+
+        def click(label):
+            p.get_by_role("button", name=label, exact=True).click()
+
+        def width():
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), p.url
+
+        def shot(name):
+            if location := os.environ.get("PFA_PATH_SCREENSHOTS"):
+                p.evaluate("document.fonts.ready")
+                p.screenshot(path=str(Path(location) / f"{name}.jpg"), quality=90)
+
+        p.goto("/paths/new")
+        title = p.get_by_label("Path title")
+        title.fill("Get paid with Acme Invoices")
+        p.get_by_label("Introduction (optional)").fill("Create an invoice, check the total and share a payment link with your customer.")
+        click("Add " + b)
+        click("Add " + a)
+        click("Move " + a + " up")
+        p.reload()
+        expect(title).to_have_value("Get paid with Acme Invoices")
+        expect(p.locator(".path-lesson a")).to_have_text([a, b])
+        click("Save draft")
+        p.wait_for_url("**/paths/path_*")
+        path_id = urlsplit(p.url).path.split("/")[-1]
+        api = f"/api/v1/paths/{path_id}"
+        public = f"/learn/{path_id}"
+        assert ctx.request.get(public).status == 404
+        click("Publish path")
+        click("Copy link")
+        link = p.evaluate("navigator.clipboard.readText()")
+        assert link == origin + public
+        click("Copy embed")
+        assert link + "/embed" in p.evaluate("navigator.clipboard.readText()")
+        title.fill("Private edit")
+        click("Save draft")
+        p.get_by_text("Unpublished changes").wait_for()
+        assert "Private edit" not in ctx.request.get(public).text()
+        click("Restore published version")
+        expect(title).to_have_value("Get paid with Acme Invoices")
+        p.get_by_text("All lessons are ready.").wait_for()
+        p.get_by_label("Required language").select_option("es")
+        p.get_by_text("Translation missing").wait_for()
+        click("Copy review prompt for agent")
+        prompt = p.evaluate("navigator.clipboard.readText()")
+        assert "film_save_translation" in prompt and "language=es" in prompt and path_id in prompt
+        p.get_by_label("Search titles and scripts").fill("Northwind")
+        expect(p.locator(".pick-lesson")).to_have_count(1)
+        p.get_by_label("Search titles and scripts").fill("")
+        expect(p.locator(".pick-lesson")).to_have_count(2)
+        width()
+        p.get_by_label("Search titles and scripts").blur()
+        p.locator(".toast").wait_for(state="hidden")
+        p.evaluate("window.scrollTo(0,0)")
+        shot("path-editor")
+        p.set_viewport_size({"width": 360, "height": 820})
+        width()
+        p.goto("/paths")
+        p.locator(".path-item").first.wait_for()
+        width()
+        print("Draft recovery, ordering, publication, copying, draft isolation and rollback passed.")
+        p.set_viewport_size({"width": 1366, "height": 940})
+        p.goto(link)
+        player = p.frame_locator("#player")
+        video = player.locator("video")
+        expect(p.locator("#title")).to_have_text(a)
+        expect(video).to_be_visible()
+        click("Try tour")
+        expect(player.locator("#spot")).to_be_visible()
+        width()
+        shot("learning-path")
+        click("Watch")
+        expect(video).to_be_visible()
+        p.get_by_label("Search lessons and steps").fill("payment link")
+        expect(p.locator(".match")).to_have_count(2)
+        p.locator(".match").last.click()
+        expect(p.locator("#title")).to_have_text(b)
+        p.wait_for_function("document.querySelector('iframe').contentDocument?.querySelector('video')?.currentTime > 3")
+        click("Copy lesson link")
+        copied = p.evaluate("navigator.clipboard.readText()")
+        assert films[1]["slug"] in copied and "&t=" in copied, copied
+        p.goto(copied)
+        expect(p.locator("#title")).to_have_text(b)
+        video.evaluate("v => { v.currentTime = v.duration - 0.3; return v.play(); }")
+        expect(p.locator("#count")).to_have_text("1 of 2 complete")
+        p.goto(link)
+        expect(p.locator("#count")).to_have_text("1 of 2 complete")
+        click("Continue →")
+        p.get_by_label("Language", exact=True).select_option("es")
+        expect(p.locator("#title")).to_have_text("Facturas paso a paso")
+        expect(p.locator("#contents")).to_contain_text("Original")
+        assert "?lang=es" in p.locator("#guide").get_attribute("href")
+        click("Try tour")
+        spot = player.locator("#spot")
+        expect(spot).to_be_visible()
+        for _ in range(player.locator("#steps span").count()):
+            spot.click()
+        expect(p.locator("#count")).to_have_text("Path complete")
+        p.reload()
+        expect(p.locator("#count")).to_have_text("Path complete")
+        width()
+        p.set_viewport_size({"width": 360, "height": 820})
+        width()
+        click("Reset")
+        expect(p.locator("#count")).to_have_text("0 of 2 complete")
+        width()
+        print("Timed search, deep links, progress, fallback languages, tour completion and reset passed.")
+        p.goto(link + "/embed")
+        expect(video).to_be_visible()
+        width()
+        stats = ctx.request.get(api).json()["stats"]
+        assert stats["tour_end"] >= 1 and stats["complete"] == 1
+        p.goto("/paths/" + path_id)
+        click("Withdraw path")
+        expect(p.get_by_text("Publish path", exact=True)).to_be_visible()
+        assert ctx.request.get(link + "/embed").status == ctx.request.get(link).status == 404
+        click("Delete path")
+        p.wait_for_url("**/paths")
+        assert ctx.request.get(api).status == 404
+        assert not errors, errors
+        browser.close()
+        print("Mobile layouts, embedded viewer, activity, withdrawal and deletion passed.")
+
+
+if __name__ == "__main__":
+    main(os.environ["PFA_API_URL"].rstrip("/"), sys.argv[1], sys.argv[2])

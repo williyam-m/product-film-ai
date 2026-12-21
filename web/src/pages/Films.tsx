@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, CirclePlus, Eye, Film, Link2, MessageSquare, Play, Search, Trash2 } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, CirclePlus, Eye, Film, Link2, MessageSquare, Search, Trash2 } from "lucide-react";
 import { api, ago, fmtTime, type FilmSummary, type RecordRequest } from "../api";
 import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { copy, useInterval, useLoad, useSession } from "../hooks";
-import demo from "../../../docs/film/product-film-ai.mp4?url";
-import poster from "../../../docs/film/poster.jpg?url";
-import captions from "../../../docs/film/captions.vtt?url";
+import ExampleFilm from "../components/ExampleFilm";
 
 const filters = { all: "All films", review: "For review", stale: "Out of date", failed: "Failed", trash: "Trash" };
 type Library = { items: FilmSummary[]; total: number; page: number; limit: number };
@@ -24,12 +22,7 @@ function FirstFilm({ record }: { record: () => void }) {
           <Link className="btn" to="/connect">Connect your agent</Link>
         </div>
       </div>
-      <figure>
-        <video controls playsInline preload="none" poster={poster} src={demo} aria-label="Example product film">
-          <track kind="captions" srcLang="en" label="English" src={captions} />
-        </video>
-        <figcaption><Play size={13} /> Example film made with product-film-ai · 48s</figcaption>
-      </figure>
+      <ExampleFilm />
     </section>
   );
 }

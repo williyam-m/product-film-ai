@@ -1,59 +1,48 @@
 import { Link } from "react-router-dom";
+import ExampleFilm from "../components/ExampleFilm";
 import { Brandmark } from "../components/Shell";
 import { useSession } from "../hooks";
 
 const FEATURES: [string, string][] = [
-  ["Your agent, your model", "Claude Code, GitHub Copilot, Cursor, Codex or any MCP client writes the script with the LLM you already pay for."],
-  ["Narrator voices", "Neural voices with per-line regeneration, or read the lines yourself in the booth."],
-  ["Captions", "Timed to the voice, burned in or as WebVTT for players and docs."],
-  ["Auto zoom & smooth cursor", "The camera follows every click and the cursor glides on a natural arc."],
-  ["Click & key sounds", "Subtle, generated, and never off-beat."],
-  ["Callouts, key caps, highlights", "Labels above what matters, ⌘K on screen, a glow on the payoff."],
-  ["Chapters", "Name a chapter on any beat; players and docs embeds jump straight to it."],
-  ["Title & end cards", "Your logo, colours and call to action, read from your website."],
-  ["Music beds", "Generated pads that duck under the voice. No licences to track."],
-  ["Web apps & terminals", "Headless Chromium at HiDPI, or a real shell in a pty for CLIs."],
-  ["Secrets blocked", "Lines, steps and every word on screen are scanned before anything uploads."],
-  ["Persona swap", "Your name, email and machine name become a made-up persona on screen."],
-  ["Outbound guard", "Writes from the window to hosted services are blocked while filming."],
-  ["Stale film alerts", "A GitHub push touching a film's code flags it; the agent checks and re-records."],
-  ["Docs embeds", "Reads your docs, finds sections that need a film, embeds the newest take forever."],
-  ["Launch planner", "Your agent writes the posts; a 4:5 social clip and GIF ship with every film."],
+  ["Coding agents", "Use the model that already knows your codebase to plan and narrate each step."],
+  ["Web, desktop and terminal", "Record Chromium, Electron or a real terminal session on your machine."],
+  ["Camera and sound", "Follow clicks with a smooth cursor, camera moves, highlights and music that softens under speech."],
+  ["Your brand", "Apply colours and type from the recorded app. Set your own defaults in the workspace."],
+  ["Voice and captions", "Choose a narrator or read the script yourself, one line at a time."],
+  ["Studio review", "Edit scripts, compare cuts and send time-stamped comments to your agent."],
+  ["Languages", "Review translated titles, subtitles and guide text against the actual recording."],
+  ["Learning paths", "Give viewers one link to search across lessons and pick up where they left off."],
+  ["Release checks", "Find stale lessons and translation gaps in the editor or check them from the terminal."],
+  ["Docs embeds", "Link to the relevant moment under a heading. Publish a new cut in place."],
+  ["Launch planner", "Review social posts from your agent alongside each film’s clip and GIF."],
+  ["Playback stats", "See which steps viewers reached, how many tours they finished and which actions they clicked."],
 ];
 
-const COMPARE: [string, string, string][] = [
-  ["Open source, self-hostable", "yes", "no"],
-  ["Records with the coding agent you already use", "yes", "yes"],
-  ["Script written by your own model", "yes", "yes"],
-  ["Free voices, unlimited films (self-hosted)", "yes", "no"],
-  ["Durable, parallel render pipeline (Temporal)", "yes", "—"],
-  ["Secret scan, persona, outbound guard", "yes", "yes"],
-  ["Stale-film detection from GitHub pushes", "yes", "paid plans"],
-  ["Comments pinned to a moment, answered by the agent", "yes", "yes"],
-  ["Runner: record from anywhere with your own agent", "yes", "Mac only"],
-  ["Pasted-link unfurl + oEmbed, no key", "yes", "yes"],
-  ["Post webhooks to any scheduler (Zapier, n8n, Buffer)", "yes", "X & LinkedIn"],
+const COMPARE = [
+  ["Narrated film", "See a workflow from start to finish", "Video, transcript and timed links"],
+  ["Interactive tour", "Practise a browser or Electron workflow", "Clickable screenshots of captured controls"],
+  ["Illustrated guide", "Follow instructions while working", "Checklist, printable steps and offline files"],
+  ["Learning path", "Learn a product across several sessions", "Ordered films, step search and local progress"],
 ];
 
-const FAQ: [string, string][] = [
-  ["What is a product film?", "A short narrated video of your product in use: title card, walkthrough with cursor, zoom and captions, and an end card with your call to action. product-film-ai makes one from a single prompt to your coding agent."],
-  ["Which coding agents does it work with?", "Any MCP client. `pfa install` configures Claude Code, VS Code (GitHub Copilot agent mode), Cursor and Codex automatically and prints the config for anything else."],
-  ["What leaves my machine?", "The raw footage of a throwaway demo instance, a poster frame, and a manifest of the lines, steps and checks. Never your source code, .env files, cookies or network traffic. The take is scanned for secrets on your machine before it uploads, and a local review page records exactly what was sent."],
-  ["Do I need an account?", "No. It is open source and runs on your own machine: start it with scripts/local.sh and everything works without a sign-in, a token or a payment."],
-  ["How is it rendered?", "A Temporal workflow voices each line, plans the camera and cursor, renders video chunks in parallel across workers, mixes the soundtrack and publishes. Any step can fail and retry without starting over."],
+const FAQ = [
+  ["Which agents can record?", "Claude Code, GitHub Copilot in VS Code, Cursor and Codex have setup commands. Other MCP clients can use the same tools. Agents with a shell can also run the pfa CLI."],
+  ["What goes to the server?", "The upload includes footage, a poster and a manifest with the script, actions and recording checks. Review it locally first. The recorder does not upload your repository. Your coding agent, online narration and integrations have their own network requirements."],
+  ["Can I work locally?", "Yes. Run scripts/local.sh on your machine, keep the server on loopback and open localhost:8010. Local mode has no sign-in. For a team, use authenticated self-hosting."],
+  ["What happens when the product changes?", "A push to a watched file or an update to a linked docs section can flag a film for review. Your agent can record a replacement. Publishing it updates the film, guide and learning paths that reference it."],
 ];
 
 export default function Landing() {
   const { me } = useSession();
   return (
-    <div>
+    <div className="landing">
       <header className="topbar">
         <div className="inner">
           <Brandmark />
           <nav>
             <a href="#how">How it works</a>
             <a href="#features">Features</a>
-            <a href="#compare">Compare</a>
+            <a href="#compare">Formats</a>
             <a href="#faq">FAQ</a>
             <a href="/skill.md">For agents</a>
           </nav>
@@ -70,21 +59,22 @@ export default function Landing() {
       </header>
 
       <section className="hero container">
-        <div className="kicker">Open source · Apache-2.0 · Self-hostable</div>
-        <h1>Launch films for every feature, recorded by your coding agent.</h1>
-        <p className="lede">
-          product-film-ai is the open-source agentic OS for product and feature films. Paste one prompt into Claude Code, Copilot or
-          Cursor. Your agent films your app on your machine; product-film-ai voices, styles and ships it.
-        </p>
-        <div className="cta">
-          <Link className="btn primary big" to={me ? "/films" : "/login?signup=1"}>Make your first film</Link>
-          <a className="btn big" href="https://github.com/williyam-m/product-film-ai">Star on GitHub</a>
+        <div className="pitch">
+          <div className="kicker">Open source · Apache 2.0</div>
+          <h1>Product demos that keep up with your code.</h1>
+          <p className="lede">Ask your coding agent to record a walkthrough. Publish a narrated film, an interactive tour and a step-by-step guide. Keep the same links when you ship an update.</p>
+          <div className="cta">
+            <Link className="btn primary big" to={me ? "/films" : "/login?signup=1"}>{me ? "Open your films" : "Make a film"}</Link>
+            <a className="btn big" href="https://github.com/williyam-m/product-film-ai#quick-start">Self-hosting guide ↗</a>
+          </div>
+          <div className="agents">Claude Code · GitHub Copilot · Cursor · Codex · MCP</div>
         </div>
-        <div className="agents">
-          Works with <span className="chip">Claude Code</span><span className="chip">GitHub Copilot</span><span className="chip">Cursor</span>
-          <span className="chip">Codex</span><span className="chip">any MCP client</span>
+        <div className="showcase">
+          <div className="demo-label">Made with product-film-ai <span>48 seconds</span></div>
+          <ExampleFilm />
         </div>
-        <div style={{ maxWidth: 860, margin: "44px auto 0" }}>
+        <details className="example-session">
+          <summary>See the recording commands</summary>
           <div className="terminal" aria-label="Example coding agent session">
             <div className="bar"><i /><i /><i /></div>
             <div><span className="dim">~/acme $</span> claude</div>
@@ -97,21 +87,20 @@ export default function Landing() {
             <div><span className="tool">film_review</span> <span className="dim">3 lines · no secrets on screen · code 3f9c2a71be04</span></div>
             <div><span className="tool">film_upload</span> <span className="dim">voiced, rendered in 21s →</span> <span style={{ color: "#fff" }}>/f/ab12cd34</span></div>
           </div>
-        </div>
+        </details>
       </section>
 
       <section className="section white" id="how">
         <div className="container">
           <div className="head">
             <div className="kicker">How it works</div>
-            <h2>No recording. No script. No editing.</h2>
-            <p className="muted">The model that wrote the feature knows it best. Let it direct the film.</p>
+            <h2>From a feature request to a published walkthrough</h2>
           </div>
           <div className="steps">
-            <div><div className="n">1</div><h3>Paste the prompt</h3><p className="muted">Into Claude Code, Copilot, Cursor or Codex. Or just ask: “record a film of this feature”.</p></div>
-            <div><div className="n">2</div><h3>Your agent films</h3><p className="muted">A throwaway copy of your app, one narrated beat at a time. Thinking time is cut.</p></div>
-            <div><div className="n">3</div><h3>We finish it</h3><p className="muted">Voice, cursor, zoom, captions, music, cards and your brand. Rendered on Temporal.</p></div>
-            <div><div className="n">4</div><h3>Launch it</h3><p className="muted">Share links, docs embeds, social clips and posts your agent drafts for you.</p></div>
+            <div><div className="n">1</div><h3>Describe the goal</h3><p className="muted">Ask your agent to show a real task, such as sending an invoice.</p></div>
+            <div><div className="n">2</div><h3>Record locally</h3><p className="muted">The agent drives a demo instance with sample data and writes a line for each step.</p></div>
+            <div><div className="n">3</div><h3>Review the take</h3><p className="muted">Check the recording before upload. Your server renders the film with voice, captions and brand styling.</p></div>
+            <div><div className="n">4</div><h3>Publish and update</h3><p className="muted">Share a link, embed the film in your docs or add it to a learning path.</p></div>
           </div>
         </div>
       </section>
@@ -119,8 +108,8 @@ export default function Landing() {
       <section className="section" id="features">
         <div className="container">
           <div className="head">
-            <div className="kicker">Everything a launch film needs</div>
-            <h2>From commit to launch post, in one loop.</h2>
+            <div className="kicker">Workspace features</div>
+            <h2>Record, review and share with your team</h2>
           </div>
           <div className="features">
             {FEATURES.map(([t, d]) => (
@@ -133,12 +122,11 @@ export default function Landing() {
       <section className="section ink">
         <div className="container grid2" style={{ alignItems: "center", gap: 40 }}>
           <div>
-            <div className="kicker">Safe by default</div>
-            <h2>Records on your machine. Your code never leaves.</h2>
+            <div className="kicker">Before upload</div>
+            <h2>Review what leaves your machine</h2>
             <p style={{ color: "#c9c5b6" }}>
-              A read-only safety check before anything starts. A second app instance with made-up data. A persona instead of your name.
-              Outbound writes blocked. Every line and every word on screen scanned for secrets before upload. A local review page as the
-              record of what was sent.
+              Run a read-only safety check. Record with a demo identity, then review the footage and scan results
+              on your machine. The scanner checks text it can read, so inspect images and sensitive screens yourself.
             </p>
           </div>
           <div className="terminal" style={{ background: "#0f0e0a" }}>
@@ -155,14 +143,14 @@ export default function Landing() {
       <section className="section white" id="compare">
         <div className="container">
           <div className="head">
-            <div className="kicker">Compared</div>
-            <h2>Everything you liked about hosted demo tools, open.</h2>
+            <div className="kicker">Formats</div>
+            <h2>Choose how people learn</h2>
           </div>
           <table className="t compare">
-            <thead><tr><th /><th>product-film-ai</th><th>Hosted demo-video SaaS</th></tr></thead>
+            <thead><tr><th>Format</th><th>Viewer goal</th><th>What they get</th></tr></thead>
             <tbody>
-              {COMPARE.map(([f, a, b]) => (
-                <tr key={f}><td>{f}</td><td className={a === "yes" ? "yes" : ""}>{a === "yes" ? "✓" : a}</td><td className={b === "no" ? "no" : ""}>{b === "yes" ? "✓" : b === "no" ? "✗" : b}</td></tr>
+              {COMPARE.map(([format, goal, features]) => (
+                <tr key={format}><th scope="row">{format}</th><td>{goal}</td><td>{features}</td></tr>
               ))}
             </tbody>
           </table>
@@ -172,7 +160,7 @@ export default function Landing() {
       <section className="section white faq" id="faq">
         <div className="container" style={{ maxWidth: 860 }}>
           <div className="kicker">FAQ</div>
-          <h2>The usual questions.</h2>
+          <h2>Common questions</h2>
           {FAQ.map(([q, a]) => (
             <details key={q}><summary>{q}</summary><p>{a}</p></details>
           ))}

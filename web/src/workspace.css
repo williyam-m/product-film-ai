@@ -24,8 +24,8 @@
 .side nav a svg { color:#787c84 }
 .side nav a.active { background:var(--orange-soft); box-shadow:none; color:var(--orange-dark) }
 .side nav a.active svg { color:var(--orange) }
-.side nav a:nth-child(5) { margin-top:24px; position:relative }
-.side nav a:nth-child(5)::before { content:""; position:absolute; inset:-15px 6px auto; border-top:1px solid var(--line) }
+.side nav a[href="/runners"] { margin-top:24px; position:relative }
+.side nav a[href="/runners"]::before { content:""; position:absolute; inset:-15px 6px auto; border-top:1px solid var(--line) }
 .side .foot { border-top:1px solid var(--line); padding:18px 9px 0; gap:5px; overflow-wrap:anywhere }
 .side .foot strong { color:var(--ink) }
 .mobile-nav { display:none }
@@ -66,9 +66,8 @@
 .first-film { display:grid; grid-template-columns:1fr 1fr; gap:5%; align-items:center; background:white; border-radius:18px; border:1px solid var(--line); padding:clamp(24px,4vw,64px) }
 .first-film h2 { font-size:clamp(26px,3vw,40px); line-height:1.12; font-family:var(--serif); font-weight:500; margin:10px 0 18px }
 .first-film p { max-width:44ch; color:var(--muted); line-height:1.7; margin-bottom:24px }
-.first-film figure { margin:0 }
-.first-film video { aspect-ratio:16/9; display:block; width:100%; background:#171717; border-radius:12px; box-shadow:0 8px 20px #12121212 }
-.first-film figcaption { display:flex; gap:6px; align-items:center; margin-top:14px; font-size:12px; color:var(--muted) }
+.example-film video { aspect-ratio:16/9; display:block; width:100%; background:#171717; border-radius:12px; box-shadow:0 8px 20px #12121212 }
+
 .shell .card { overflow-x:auto }
 .shell .notice, .shell .comment { overflow-wrap:anywhere }
 .shell .dialog { background:white; border-radius:16px }

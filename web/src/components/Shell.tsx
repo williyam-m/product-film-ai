@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, Clapperboard, Layers, Menu, Palette, Plug, Settings, Terminal, X } from "lucide-react";
+import { BookOpen, CalendarDays, Clapperboard, Layers, ListVideo, Menu, Palette, Plug, Settings, Terminal, X } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { api, chooseWorkspace } from "../api";
 import { useSession } from "../hooks";
 
 const NAV = [
   { to: "/films", label: "Films", icon: Clapperboard },
+  { to: "/paths", label: "Learning paths", icon: ListVideo },
   { to: "/features", label: "Features", icon: Layers },
   { to: "/docs", label: "Docs", icon: BookOpen },
   { to: "/planner", label: "Launch planner", icon: CalendarDays },
@@ -45,7 +46,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         </div>
         <nav aria-label="Main">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? "active" : "")}>
+            <NavLink key={n.to} to={n.to} onClick={() => setOpen(false)} className={({ isActive }) => (isActive ? "active" : "")}>
               <n.icon size={17} aria-hidden="true" /> {n.label}
             </NavLink>
           ))}

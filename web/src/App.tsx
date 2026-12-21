@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api, ApiError, chooseWorkspace, currentWorkspace, type Me } from "./api";
 import { SessionContext } from "./hooks";
@@ -6,7 +6,6 @@ import Shell from "./components/Shell";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Films from "./pages/Films";
-import Studio from "./pages/Studio";
 import Features from "./pages/Features";
 import Docs from "./pages/Docs";
 import Planner from "./pages/Planner";
@@ -16,6 +15,21 @@ import Settings from "./pages/Settings";
 import Device from "./pages/Device";
 import AgentApprove from "./pages/AgentApprove";
 import Connect from "./pages/Connect";
+
+const Studio = lazy(() => import("./pages/Studio"));
+const Paths = lazy(() => import("./pages/Paths"));
+
+// Tabs may outlive a deployment. Keep navigation usable if a versioned route chunk is gone.
+class WorkspacePage extends Component<{ children: ReactElement }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (this.state.failed) return <div className="notice err" role="alert">
+      This page could not open. <button className="btn small" onClick={() => location.reload()}>Reload page</button>
+    </div>;
+    return <Suspense fallback={<p role="status">Loading…</p>}>{this.props.children}</Suspense>;
+  }
+}
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -68,7 +82,8 @@ export default function App() {
   );
 
   if (!ready) return null;
-  const authed = (el: ReactElement) => (me ? <Shell>{el}</Shell> : <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />);
+  const authed = (el: ReactElement) => (me ? <Shell><WorkspacePage key={loc.pathname}>{el}</WorkspacePage></Shell> :
+    <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />);
 
   return (
     <SessionContext.Provider value={session}>
@@ -79,6 +94,7 @@ export default function App() {
         <Route path="/agent/approve" element={<AgentApprove />} />
         <Route path="/device" element={authed(<Device />)} />
         <Route path="/films" element={authed(<Films />)} />
+        <Route path="/paths/:pathId?" element={authed(<Paths />)} />
         <Route path="/studio/:filmId" element={authed(<Studio />)} />
         <Route path="/features" element={authed(<Features />)} />
         <Route path="/docs" element={authed(<Docs />)} />
