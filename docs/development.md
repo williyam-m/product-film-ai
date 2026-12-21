@@ -137,6 +137,26 @@ To test the distributed renderer, use the same three checks with a disposable lo
 stack and `PFA_API_URL` set to its public loopback origin. The authenticated deployment flow
 below uses the MCP check alone.
 
+### Learning path browser check
+
+After the local Studio check, keep the same server and Acme app running. Create a second
+recording in a new agent home and trim it to the last two steps. The recording fixture
+discards b4, so the final step is b5. The script creates and deletes its own path.
+
+```bash
+FIRST=$(cat "$PFA_HOME/e2e-film")
+export PFA_HOME="$(mktemp -d)"
+.venv/bin/python scripts/e2e_mcp.py
+SECOND=$(cat "$PFA_HOME/e2e-film")
+.venv/bin/pfa films edit "$SECOND" --title "Find and share the payment link" --cut b1 --cut b2 --say b5="Choose Send invoice and share the payment link." --watch
+.venv/bin/python scripts/e2e_paths.py "$FIRST" "$SECOND"
+```
+
+The check covers draft recovery, ordering, publication, release checks, embeds, timed search,
+language fallback, completion and withdrawal. The shorter pytest browser test also checks
+progress after a replacement cut and with blocked storage. The Python 3.13 CI job installs
+Chromium to exercise that test and the browser recorder.
+
 **A runner.** `scripts/scripted_agent.py` stands in for a coding agent: it follows a runner's
 prompt through the shell route (`pfa call`) with fixed steps. Queue a job on the Runners page, then:
 

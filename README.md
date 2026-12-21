@@ -3,7 +3,8 @@
 **Record product walkthroughs with your coding agent and keep them current as you ship.**
 Capture a browser, Electron app or terminal on your own machine. Turn one recording into a
 narrated video, an illustrated guide and, for supported apps, a clickable tour. Translate the
-walkthrough with your team and update existing links when the product changes. The open-source server
+walkthrough with your team and group films into searchable learning paths. Check for stale lessons
+and translation gaps before sharing. Links follow each published cut. The open-source server
 renders the video. The script comes from the model you already use in Claude Code, GitHub Copilot,
 Cursor or Codex.
 
@@ -249,9 +250,10 @@ Use product-film-ai to record a narrated film of the feature I just built.
 ```
 
 Or use a slash command: `/mcp__product-film-ai__record_film` in Claude Code,
-`/mcp.product-film-ai.record_film` in VS Code. The other three are `films_needed` (features
+`/mcp.product-film-ai.record_film` in VS Code. Other prompts include `films_needed` (features
 without a film and films that went out of date), `docs_films` (the films your docs need, with
-the embeds put into the docs) and `launch_posts`. `pfa prompts` lists them all.
+the embeds put into the docs), `launch_posts`, `translate_film` and `learning_path`.
+`pfa prompts` lists them all.
 
 What happens next:
 
@@ -380,7 +382,7 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 - The agent writes the script and the steps (click, type, select, press, drag, upload, scroll…);
   `film_view` looks around off camera, `film_fill` swaps real-looking data for demo data,
   `film_worktree` films another branch for before-and-after films.
-- 35 MCP tools and 5 MCP prompts, plus a shell route (`pfa tools`, `pfa call`) with the same
+- 37 MCP tools and 6 MCP prompts, plus a shell route (`pfa tools`, `pfa call`) with the same
   tools for agents that have a shell but no MCP. The server makes no model calls and needs no
   model API keys: every word comes from your agent.
 - The whole web app works from the terminal too: `pfa films`, `pfa films edit`, `pfa docs`,
@@ -442,6 +444,20 @@ command is listed in [docs/terminal.md](docs/terminal.md).
   film per page. Embeds open at their section's line and survive re-records; snippets come in
   each platform's own form, or one `embed.js` script tag places every player under its heading.
 
+**Learning paths**
+
+| Check a release before sharing | Search lessons and try a workflow |
+| --- | --- |
+| [![Editor finding a missing Spanish translation](docs/screens/path-editor.jpg)](docs/screens/path-editor.jpg) | [![Interactive tour in a searchable learning path](docs/screens/learning-path.jpg)](docs/screens/learning-path.jpg) |
+
+- Open **Learning paths → New path** to group published public or unlisted films. Save a
+  workspace draft and publish it to one unlisted link or embed. Visitors can search across
+  timed steps, try tours and resume locally. The path follows new cuts automatically.
+- Run `pfa paths check "$PATH_ID" --lang es --json` to flag missing videos, stale lessons and
+  gaps in Spanish coverage. Ask your agent for a draft with
+  `pfa prompt learning_path --arg goal="Teach a new customer to send invoices"`.
+  [Create, check and share a path](docs/learning-paths.md).
+
 **Keeping films current**
 
 - Films watch the code they show: a GitHub push to a watched path, or a docs section that
@@ -498,6 +514,8 @@ More in [docs/architecture.md](docs/architecture.md).
 
 |                                         |                                                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Learning paths](docs/learning-paths.md) | Ordered walkthroughs, sharing, release checks and viewer progress |
+| [Product strategy](docs/product-strategy.md) | Competitor research, design decisions and open questions |
 | [Publishing](docs/publishing.md) | Interactive tours, illustrated guides, translated subtitles and offline downloads |
 | [Self-hosting](docs/self-hosting.md)     | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling                         |
 | [Coding agents](docs/coding-agents.md)   | Each agent's setup, slash commands, the recording flow, the shell route, runners                |

@@ -48,6 +48,7 @@ and its JSON schema).
 | Web app | Terminal |
 |---|---|
 | Films | `pfa films` · `--stale` · `--trash` · `--review` · `--failed` · `--search TEXT` · `--kind web` · `--sort views` · `--page 1 --limit 24` |
+| [Learning paths](learning-paths.md) | `pfa paths` · `pfa films --shareable` · `pfa paths create --title "Setup" --films ID ID` · `pfa paths show ID` · `pfa paths check ID [--draft] [--lang es]` · `pfa paths publish ID --revision N` |
 | Agents at work | `pfa activity` (`--all` includes finished requests) |
 | Record a film (dialog) | `pfa record [--feature ID] [--film ID] [--docs\|--missing] [--notes …] [--own-login] [--copy] [--run claude\|codex\|copilot]` |
 | Studio | `pfa films show <film>` and the commands in [The studio](#the-studio) |
@@ -111,7 +112,7 @@ To record from the terminal:
 
 - **Use a coding agent.** `pfa record --feature feat_… --run claude` creates the Record request
   and starts Claude Code with the prompt. `pfa activity` then shows what the agent tells you.
-- **Use the shell route.** `pfa tools` lists the 35 MCP tools. `pfa call <tool> '<json>'` calls
+- **Use the shell route.** `pfa tools` lists the 37 MCP tools. `pfa call <tool> '<json>'` calls
   one, and the recording stays open between calls.
 - **Use a plan.** `pfa run plan.json --yes` runs a list of tool calls with no agent: it reviews
   the take, uploads it and finishes the session.
@@ -120,11 +121,12 @@ To record from the terminal:
 
 ## MCP tools and slash commands
 
-Every MCP tool is available as `pfa call <tool>`. The five MCP prompts (slash commands in Claude
+Every MCP tool is available as `pfa call <tool>`. The six MCP prompts (slash commands in Claude
 Code and VS Code) are available too:
 
 ```bash
-pfa prompts                                   # record_film, films_needed, docs_films, translate_film, launch_posts
+pfa prompts                                   # list prompt names and arguments
+pfa prompt learning_path --arg goal="Set up billing"
 pfa prompt translate_film --arg versionId=12 --arg language=es  # use the numeric version ID
 pfa prompt record_film --feature "Recurring invoices"         # prints the prompt
 pfa prompt launch_posts --platforms "x, bluesky" --run claude # or hands it to an agent

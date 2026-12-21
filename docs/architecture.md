@@ -37,7 +37,7 @@ flowchart LR
 
 | Module | What it does |
 |---|---|
-| `mcp_server.py` | The MCP server (`pfa serve`): 35 tools and 5 prompts, with argument schemas and read/write annotations. |
+| `mcp_server.py` | The MCP server (`pfa serve`): 37 tools and 6 prompts, with argument schemas and read/write annotations. |
 | `tools.py` | Every tool as a plain async method. The MCP server, the shell route and `pfa run` all go through the MCP server's own `call_tool`, so arguments are validated the same way everywhere. |
 | `session.py` | One take from `film_start` to `film_finish`: recorder, beats, persona swaps, review, upload, clean-up. |
 | `recorder/web.py` | Headless Chromium over CDP: screencast footage at device scale, steps with where they acted, the outbound guard. |

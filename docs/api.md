@@ -9,6 +9,7 @@ anything can be automated with it. Base URL: `https://<your server>/api/v1/`.
 - [Workspace, team and brands](#workspace-team-and-brands)
 - [Features and docs](#features-and-docs)
 - [Takes, films and versions](#takes-films-and-versions)
+- [Learning paths](#learning-paths)
 - [Comments and the booth](#comments-and-the-booth)
 - [Prompts, agent status and runners](#prompts-agent-status-and-runners)
 - [GitHub](#github)
@@ -240,6 +241,27 @@ The last screen increments `toursFinished` at most once per tour page. Offline g
 send no events. Older events without a version contribute to lifetime counts. These are player signals, subject
 to repeat loads, bots and blocked requests. They cannot establish unique viewers or purchases.
 
+## Learning paths
+
+Use a session or personal token. Viewers can read. Owners and editors can write. Capture
+tokens and GitHub Action keys cannot access these endpoints.
+
+| Method and path | Behaviour |
+| --- | --- |
+| `GET /films?shareable=1&brand=1&page=1` | Eligible public or unlisted films with a ready published version. Combine with `search` and `limit`. |
+| `GET /paths?brand=1&page=1&search=setup` | Returns `items`, `total`, `page` and `limit`. Searches draft titles. Each page holds up to 12 paths. |
+| `POST /paths` | Create a workspace draft with `brand`, `title` (1–120 characters), optional `description` (up to 600), and `films` (1–24 distinct film IDs in order). Returns 201 and revision 1. |
+| `GET /paths/{id}` | Returns draft title, description, ordered film summaries, `revision`, live snapshot in `published` or null, `changed`, hidden live lesson count in `hidden`, `url`, `embed_html` and path event counts in `stats`. |
+| `POST /paths/{id}` | Pass `revision` and `action`. Send complete content for `save` or `publish`. Use `revert` to copy the live snapshot to the draft or `withdraw` to disable the shared link while keeping the draft. |
+| `GET /paths/{id}/check?lang=es` | Live readiness report. Add `draft=1` to check the saved draft. Omit `lang` to skip translation checks. Returns `ready`, revision and ordered `lessons` with issues. |
+| `DELETE /paths/{id}` | JSON body with `revision`. Removes the path and detaches its events. Individual films and their stats remain. |
+
+Writes increment the revision. A conflicting write returns 409 with `path_changed`.
+Supplying an ineligible film returns 400 with `film_unavailable`. Readiness issues include
+`unavailable`, `video_missing`, `storage_unavailable`, `stale` and `translation_missing`.
+An unpublished path fails the live check with `unpublished`. A failed readiness check
+returns HTTP 200 with `ready` set to false.
+
 ## Comments and the booth
 
 | Endpoint | |
@@ -293,6 +315,8 @@ These live at the site root, not under `/api/v1/`, and need no account unless th
 
 | Path | |
 |---|---|
+| `/learn/{id}` · `/learn/{id}/embed` | Unlisted learning path and embed. Choose a lesson with `?film={slug}`. Supports `lang`, `t` and `tour=1`. Withdrawing the path or hiding all lessons returns 404. |
+| `/example/tour.html` · `/example/index.html` · `/example/acme-guide.zip` | Bundled Acme tour, illustrated guide and portable example. |
 | `/f/{slug}` | The share page. `?t=<seconds>` or `?s=<docs section id>` starts at a moment. |
 | `/embed/{slug}` | The embeddable player (may be framed anywhere). Same `?t=` and `?s=`. Private films never play in embeds. |
 | `/f/{slug}/guide` | Printable step guide with timed links. Append `?lang=es` to a guide, share or embed URL to choose a published language. |

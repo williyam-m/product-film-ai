@@ -60,6 +60,7 @@ Record a film of the new CSV export, 30 seconds, ending on the downloaded file.
 | Record a film of a feature (default: what you just built) | `/mcp__product-film-ai__record_film` | `/mcp.product-film-ai.record_film` |
 | Features without a film, and films that went out of date | `/mcp__product-film-ai__films_needed` | `/mcp.product-film-ai.films_needed` |
 | The films your docs need, with the embeds put into the docs | `/mcp__product-film-ai__docs_films` | `/mcp.product-film-ai.docs_films` |
+| Draft a [learning path](learning-paths.md) | `/mcp__product-film-ai__learning_path` | `/mcp.product-film-ai.learning_path` |
 | Translate a ready version for review | `/mcp__product-film-ai__translate_film` | `/mcp.product-film-ai.translate_film` |
 | Launch posts for finished films | `/mcp__product-film-ai__launch_posts` | `/mcp.product-film-ai.launch_posts` |
 
