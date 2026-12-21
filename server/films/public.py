@@ -414,7 +414,7 @@ def film_asset(request, slug: str, name: str):
             raise Http404()
         if name == "captions.srt" or (name == "captions.vtt" and content):
             srt = name == "captions.srt"
-            response = HttpResponse(languages.subtitle_text(v, content, srt=srt),
+            response = HttpResponse(languages.subtitle_text(v, content, srt=srt, player=request.GET.get("player") == "1"),
                                     content_type="application/x-subrip; charset=utf-8" if srt else "text/vtt; charset=utf-8")
             response["Cache-Control"] = "private, no-store"
             if srt or request.GET.get("download"):

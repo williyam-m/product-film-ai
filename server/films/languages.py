@@ -100,7 +100,7 @@ def released(version: Version, code: str):
     return version.languages.filter(code=code).values_list("published", flat=True).first()
 
 
-def subtitle_text(version, content=None, *, srt=False):
+def subtitle_text(version, content=None, *, srt=False, player=False):
     """Write timed plain text. Keep markup out of the cue parser, including strings like <Enter>."""
     def stamp(seconds):
         total, millis = divmod(round(seconds * 1000), 1000)
@@ -127,7 +127,9 @@ def subtitle_text(version, content=None, *, srt=False):
                 yield start + duration * left / len(text), start + duration * right / len(text), text[left:right].strip()
                 left = right
 
+    # Keep switchable subtitles clear of the original captions baked into the lower edge.
+    position = " line:8%" if player and not srt and version.style.get("burn_captions", True) else ""
     parts = [] if srt else ["WEBVTT", ""]
     for n, (start, end, text) in enumerate(cues(), 1):
-        parts.extend((str(n), f"{stamp(start)} --> {stamp(end)}", escape(" ".join(text.split()), quote=False), ""))
+        parts.extend((str(n), f"{stamp(start)} --> {stamp(end)}{position}", escape(" ".join(text.split()), quote=False), ""))
     return "\n".join(parts) + "\n"

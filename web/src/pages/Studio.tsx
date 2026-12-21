@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ChartNoAxesColumn, ChevronLeft, Clapperboard, FileText, History, MessageSquare, Mic, Palette, Redo2, RotateCw, Share2, Undo2 } from "lucide-react";
+import { ChartNoAxesColumn, ChevronLeft, Clapperboard, FileText, History, Languages, MessageSquare, Mic, Palette, Redo2, RotateCw, Share2, Undo2 } from "lucide-react";
 import { SharePanel, StatsPanel, VersionsPanel } from "../components/StudioInsights";
 import { useDraft } from "../useDraft";
-import { api, ApiError, fmtTime, MUSIC, VOICES, type BeatEdit, type Comment, type Edits, type Film, type FilmStyle, type Segment, type Version } from "../api";
+import { api, ApiError, downloadGuide, fmtTime, MUSIC, VOICES, type BeatEdit, type Comment, type Edits, type Film, type FilmStyle, type Segment, type Version } from "../api";
+import LanguagesPanel from "../components/LanguagesPanel";
 import FrameSelect from "../components/FrameSelect";
 import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { useInterval, useLoad, useSession } from "../hooks";
 
-type Tab = "script" | "look" | "comments" | "booth" | "share" | "versions" | "stats";
+type Tab = "languages" | "script" | "look" | "comments" | "booth" | "share" | "versions" | "stats";
 
 function rel(url: string | null): string | undefined {
   if (!url) return undefined;
@@ -37,7 +38,7 @@ export default function Studio() {
 }
 
 const tabs = [
-  ["script", FileText], ["look", Palette], ["booth", Mic], ["comments", MessageSquare],
+  ["script", FileText], ["look", Palette], ["booth", Mic], ["languages", Languages], ["comments", MessageSquare],
   ["versions", History], ["share", Share2], ["stats", ChartNoAxesColumn],
 ] as const;
 
@@ -57,6 +58,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   const [boothChanged, setBoothChanged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const [captionPreview, setCaptionPreview] = useState<HTMLDivElement | null>(null);
   const pendingSeek = useRef<number | null>(null);
   const latest = f.latest_version;
   const live = f.published_version;
@@ -116,6 +118,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   const downloads = [
     ["MP4", shown?.video_url], ["Social clip", shown?.social_url], ["GIF", shown?.gif_url],
     ["Poster", shown?.poster_url], ["Captions", shown?.captions_url], ["Chapters", shown?.chapters_url],
+    ["Guide ZIP", shown?.status === "ready" ? `/api/v1/versions/${shown.id}/guide.zip` : null],
   ] as const;
   return (
     <div className="editor">
@@ -229,6 +232,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
             ))}
             <div className="head" style={{ left: `${(t / duration) * 100}%` }} />
           </div>
+          <div ref={setCaptionPreview} />
           <div className="row wrap preview-meta">
             <span>Take {shown?.take_number} · v{shown?.number}</span>
             {shown?.status === "ready" && shown.id !== live?.id && <span className="pill">Off air</span>}
@@ -237,9 +241,10 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
             {older && <button className="btn small" onClick={() => watch(null)}>Back to latest</button>}
           </div>
           <div className="row wrap downloads">
-            {downloads.map(([label, url]) => url && <a key={label} className="btn small" href={rel(url)} download>{label}</a>)}
+            {downloads.map(([label, url]) => url && <a key={label} className="btn small" href={rel(url)} download
+              onClick={label === "Guide ZIP" ? e => void downloadGuide(e, toast) : undefined}>{label}</a>)}
           </div>
-          {canEdit && <div className="edit-strip row wrap">
+          {canEdit && tab !== "languages" && <div className="edit-strip row wrap">
             <button className="btn small" disabled={locked || !draft.canUndo} onClick={draft.undo}><Undo2 size={14} /> Undo</button>
             <button className="btn small" disabled={locked || !draft.canRedo} onClick={draft.redo}><Redo2 size={14} /> Redo</button>
             <span className="spacer" />
@@ -307,6 +312,9 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
             </fieldset>
           )}
           {tab === "look" && <fieldset disabled={locked}><LookPanel style={style} kind={take?.kind ?? f.kind} onChange={(patch) => setEdits({ ...edits, style: { ...(edits.style ?? {}), ...patch } })} /></fieldset>}
+          {tab === "languages" && (shown?.status === "ready" ?
+            <LanguagesPanel key={shown.id} film={f} cut={shown} seek={seek} active={activeSeg?.beat_id} preview={captionPreview} /> :
+            <p>Finish rendering a cut to translate it.</p>)}
           {tab === "comments" && <CommentsPanel version={shown} filmId={filmId} t={t} line={activeSeg?.say} watch={watch} />}
           {tab === "booth" && take && !locked && <BoothPanel film={f} edits={edits} onDone={() => { setBoothChanged(true); void refresh(); }} />}
           {tab === "share" && <SharePanel film={f} time={live && live.id === shown?.id ? t : undefined} onChange={() => void refresh()} />}

@@ -10,6 +10,7 @@ interface Stats {
   completionRate: number | null;
   actions: number;
   embeds: number;
+  guides: number;
   topReferrers: [string, number][];
   published: {
     id: number;
@@ -18,6 +19,7 @@ interface Stats {
     views: number;
     actions: number;
     completes: number;
+    guides: number;
     beats: { id: string; start: number; text: string; reached: number }[];
   } | null;
 }
@@ -30,7 +32,7 @@ export function StatsPanel({ filmId, onSeek }: { filmId: string; onSeek: (versio
   const metrics = [
     ["Views", data.views], ["Plays", data.plays], ["Finished", data.completes],
     ["Completion", data.completionRate === null ? "–" : Math.round(data.completionRate * 100) + "%"],
-    ["Embed views", data.embeds], ["Action clicks", data.actions],
+    ["Embed views", data.embeds], ["Action clicks", data.actions], ["Guide views", data.guides],
   ];
   return <div className="stack">
     <div className="row between"><h3>All versions</h3><button className="btn small" onClick={reload}>Refresh</button></div>
@@ -38,7 +40,7 @@ export function StatsPanel({ filmId, onSeek }: { filmId: string; onSeek: (versio
       <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {cut && <section className="stack">
       <h3>Step reach · Live v{cut.number}</h3>
-      <span className="muted">{cut.views} views · {cut.plays} plays · {cut.completes} finished · {cut.actions} action clicks</span>
+      <span className="muted">{cut.views} views · {cut.plays} plays · {cut.completes} finished · {cut.actions} action clicks · {cut.guides} guide views</span>
       {cut.beats.map(b => {
         const percent = cut.plays ? Math.round(b.reached / cut.plays * 100) : 0;
         return <button className="reach" key={b.id} onClick={() => onSeek(cut.id, b.start)}>
@@ -130,7 +132,8 @@ export function SharePanel({ film, onChange, time }: { film: Film; onChange: () 
     } catch (e) { toast((e as Error).message); }
   };
   const md = `[![${film.title}](${film.share_url}/poster.jpg)](${film.share_url})`;
-  const links = [["Share link", film.share_url]];
+  const guide = film.share_url + "/guide";
+  const links = [["Share link", film.share_url], ["Guide link", guide]];
   if (time !== undefined) links.push(["Start at " + fmtTime(time), film.share_url + "?t=" + time.toFixed(2)]);
   if (film.visibility !== "private") links.push(["Embed (HTML)", film.embed_html], ["Markdown (README, PRs)", md],
     ["oEmbed", `${new URL(film.share_url).origin}/oembed?url=${encodeURIComponent(film.share_url)}`]);
@@ -142,7 +145,11 @@ export function SharePanel({ film, onChange, time }: { film: Film; onChange: () 
     </label>
     {!live ? <p>Publish a cut to make this film available.</p> : <>
       <div className="notice">Links play v{live.number}. {film.visibility === "private" ? "Embeds are disabled for private films." : "Future publications update existing links and embeds."}</div>
-      <a className="btn" href={film.share_url} target="_blank" rel="noreferrer">Open share page <ArrowUpRight size={16} /></a>
+      <div className="row wrap">
+        <a className="btn" href={film.share_url} target="_blank" rel="noreferrer">Open share page <ArrowUpRight size={16} /></a>
+        <a className="btn" href={guide} target="_blank" rel="noreferrer">Read guide <ArrowUpRight size={16} /></a>
+      </div>
+      <span className="muted">The guide follows the live cut. Download Guide ZIP under the player for offline HTML, Markdown, step images, the transcript and subtitles.</span>
       {links.map(([label, value]) => (
         <div key={label} className="stack">
           <div className="row between"><strong>{label}</strong>

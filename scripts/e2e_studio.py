@@ -134,7 +134,7 @@ def main(origin: str, film_id: str) -> None:
         page.wait_for_function("document.querySelector('video').currentTime > 6")
         print("Comments, publishing, timed links, exports, embeds, actions and step counts verified.")
         page.set_viewport_size({"width": 375, "height": 812})
-        for tab in ["Share", "Stats", "Script", "Look", "Booth", "Comments", "Versions"]:
+        for tab in ["Share", "Stats", "Script", "Look", "Booth", "Languages", "Comments", "Versions"]:
             click(tab)
             check_width()
         click("Watch")

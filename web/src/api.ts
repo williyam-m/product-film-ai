@@ -210,6 +210,23 @@ export function chooseWorkspace(id: number | null): void {
   else localStorage.setItem(WORKSPACE_KEY, String(id));
 }
 
+// Direct downloads lack the X-Workspace header. Supply it when a team has been selected.
+export async function downloadGuide(event: React.MouseEvent<HTMLAnchorElement>, onError: (text: string) => void) {
+  const workspace = currentWorkspace();
+  if (!workspace) return;
+  event.preventDefault();
+  const url = event.currentTarget.href;
+  try {
+    const res = await fetch(url, { credentials: "same-origin", headers: { "X-Workspace": workspace } });
+    if (!res.ok) throw new Error();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "guide.zip";
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch { onError("Could not download the guide. Reload this cut and try again."); }
+}
+
 function cookie(name: string): string | null {
   const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
   return m ? decodeURIComponent(m[1]) : null;

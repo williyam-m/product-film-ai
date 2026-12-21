@@ -58,6 +58,8 @@ def test_translation_revision_guards_and_staged_release(owner, cut):
     assert SPANISH["title"] in html and "Nuevo" not in html
     assert "Elige &lt;una&gt; &amp; revisa." in html and "Pick one." not in html
     assert 'srclang="es" label="Español" default' in html
+    assert b"line:8%" in anon.get(share + "/captions.vtt?lang=es&player=1").content
+    assert b"line:8%" not in anon.get(share + "/captions.vtt?lang=es").content
     assert b'lang=es' in anon.get(f"/embed/{cut.film.slug}?lang=es").content
     assert save(c, cut, 3, action="revert").json()["draft"] == SPANISH
     assert save(c, cut, 4, action="unpublish").json()["published"] is False

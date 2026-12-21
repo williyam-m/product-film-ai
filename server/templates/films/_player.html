@@ -3,7 +3,7 @@
   <video id="video" playsinline controls preload="metadata" poster="{{ poster_url }}" aria-label="{{ title }}">
     <source src="{{ video_url }}" type="video/mp4">
     {% if captions_url %}<track kind="captions" src="{{ captions_url }}" srclang="en" label="Original">{% endif %}
-    {% for lang in languages %}<track kind="subtitles" src="/f/{{ film.slug }}/captions.vtt?lang={{ lang.code }}" srclang="{{ lang.code }}" label="{{ lang.label }}"{% if code == lang.code %} default{% endif %}>{% endfor %}
+    {% for lang in languages %}<track kind="subtitles" src="/f/{{ film.slug }}/captions.vtt?lang={{ lang.code }}&amp;player=1" srclang="{{ lang.code }}" label="{{ lang.label }}"{% if code == lang.code %} default{% endif %}>{% endfor %}
     {% if chapters_url and not code %}<track kind="chapters" src="{{ chapters_url }}" srclang="en" label="Chapters">{% endif %}
   </video>
   {% if embed and action %}<a class="action" href="{{ action.url }}" rel="noopener noreferrer" target="_blank" hidden>{{ action.label }} ↗</a>{% endif %}
