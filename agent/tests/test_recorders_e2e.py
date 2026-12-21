@@ -153,3 +153,28 @@ async def test_a_terminal_take_has_no_look(repo: Path):
         assert sess.look == {}
     finally:
         await sm.finish()
+
+
+async def test_electron_take_captures_a_local_task_with_a_scratch_profile(repo: Path):
+    from pfa.check import electron_binary
+
+    app = Path(__file__).resolve().parents[2] / "examples" / "acme-desktop"
+    if not electron_binary(app):
+        pytest.skip("needs the example Electron app (npm ci in examples/acme-desktop)")
+    sm = SessionManager()
+    try:
+        await sm.start({"kind": "electron", "title": "Plan your day", "repoDir": str(repo),
+                        "electron": {"appDir": str(app), "waitFor": {"label": "New task"}}})
+        beat, _ = await sm.beat({"say": "Create a task for today.", "do": [
+            {"action": "type", "target": {"label": "New task"}, "value": "Send the demo"},
+            {"action": "click", "target": {"role": "button", "name": "Add task"}},
+        ]})
+        assert "Send the demo" in beat.beat.screen_text
+        await sm.beat({"say": "Mark it done to update your progress.", "payoff": True, "do": [
+            {"action": "click", "target": {"role": "checkbox", "name": "Send the demo"}},
+        ]})
+        review = await sm.review()
+        assert review["code"] and not review["blocking"]
+        assert review["manifest"].kind == "electron" and review["manifest"].frame == "window"
+    finally:
+        await sm.finish()

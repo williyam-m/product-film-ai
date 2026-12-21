@@ -67,7 +67,9 @@ def test_the_look_is_not_signed_so_older_servers_accept_the_take():
     assert m.compute_confirmation_code() == manifest().compute_confirmation_code()
 
 
-def test_the_render_spec_carries_the_resolved_look(owner, renders, monkeypatch):
+def test_the_render_spec_carries_the_resolved_look(owner, renders, monkeypatch, transactional_db):
+    # prepare() closes stale worker connections. Use committed rows so PostgreSQL
+    # may reconnect without losing an enclosing test transaction.
     from films.models import Version
 
     monkeypatch.setattr(pipeline, "_font_files", lambda look: {})
