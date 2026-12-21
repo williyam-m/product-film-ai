@@ -1,9 +1,10 @@
 # product-film-ai
 
-**The open-source agentic OS for product and feature films.** Your coding agent records the app
-you are building; product-film-ai narrates it, styles it in your brand and renders a film your
-team can edit, share, embed in the docs and launch. It runs on your own server, and the film's
-script comes from the model you already use in Claude Code, GitHub Copilot, Cursor or Codex.
+**Record product walkthroughs with your coding agent and keep them current as you ship.**
+Capture a browser, Electron app or terminal on your own machine. Review a narrated draft with your
+team, publish it into your docs and update every embed from one place. The open-source server
+renders the video. The script comes from the model you already use in Claude Code, GitHub Copilot,
+Cursor or Codex.
 
 ```text
 You:    /mcp__product-film-ai__record_film  the invoice reminders we just shipped
@@ -50,7 +51,12 @@ the server voiced and rendered it. [How it was made](docs/film/README.md).*
 
 ## Quick start
 
-Everything runs on your own machine. There is no account, no token and no sign-in.
+Local mode runs on this machine with no sign-in. Keep the server on loopback. Anyone who can
+reach this port can act as the owner. Automatic narration can use the online Edge service,
+and custom fonts can be downloaded from Google Fonts. For a local voice and bundled fonts,
+prefix the server command with `PFA_TTS=say PFA_BRAND_FONTS=false` on macOS or use
+`PFA_TTS=espeak PFA_BRAND_FONTS=false` with espeak-ng installed. Your coding agent, docs
+sources and integrations have their own network requirements.
 
 ```bash
 git clone https://github.com/williyam-m/product-film-ai.git
@@ -77,7 +83,7 @@ single feature.
 | ----------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
 | Python 3.11+            | Server and the `pfa` CLI                   | `brew install python@3.12` / your package manager                      |
 | ffmpeg                  | Recording and rendering                      | `brew install ffmpeg` / `apt install ffmpeg`                         |
-| Node 18+                | Builds the web app once (and Electron demos) | `brew install node`                                                    |
+| Node 22.12+                | Builds the web app once (and Electron demos) | `brew install node`                                                    |
 | A coding agent          | Writes the script and drives the app         | Claude Code, GitHub Copilot in VS Code, Cursor, Codex or the Copilot CLI |
 | Optional: `espeak-ng` | Offline narrator fallback                    | `brew install espeak-ng`                                               |
 
@@ -393,18 +399,27 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 
 **The studio and the team**
 
-- Rewrite any line, caption, callout or chapter, hide beats, change the voice, music or frame,
-  and render a new cut (only the changed lines are voiced again). Every cut is a version you can
-  publish.
-- Comments pinned to a moment of the film. Send them to the coding agent: it records a new take
-  and replies to each one.
+| Review a new cut while the old one stays live | Follow a walkthrough one step at a time |
+| --- | --- |
+| [![Studio with a draft, live version, editing panel and timeline](docs/screens/studio.jpg)](docs/screens/studio.jpg) | [![Viewer with a synchronized transcript and step controls](docs/screens/walkthrough.jpg)](docs/screens/walkthrough.jpg) |
+
+- Search the library by title or a phrase in the published script, captions or chapter names.
+  Filter by recording type, drafts awaiting review, stale films or failed renders.
+- Rewrite a line, caption, callout or chapter, cut steps and adjust the voice, music or frame.
+  Undo and redo in Studio. Unrendered script and style edits survive reloads in the same tab.
+- **Render draft** keeps the live film in place. Review the new cut in **Versions**, compare changes,
+  jump to the exact version a teammate commented on, then **Publish**. Publish a previous cut to roll back.
+  Agent uploads and the CLI keep their existing publishing defaults. Use `--draft` on CLI edits and renders.
+- Send feedback on specific moments to a coding agent for a new take and a reply.
 - Workspaces, owner, editor and viewer roles, invites, and tokens scoped to what they do.
 
 **Sharing and docs**
 
-- Share pages, embeds, private, unlisted or public films, oEmbed and an `/unfurl` endpoint for
-  apps that turn pasted links into players, Markdown for READMEs and pull requests, view, play
-  and completion stats.
+- Search a timed transcript, jump between steps, pause after each step, download the text
+  or copy a link to the moment you need. Share privately within the workspace, by unlisted link
+  or publicly. Public and unlisted films support embeds, oEmbed, unfurls and Markdown.
+- Set an optional HTTPS action button in Studio. Check plays, completions and clicks in **Stats**.
+  Select a step to watch it and see how many plays reached it. Counts are per page load.
 - Docs films: connect a docs site (any static site; Mintlify, GitBook and Docusaurus are
   detected), and product-film-ai finds the sections that show something being done and plans one
   film per page. Embeds open at their section's line and survive re-records; snippets come in
@@ -466,6 +481,7 @@ More in [docs/architecture.md](docs/architecture.md).
 
 |                                         |                                                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Product strategy](docs/product-strategy.md) | Architecture assessment, competitive research, release decisions and validation plan |
 | [Self-hosting](docs/self-hosting.md)     | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling                         |
 | [Coding agents](docs/coding-agents.md)   | Each agent's setup, slash commands, the recording flow, the shell route, runners                |
 | [The terminal](docs/terminal.md)         | Every web app page and MCP tool as a `pfa` command, Super mode output, `--json` for scripts |
