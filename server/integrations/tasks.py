@@ -66,9 +66,6 @@ def crawl_docs(self, source_id: int) -> dict:
             status="failed", error="No pages with headings were found at this address (is it the docs' home page?)."
         )
         return {"sections": 0}
-    if src.platform in ("", "website") and result.platform != "website":
-        # Embeds come in the platform's own form (MDX for Docusaurus and Mintlify, GitBook's embed block).
-        DocsSource.objects.filter(pk=source_id).update(platform=result.platform)
     now = timezone.now()
     changed = 0
     stale_films: dict[int, list[str]] = {}
@@ -76,6 +73,13 @@ def crawl_docs(self, source_id: int) -> dict:
     for sec in sections:  # the docs' own order: the order pages were discovered in
         page_index.setdefault(sec.page_url, len(page_index))
     with transaction.atomic():
+        # A disconnect may have finished during the network fetch. Claim the source before
+        # reading any sections (a write lock works on SQLite as well as PostgreSQL).
+        source = DocsSource.objects.filter(pk=source_id, public_id=src.public_id)
+        if not source.update(status="reading"):
+            return {"skipped": True}
+        if src.platform in ("", "website") and result.platform != "website":
+            source.update(platform=result.platform)
         existing = {(s.page_url, s.anchor or s.heading): s for s in DocsSection.objects.filter(source=src)}
         seen = set()
         for sec in sections:

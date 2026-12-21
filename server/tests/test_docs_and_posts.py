@@ -90,6 +90,23 @@ def test_crawling_docs_stores_sections_and_detects_the_platform(owner, monkeypat
     assert DocsSection.objects.filter(source=src, shows_action=True).count() == 1
 
 
+def test_disconnect_while_crawl_in_flight_discards_results(owner, monkeypatch):
+    src = _source(owner)
+    monkeypatch.setattr(fetch, "get", _respond({DOCS: QUICKSTART.format(head="")}))
+    crawl = docs_crawler.crawl_site
+
+    def disconnect(url):
+        result = crawl(url)
+        assert result.sections
+        src.delete()
+        return result
+
+    monkeypatch.setattr(docs_crawler, "crawl_site", disconnect)
+    assert tasks.crawl_docs(src.id) == {"skipped": True}
+    assert not DocsSource.objects.filter(brand=owner.brand).exists()
+    assert not DocsSection.objects.filter(source__brand=owner.brand).exists()
+
+
 def test_docs_with_no_sections_fail_with_a_reason(owner, monkeypatch):
     src = _source(owner)
     monkeypatch.setattr(fetch, "get", _respond({}))

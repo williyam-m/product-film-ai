@@ -63,6 +63,17 @@ export default function Docs() {
 
   const reloadAll = () => { void todo.reload(); void sections.reload(); void embeds.reload(); };
 
+  const [pending, setPending] = useState<string | null>(null);
+  const updateSource = async (id: string, method: "POST" | "DELETE") => {
+    setPending(id);
+    try {
+      await api(`docs/sources/${id}`, { method });
+      reloadAll();
+    } catch (err) {
+      toast((err as Error).message);
+    } finally { setPending(null); }
+  };
+
   const connect = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -110,8 +121,11 @@ export default function Docs() {
           <span className="muted">{s.pages_read} pages · {s.sections.show_action} of {s.sections.total} sections show an action · {s.sections.with_film} have a film · read {ago(s.last_read_at)}</span>
           {s.error && <span className="notice err">{s.error}</span>}
           <span className="spacer" />
-          <button className="btn small" onClick={async () => { await api(`docs/sources/${s.id}`, { method: "POST" }); reloadAll(); }}>Read again</button>
-          <button className="btn small ghost" onClick={async () => { if (confirm(`Disconnect ${s.url}? Its sections and their film links are removed.`)) { await api(`docs/sources/${s.id}`, { method: "DELETE" }); reloadAll(); } }}>Remove</button>
+          <button className="btn small" disabled={!!pending || ["queued", "reading"].includes(s.status)}
+            onClick={() => void updateSource(s.id, "POST")}>Read again</button>
+          <button className="btn small ghost" disabled={!!pending} onClick={() => {
+            if (confirm(`Disconnect ${s.url}? Its sections and their film links are removed.`)) void updateSource(s.id, "DELETE");
+          }}>Remove</button>
         </div>
       ))}
 

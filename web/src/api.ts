@@ -247,7 +247,11 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   const res = await fetch(`/api/v1/${path}`, { method, headers, body, credentials: "same-origin" });
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
+  let data;
+  try { data = text ? JSON.parse(text) : undefined; }
+  catch {
+    throw new ApiError(res.status, `Unexpected server response (${res.status}). Please try again.`);
+  }
   if (!res.ok) throw new ApiError(res.status, message(data, res.statusText), data?.code);
   return data as T;
 }

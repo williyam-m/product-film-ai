@@ -560,11 +560,16 @@ def docs_source_action(request, source_id: str):
     _deny_capture(request, "Manage docs on the Docs page or with your own login.")
     require_publisher(request)
     src = get_object_or_404(DocsSource, brand__in=brands_for(request), public_id=source_id)
+    source = DocsSource.objects.filter(pk=src.pk, public_id=src.public_id)
     if request.method == "DELETE":
-        src.delete()
+        with transaction.atomic():
+            # Serialize the cascade with a crawler saving its results, including on SQLite.
+            if source.update(status="queued"):
+                src.delete()
         return Response(status=204)
+    if not source.update(status="queued"):
+        raise NotFound()
     src.status = "queued"
-    src.save(update_fields=["status"])
     from integrations.queue import enqueue
     from integrations.tasks import crawl_docs
 
