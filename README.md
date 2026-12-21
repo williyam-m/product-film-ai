@@ -481,7 +481,6 @@ More in [docs/architecture.md](docs/architecture.md).
 
 |                                         |                                                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [Product strategy](docs/product-strategy.md) | Architecture assessment, competitive research, release decisions and validation plan |
 | [Self-hosting](docs/self-hosting.md)     | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling                         |
 | [Coding agents](docs/coding-agents.md)   | Each agent's setup, slash commands, the recording flow, the shell route, runners                |
 | [The terminal](docs/terminal.md)         | Every web app page and MCP tool as a `pfa` command, Super mode output, `--json` for scripts |
