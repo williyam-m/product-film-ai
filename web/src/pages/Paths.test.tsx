@@ -10,12 +10,15 @@ const films = ["Find customers", "Send invoice"].map((title, index) => ({
 }));
 const path = { title: "Get started", id: "path_1", revision: 1, description: "", films, brand: 3, updated_at: new Date().toISOString(), changed: true };
 
-function show(location: string, role = "editor", write = vi.fn((_body: object) => reply(201, path))) {
+function show(location: string, role = "editor", write = vi.fn((_body: object) => reply(201, path)), live = false) {
   document.cookie = "csrftoken=test";
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     if (init.body) return write(JSON.parse(String(init.body)));
-    if (url.includes("/check?")) return reply(200, { ready: true, revision: 1, languages: {}, lessons: [] });
+    if (url.includes("/check?")) return reply(200, { ready: true, revision: 1, languages: { es: "Spanish" }, lessons: [],
+      release: url.includes("lang=es") ? "translated" : "original", video_bytes: 100, export_limit: 200 });
     if (url.includes("/films?")) return reply(200, { items: films, page: 1, limit: 8, total: 2 });
+    if (live) return reply(200, { ...path, url: "/learn/path_1", published: path, stats: { play: 9 },
+      activity: [{ ...films[0], stats: { play: 4, complete: 3, tour: 5, tour_end: 1 } }] });
     return reply(200, path);
   });
   vi.stubGlobal("fetch", fetch);
@@ -29,6 +32,7 @@ function show(location: string, role = "editor", write = vi.fn((_body: object) =
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -67,10 +71,37 @@ it("requires confirmation and keeps local edits after a concurrent write", async
 });
 
 it("hides the editor, picker and publishing controls for viewers", async () => {
-  const { fetch } = show("/paths/path_1", "viewer");
+  const { fetch } = show("/paths/path_1", "viewer", undefined, true);
   expect(await screen.findByText("Lesson order")).toBeTruthy();
   expect(screen.queryByText("Publish path")).toBeNull();
   expect(screen.queryByText("Add films")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
+  expect(await screen.findByText("All lessons are ready.")).toBeTruthy();
+  expect(screen.queryByText("Download course ZIP")).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("switches between live video and tour stats and pins the selected language in the export", async () => {
+  const copy = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
+  show("/paths/path_1", "editor", undefined, true);
+  expect(await screen.findByText("75%")).toBeTruthy();
+  fireEvent.click(screen.getByText("Tour"));
+  expect(screen.getByText("20%")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Required language"), { target: { value: "es" } });
+  await screen.findByText("Copy language link");
+  fireEvent.click(screen.getByText("Copy CLI command"));
+  expect(copy).toHaveBeenCalledWith("pfa paths export path_1 --lang es --release translated");
+  fireEvent.change(screen.getByLabelText("Check version"), { target: { value: "draft" } });
+  await screen.findByText("All lessons are ready.");
+  expect(screen.queryByText("Download course ZIP")).toBeNull();
+});
+
+it("warns about unsaved work when tab storage is blocked", async () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Blocked"); });
+  show("/paths/new");
+  fireEvent.change(screen.getByLabelText("Path title"), { target: { value: "Start here" } });
+  expect((await screen.findByRole("alert")).textContent).toContain("Save your draft");
+  fireEvent.click(screen.getByText("Discard edits"));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

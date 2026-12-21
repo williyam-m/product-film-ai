@@ -5,6 +5,7 @@ import { SharePanel, StatsPanel, VersionsPanel } from "../components/StudioInsig
 import { useDraft } from "../useDraft";
 import { api, ApiError, downloadGuide, fmtTime, MUSIC, VOICES, type BeatEdit, type Comment, type Edits, type Film, type FilmStyle, type Segment, type Version } from "../api";
 import LanguagesPanel from "../components/LanguagesPanel";
+import PublishDialog from "../components/PublishDialog";
 import FrameSelect from "../components/FrameSelect";
 import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
@@ -53,6 +54,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   const { edits, setEdits, dirty } = draft;
   const [t, setT] = useState(0);
   const [viewing, setViewing] = useState<Version | null>(null);
+  const [review, setReview] = useState<Version | null>(null);
   const [rerecord, setRerecord] = useState(false);
   const [pending, setPending] = useState(false);
   const [boothChanged, setBoothChanged] = useState(false);
@@ -109,11 +111,8 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
     toast("Rendering a draft for review");
   });
   const publish = (v: Version) => {
-    if (!confirm(`Publish v${v.number}? Existing links and embeds will play this cut.`)) return;
-    void perform(async () => {
-      await api(`films/${filmId}/versions/${v.id}/publish`, { method: "POST" });
-      toast(`Published v${v.number}`);
-    });
+    video.current?.pause();
+    setReview(v);
   };
   const downloads = [
     ["MP4", shown?.video_url], ["Social clip", shown?.social_url], ["GIF", shown?.gif_url],
@@ -325,6 +324,13 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
           }} />}
         </div>
       </div>
+      {review && canEdit && <PublishDialog filmId={filmId} cut={review} close={() => setReview(null)}
+        inspect={target => { watch(review); setTab(target); setReview(null); }}
+        published={() => {
+          toast(`Published v${review.number}`);
+          setReview(null);
+          void refresh();
+        }} />}
       {rerecord && <RecordDialog film={f.id} featureIds={f.features.map((x) => x.id)} docsSectionIds={f.docs_sections.map((s) => s.id)} title={f.title} onClose={() => setRerecord(false)} />}
       {canEdit && <div style={{ marginTop: 40 }}>
         <button className="btn small danger" onClick={async () => { if (confirm("Move this film to Trash? Its share link and embeds stop playing.")) { await api(`films/${filmId}`, { method: "DELETE" }); nav("/films"); } }}>

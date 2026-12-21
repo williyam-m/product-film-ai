@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CirclePlus, Code2, Film, Link2, ListVideo, Plus, RefreshCw, Search, Trash2, X,
+  CirclePlus, Code2, Download, FileArchive, Film, Link2, ListVideo, Plus, RefreshCw, Search, Trash2, X,
 } from "lucide-react";
-import { ago, api, ApiError, fmtTime, type FilmSummary } from "../api";
+import { ago, api, ApiError, downloadCourse, fmtTime, type FilmSummary } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
 import "./paths.css";
 
@@ -14,6 +14,7 @@ type Lesson = Pick<FilmSummary, "id" | "title" | "duration" | "poster_url" | "vi
 type Draft = { title: string; description: string; films: Lesson[] };
 type PathInfo = Draft & {
   id: string; brand: number; revision: number; updated_at: string; changed: boolean; hidden: number;
+  activity?: { id: string; title: string; version: number; stats: Record<string, number> }[];
   published: { title: string; description: string; films: string[] } | null;
   url: string | null; embed_html: string | null; stats?: Record<string, number>;
 };
@@ -139,12 +140,35 @@ function Picker({ films, add }: { films: Lesson[]; add: (f: Lesson) => void }) {
   </section>;
 }
 
-function Stats({ counts }: { counts: Record<string, number> }) {
+function Stats({ counts, activity = [] }: { counts: Record<string, number>; activity?: PathInfo["activity"] }) {
+  const [tours, setTours] = useState(false);
   const metrics = { view: "Lesson loads", play: "Plays", complete: "Video finishes", tour: "Tours opened", tour_end: "Tour finishes", action: "Action clicks" };
   return <section className="card path-stats">
     <h2>Path activity</h2>
     <p className="muted">All versions, including previous lessons. Counts are per player load. Personal check marks stay on the viewer’s device.</p>
     <dl>{Object.entries(metrics).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{counts[key] ?? 0}</dd></div>)}</dl>
+    {activity.length > 0 && <div className="lesson-breakdown">
+      <div className="row between wrap">
+        <h3>Live lesson completion</h3>
+        <div className="row" role="group" aria-label="Completion by format">
+          <button className="btn small" aria-pressed={!tours} onClick={() => setTours(false)}>Video</button>
+          <button className="btn small" aria-pressed={tours} onClick={() => setTours(true)}>Tour</button>
+        </div>
+      </div>
+      <p className="muted">Finishes per {tours ? "tour opened" : "video started"} for each current cut. Repeat visits count separately.</p>
+      <ol>{activity.map(row => {
+        const starts = row.stats[tours ? "tour" : "play"] || 0;
+        const ends = row.stats[tours ? "tour_end" : "complete"] || 0;
+        return <li key={row.id}>
+          <div className="row between wrap">
+            <Link dir="auto" to={"/studio/" + row.id}>{row.title}</Link>
+            <span>{starts ? <>{ends} of {starts} <b>{Math.round(ends / starts * 100)}%</b></> :
+              tours ? "No tours opened" : "No plays yet"}</span>
+          </div>
+          <div className="completion-track" aria-hidden="true"><div style={{ width: (starts ? ends / starts * 100 : 0) + "%" }} /></div>
+        </li>;
+      })}</ol>
+    </div>}
   </section>;
 }
 
@@ -154,9 +178,58 @@ const issueLabels = {
 };
 interface Report {
   ready: boolean;
+  release?: string;
+  video_bytes: number;
+  export_limit: number;
   revision: number;
   languages: Record<string, string>;
   lessons: { id: string; title?: string; issues: (keyof typeof issueLabels)[] }[];
+}
+
+function CourseExport({ id, report, lang, release }: { id: string; report: Report; lang: string; release: string }) {
+  const { toast } = useSession();
+  const pending = useRef<AbortController | null>(null);
+  const [percent, setPercent] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => () => pending.current?.abort(), []);
+  const over = report.video_bytes >= report.export_limit;
+  const size = (bytes: number) => (bytes / 1024 ** 2).toFixed(1) + " MiB";
+  const download = async () => {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setPercent(0);
+    setError("");
+    try {
+      const q = new URLSearchParams({ release, lang });
+      const filename = id + "-" + (lang || "original") + "-" + release.slice(0, 12) + ".zip";
+      await downloadCourse("/api/v1/paths/" + id + "/course.zip?" + q, filename, report.video_bytes, controller.signal, setPercent);
+      toast("Course ZIP ready");
+    } catch (e) {
+      if ((e as Error).name !== "AbortError" && !controller.signal.aborted) setError((e as Error).message);
+    } finally {
+      pending.current = null;
+      setPercent(null);
+    }
+  };
+  return <div className="course-export">
+    <div className="row"><FileArchive size={19} /><h3>Offline course</h3><span>SCORM 1.2</span></div>
+    <p>{report.lessons.length} {report.lessons.length === 1 ? "lesson" : "lessons"} · {lang ? report.languages[lang] : "Original"} · {size(report.video_bytes)} of video</p>
+    {over ? <div className="notice">Videos exceed the {size(report.export_limit)} ZIP limit. Split the path into smaller courses.</div> : <>
+      <p className="muted">Extract the ZIP and open <strong>index.html</strong>, or import it into your LMS. The download includes unlisted lessons and stays available after withdrawal.</p>
+      <div className="row wrap">
+        {percent === null ? <button className="btn dark" onClick={download}><Download size={15} /> Download course ZIP</button> : <>
+          <span role="status">{percent ? "Downloading " + percent + "%" : "Preparing course…"}</span>
+          <button className="btn small" onClick={() => pending.current?.abort()}>Cancel</button>
+        </>}
+        <button className="btn small ghost" onClick={async () => {
+          const command = `pfa paths export ${id}${lang ? " --lang " + lang : ""} --release ${release}`;
+          if (await copy(command)) toast("Export command copied"); else window.prompt("Copy command", command);
+        }}>Copy CLI command</button>
+      </div>
+      {error && <div className="notice err" role="alert">{error}</div>}
+    </>}
+  </div>;
 }
 
 function ReleaseCheck({ path, edit }: { path: PathInfo; edit: boolean }) {
@@ -202,6 +275,8 @@ function ReleaseCheck({ path, edit }: { path: PathInfo; edit: boolean }) {
           const url = path.url + "?lang=" + lang;
           if (await copy(url)) toast("Language link copied"); else window.prompt("Copy language link", url);
         }}>Copy language link</button>}
+        {edit && !draft && data.ready && data.release &&
+          <CourseExport key={data.release} id={path.id} report={data} release={data.release} lang={lang} />}
       </div>}
   </section>;
 }
@@ -226,6 +301,7 @@ function Editor({ path, edit, reload, saved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
+  const [canRecover, setCanRecover] = useState(true);
   const { films, title, description } = draft;
   const dirty = JSON.stringify(original) !== JSON.stringify(draft);
   const unavailable = films.some(f => f.unavailable);
@@ -233,7 +309,10 @@ function Editor({ path, edit, reload, saved }: {
   const clear = () => { try { sessionStorage.removeItem(key); } catch { /* optional */ } };
   useEffect(() => {
     if (dirty && edit) {
-      try { sessionStorage.setItem(key, JSON.stringify(draft)); } catch { /* optional */ }
+      try {
+        sessionStorage.setItem(key, JSON.stringify(draft));
+        setCanRecover(true);
+      } catch { setCanRecover(false); }
     } else clear();
   }, [key, dirty, draft, edit]);
   const change = (changes: Partial<Draft>) => setDraft({ ...draft, ...changes });
@@ -280,6 +359,7 @@ function Editor({ path, edit, reload, saved }: {
           onClick={() => submit("publish")}>{path.url ? "Publish changes" : "Publish path"}</button>}
       </div>}
     </div>
+    {dirty && !canRecover && <div role="alert" className="notice">This tab cannot back up changes. Save your draft before leaving.</div>}
     {error && <div role="alert" className="notice err">{error} {conflict && <div className="row wrap">
       <button className="btn small" onClick={async () => {
         const text = JSON.stringify({ title, description, films: films.map(f => f.id) }, null, 2);
@@ -322,7 +402,7 @@ function Editor({ path, edit, reload, saved }: {
             </div>;
           })}
         </section>
-        {path?.stats && (path.published || Object.keys(path.stats).length > 0) && <Stats counts={path.stats} />}
+        {path?.stats && (path.published || Object.keys(path.stats).length > 0) && <Stats counts={path.stats} activity={path.activity} />}
         {edit && path && <div className="row wrap">
           {path.published && <>
             <button className="btn small" disabled={dirty} onClick={() => submit("withdraw")}>Withdraw path</button>

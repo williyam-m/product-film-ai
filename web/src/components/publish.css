@@ -1,0 +1,28 @@
+.publish-review { width:min(570px,94vw); max-height:90dvh; padding:0; color:var(--ink); border:0; border-radius:16px; box-shadow:0 16px 70px #0003; overflow-wrap:anywhere }
+.publish-review[open] { display:flex; flex-direction:column }
+.publish-review::backdrop { background:#16181c80 }
+.publish-review header,.publish-review footer { flex:none; padding:19px 24px; border-bottom:1px solid var(--line) }
+.publish-review header { display:flex; align-items:center; justify-content:space-between }
+.publish-review h2,.publish-review h3,.publish-review .kicker { margin:0 }
+.publish-review h3 { display:flex; gap:8px; align-items:center }
+.publish-review footer { border:0; border-top:1px solid var(--line); background:#fafafa }
+.publish-review footer [role=alert] { margin-bottom:12px }
+.review-body { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; padding:22px 24px; overflow-y:auto; overscroll-behavior:contain }
+.review-body section p { color:var(--muted); margin:7px 0 0 }
+.review-body .notice .btn { display:block; margin-top:10px }
+.review-body ul { margin:10px 0 0; padding:0; list-style:none }
+.review-body li { display:flex; justify-content:space-between; gap:12px; align-items:baseline; font-size:13px; padding:7px 0; border-bottom:1px solid var(--line) }
+.review-body li span { flex:none; color:var(--muted) }
+.review-body li a { text-decoration:none; font-weight:600 }
+.review-body li a:hover { color:var(--orange-dark) }
+.cut-comparison { display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:11px; overflow:hidden }
+.cut-comparison > div { display:flex; flex-direction:column; gap:6px; padding:14px; min-width:0 }
+.cut-comparison > div+div { background:#f0f8f3; border-left:1px solid var(--line) }
+.cut-comparison > div+div .kicker { color:#176542 }
+.cut-comparison span:last-child { color:var(--muted); font-variant-numeric:tabular-nums; font-size:13px }
+@media(max-width:520px) {
+  .publish-review header,.publish-review footer,.review-body { padding:15px }
+  .cut-comparison { grid-template-columns:1fr }
+  .cut-comparison > div+div { border-left:none; border-top:1px solid var(--line) }
+  .publish-review .btn { padding:9px 10px; font-size:13px }
+}

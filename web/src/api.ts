@@ -195,9 +195,11 @@ export class ApiError extends Error {
 let csrf: string | null = null;
 
 const WORKSPACE_KEY = "pfa.workspace";
+let workspaceFallback: string | null | undefined;
 
 /** The workspace this browser works in (sent as X-Workspace); null: the person's first. */
 export function currentWorkspace(): string | null {
+  if (workspaceFallback !== undefined) return workspaceFallback;
   try {
     return localStorage.getItem(WORKSPACE_KEY);
   } catch {
@@ -206,8 +208,60 @@ export function currentWorkspace(): string | null {
 }
 
 export function chooseWorkspace(id: number | null): void {
-  if (id === null) localStorage.removeItem(WORKSPACE_KEY);
-  else localStorage.setItem(WORKSPACE_KEY, String(id));
+  try {
+    if (id === null) localStorage.removeItem(WORKSPACE_KEY);
+    else localStorage.setItem(WORKSPACE_KEY, String(id));
+    workspaceFallback = undefined;
+  } catch {
+    workspaceFallback = id === null ? null : String(id);
+  }
+}
+
+// Use a writable file where available for large courses. The fallback is a browser download.
+type SavePicker = (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
+
+export async function downloadCourse(
+  url: string, filename: string, bytes: number, signal: AbortSignal, onProgress: (percent: number) => void,
+) {
+  const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  const handle = picker && bytes >= 32 * 1024 ** 2
+    ? await picker.call(window, { suggestedName: filename }) : null;
+  const workspace = currentWorkspace();
+  const response = await fetch(url, {
+    signal, credentials: "same-origin", headers: workspace ? { "X-Workspace": workspace } : {},
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, message(data, "Export failed. Recheck the course and try again."), data?.code);
+  }
+  if (response.status !== 200 || !response.body || !response.headers.get("Content-Type")?.startsWith("application/zip")) {
+    throw new Error("The server did not return a course ZIP.");
+  }
+  const total = Number(response.headers.get("Content-Length"));
+  let received = 0;
+  let percent = -1;
+  const stream = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      received += chunk.byteLength;
+      const next = total ? Math.min(99, Math.floor(received / total * 100)) : 0;
+      if (next !== percent) onProgress(percent = next);
+      controller.enqueue(chunk);
+    },
+    flush() {
+      if (!received || (total && total !== received)) throw new Error("The download ended early. Please retry.");
+    },
+  }));
+  if (handle) {
+    await stream.pipeTo(await handle.createWritable(), { signal });
+  } else {
+    const file = await new Response(stream).blob();
+    signal.throwIfAborted();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = filename;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
 }
 
 // Direct downloads lack the X-Workspace header. Supply it when a team has been selected.

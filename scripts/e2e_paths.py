@@ -5,7 +5,9 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -67,8 +69,38 @@ def main(origin: str, first: str, second: str):
         click("Restore published version")
         expect(title).to_have_value("Get paid with Acme Invoices")
         p.get_by_text("All lessons are ready.").wait_for()
+        click("Copy CLI command")
+        command = p.evaluate("navigator.clipboard.readText()")
+        assert command.startswith(f"pfa paths export {path_id} --release ")
+        with p.expect_download() as download:
+            click("Download course ZIP")
+        with ZipFile(download.value.path()) as course, TemporaryDirectory() as folder:
+            assert command.split()[-1].encode() in course.read("release.json")
+            course.extractall(folder)
+            offline = browser.new_context(offline=True, viewport={"width": 1366, "height": 900})
+            local = offline.new_page()
+            local.set_default_timeout(8000)
+            local.on("pageerror", lambda e: errors.append(str(e)))
+            local.on("request", lambda r: errors.append(r.url) if r.url.startswith("http") else None)
+            local.goto((Path(folder) / "index.html").as_uri())
+            local.wait_for_function("document.querySelector('video').readyState >= 1")
+            local.locator("#movie").evaluate("v => { v.currentTime = v.duration - 0.2; return v.play(); }")
+            expect(local.locator("#count")).to_have_text("1 of 2 complete")
+            local.locator("#next").click()
+            expect(local.locator("#title")).to_have_text(b)
+            local.locator("#tour").click()
+            practice = local.frame_locator("#player")
+            expect(practice.locator("#spot")).to_be_visible()
+            if location := os.environ.get("PFA_PATH_SCREENSHOTS"):
+                local.screenshot(path=str(Path(location) / "offline-course.jpg"), quality=90)
+            for _ in range(practice.locator("#steps span").count()):
+                practice.locator("#spot").click()
+            expect(local.locator("#count")).to_have_text("Path complete")
+            offline.close()
+        print("Browser download, released metadata, real MP4 and offline interactive course passed.")
         p.get_by_label("Required language").select_option("es")
         p.get_by_text("Translation missing").wait_for()
+        expect(p.get_by_text("Download course ZIP")).to_have_count(0)
         click("Copy review prompt for agent")
         prompt = p.evaluate("navigator.clipboard.readText()")
         assert "film_save_translation" in prompt and "language=es" in prompt and path_id in prompt
@@ -139,6 +171,14 @@ def main(origin: str, first: str, second: str):
         stats = ctx.request.get(api).json()["stats"]
         assert stats["tour_end"] >= 1 and stats["complete"] == 1
         p.goto("/paths/" + path_id)
+        expect(p.locator(".lesson-breakdown")).to_contain_text("100%")
+        click("Tour")
+        # The viewer opened the tour, switched to the localized tour, then reloaded it.
+        expect(p.locator(".lesson-breakdown")).to_contain_text("1 of 3")
+        width()
+        p.set_viewport_size({"width": 1366, "height": 920})
+        p.locator(".path-stats").scroll_into_view_if_needed()
+        shot("path-activity")
         click("Withdraw path")
         expect(p.get_by_text("Publish path", exact=True)).to_be_visible()
         assert ctx.request.get(link + "/embed").status == ctx.request.get(link).status == 404

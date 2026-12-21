@@ -34,7 +34,9 @@ class WorkspacePage extends Component<{ children: ReactElement }> {
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
-  const [brandId, setBrandId] = useState<number | null>(() => Number(localStorage.getItem("pfa.brand")) || null);
+  const [brandId, setBrandId] = useState<number | null>(() => {
+    try { return Number(localStorage.getItem("pfa.brand")) || null; } catch { return null; }
+  });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const loc = useLocation();
 
@@ -72,7 +74,7 @@ export default function App() {
       me,
       brand,
       setBrandId: (id: number) => {
-        localStorage.setItem("pfa.brand", String(id));
+        try { localStorage.setItem("pfa.brand", String(id)); } catch { /* Use the selection for this session. */ }
         setBrandId(id);
       },
       refresh,

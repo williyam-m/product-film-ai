@@ -66,3 +66,20 @@
   .path-stats dl { grid-template-columns:repeat(2,1fr) }
   .path-share .btn { font-size:12px; padding:7px 8px }
 }
+.lesson-breakdown,.course-export { border-top:1px solid var(--line); margin-top:18px; padding-top:18px }
+.lesson-breakdown h3,.course-export h3 { margin:0 }
+.lesson-breakdown button[aria-pressed=true] { background:var(--ink); color:white; border-color:var(--ink) }
+.lesson-breakdown p,.course-export p { font-size:13px; margin:8px 0 12px }
+.lesson-breakdown ol { list-style:none; padding:0; margin:0 }
+.lesson-breakdown li { margin-top:18px }
+.lesson-breakdown a { font-size:14px; font-weight:570; text-decoration:none }
+.lesson-breakdown a:hover { text-decoration:underline }
+.lesson-breakdown li span { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap }
+.lesson-breakdown b { color:var(--ink); margin-left:6px }
+.completion-track { height:7px; border-radius:9px; overflow:hidden; background:#efefef; margin-top:8px }
+.completion-track div { background:var(--green); height:100%; border-radius:inherit }
+.course-export { margin-top:8px }
+.course-export .row:first-child { flex-wrap:wrap; gap:8px }
+.course-export .row:first-child span { font-size:11px; font-weight:650; border-radius:5px; background:var(--cream); color:var(--muted); padding:3px 6px }
+.course-export .notice.err { margin:8px 0 0 }
+.course-export .btn.ghost { color:var(--ink-2) }

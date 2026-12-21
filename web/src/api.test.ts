@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ago, api, ApiError, chooseWorkspace, fmtTime } from "./api";
+import { ago, api, ApiError, chooseWorkspace, currentWorkspace, downloadCourse, fmtTime } from "./api";
 import { reply, sentBody } from "./test/helpers";
 
 describe("api()", () => {
@@ -80,6 +80,67 @@ describe("api()", () => {
     const err: unknown = await api("films/nope").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).message).toBe("Not Found");
+  });
+});
+
+describe("course downloads", () => {
+  const url = "/api/v1/paths/path_1/course.zip?release=123";
+  const fetchMock = vi.fn();
+  const signal = new AbortController().signal;
+  const file = (size = 2) => new Response(new Uint8Array([80, 75]), {
+    headers: { "Content-Type": "application/zip", "Content-Length": String(size) },
+  });
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    chooseWorkspace(7);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    chooseWorkspace(null);
+    fetchMock.mockReset();
+  });
+
+  it("keeps the selected workspace in memory when browser storage is blocked", async () => {
+    vi.stubGlobal("localStorage", undefined);
+    chooseWorkspace(42);
+    fetchMock.mockResolvedValueOnce(reply(200, {}));
+    await api("films");
+    expect(fetchMock.mock.calls[0][1].headers["X-Workspace"]).toBe("42");
+    chooseWorkspace(null);
+    expect(currentWorkspace()).toBeNull();
+  });
+
+  it("streams large courses to the selected file in the right workspace", async () => {
+    const write = vi.fn();
+    const close = vi.fn();
+    const picker = vi.fn(async () => ({ createWritable: () => new WritableStream({ write, close }) }));
+    vi.stubGlobal("showSaveFilePicker", picker);
+    fetchMock.mockResolvedValueOnce(file());
+    const progress = vi.fn();
+    await downloadCourse(url, "release.zip", 42e6, signal, progress);
+    expect(fetchMock).toHaveBeenCalledWith(url, { credentials: "same-origin", signal, headers: { "X-Workspace": "7" } });
+    expect(picker).toHaveBeenCalledWith({ suggestedName: "release.zip" });
+    expect(Array.from(write.mock.calls[0][0])).toEqual([80, 75]);
+    expect(close).toHaveBeenCalledOnce();
+    expect(progress).toHaveBeenCalledWith(99);
+  });
+
+  it("aborts the target file when the stream is truncated", async () => {
+    const abort = vi.fn();
+    vi.stubGlobal("showSaveFilePicker", async () => ({ createWritable: () => new WritableStream({ abort }) }));
+    fetchMock.mockResolvedValueOnce(file(3));
+    await expect(downloadCourse(url, "release.zip", 42e6, signal, vi.fn())).rejects.toThrow("ended early");
+    expect(abort).toHaveBeenCalledOnce();
+  });
+
+  it("preserves release errors and rejects login redirects", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ code: "release_changed", detail: "Recheck." }, { status: 409 }));
+    await expect(downloadCourse(url, "file.zip", 10, signal, vi.fn())).rejects.toMatchObject({
+      status: 409, code: "release_changed", message: "Recheck.",
+    });
+    fetchMock.mockResolvedValueOnce(new Response("<html>Login</html>"));
+    await expect(downloadCourse(url, "file.zip", 10, signal, vi.fn())).rejects.toThrow("course ZIP");
   });
 });
 
