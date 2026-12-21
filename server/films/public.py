@@ -48,7 +48,7 @@ def _local_user(request):
 
 def _is_member(request, film: Film) -> bool:
     _local_user(request)
-    return request.user.is_authenticated and Membership.objects.filter(user=request.user, workspace=film.brand.workspace).exists()
+    return request.user.is_authenticated and Membership.objects.filter(user=request.user, workspace_id=film.brand.workspace_id).exists()
 
 
 def _can_view(request, film: Film) -> bool:
@@ -59,8 +59,13 @@ def _can_view(request, film: Film) -> bool:
     return _is_member(request, film)
 
 
-def _film(request, slug: str) -> Film:
-    film = get_object_or_404(Film.objects.select_related("brand", "published_version"), slug=slug)
+def _film(request, slug: str, *, asset: str = "") -> Film:
+    qs = Film.objects.select_related("brand", "published_version")
+    if asset:
+        # Seeking makes many requests. Don't deserialize the timeline, transcript and brand settings
+        # for every range or still image. Only use caller-selected model fields, never a URL segment.
+        qs = qs.only("deleted_at", "visibility", "slug", "brand__workspace_id", f"published_version__{asset}")
+    film = get_object_or_404(qs, slug=slug)
     if film.deleted_at:
         raise Http404("Not found")
     if not _can_view(request, film):
@@ -395,7 +400,7 @@ def guide(request, slug: str):
 @require_GET
 def guide_image(request, slug: str, version_id: int, number: int, tour=False):
     try:
-        film = _film(request, slug)
+        film = _film(request, slug, asset="guide_images")
     except PrivateFilm:
         raise Http404() from None
     v = film.published_version
@@ -407,16 +412,19 @@ def guide_image(request, slug: str, version_id: int, number: int, tour=False):
 
 @require_GET
 def film_asset(request, slug: str, name: str):
+    field = {"film.mp4": "video", "captions.vtt": "captions", "chapters.vtt": "chapters", "social.mp4": "social_clip",
+             "preview.gif": "preview_gif", "poster.jpg": "poster"}.get(name)
     try:
-        film = _film(request, slug)
+        film = _film(request, slug, asset=field or "")
     except PrivateFilm:
         raise Http404()
     v = film.published_version
     if name == "poster.jpg":
         if v and v.poster:
             return _serve(request, v.poster.path, "image/jpeg")
-        t = film.latest_take
-        return _serve(request, t.poster.path if t else "", "image/jpeg")
+        # A newer take may still be under review. Its artwork must not replace a missing live poster.
+        t = v.take if v else film.latest_take
+        return _serve(request, t.poster.path if t and t.poster else "", "image/jpeg")
     if not v:
         raise Http404()
     code = request.GET.get("lang", "")
@@ -438,8 +446,6 @@ def film_asset(request, slug: str, name: str):
         lines = [f"{line['time']}  {line['text']}" for line in languages.lines(v, content)]
         return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8",
                             headers={"Content-Disposition": f'attachment; filename="{film.slug}.txt"', "Cache-Control": "private, no-store"})
-    field = {"film.mp4": "video", "captions.vtt": "captions", "chapters.vtt": "chapters", "social.mp4": "social_clip",
-             "preview.gif": "preview_gif"}.get(name)
     if not field:
         raise Http404()
     f = getattr(v, field)

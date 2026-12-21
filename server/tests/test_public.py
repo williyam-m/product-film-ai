@@ -140,6 +140,23 @@ def test_a_film_still_rendering_shows_its_take_poster(owner):
     assert b"still being made" in anon().get(f"/f/{f.slug}").content
 
 
+def test_missing_live_artwork_never_shows_a_newer_take(owner):
+    f = film_with_take(owner)
+    live = f.published_version.take
+    draft = f.takes.create(number=2, manifest=live.manifest)
+    draft.poster.save("poster.jpg", ContentFile(b"under review"))
+    response = anon().get(f"/f/{f.slug}/poster.jpg")
+    assert b"".join(response.streaming_content) == live.poster.read()
+
+
+def test_seeking_does_not_load_the_script_or_timeline(film, django_assert_num_queries):
+    with django_assert_num_queries(1) as queries:
+        response = anon().get(f"/f/{film.slug}/film.mp4", HTTP_RANGE="bytes=0-4")
+    assert response.content == VIDEO[:5]
+    sql = queries.captured_queries[0]["sql"]
+    assert "timeline" not in sql and "transcript_text" not in sql and "guide_images" not in sql
+
+
 # ---------------------------------------------------------------------------- /media (members only)
 def test_media_is_for_members_of_the_films_workspace(owner, stranger, initech, film):
     path = "/media/" + film.latest_take.footage.name
