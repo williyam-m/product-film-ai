@@ -160,12 +160,12 @@ def publish(version_id: int, result: dict) -> dict:
         v.error = ""
         v.finished_at = timezone.now()
         v.save()
-        film = Film.objects.select_for_update().get(pk=v.take.film_id)
         if not v.awaiting_publish:
-            film.published_version = v
-            film.stale = False
-            film.stale_reasons = []
-        film.save()
+            from films.services import publish_version
+
+            publish_version(v.take.film, v)
+        else:
+            Film.objects.filter(pk=v.take.film_id).update(updated_at=timezone.now())
     shutil.rmtree(work_dir(version_id), ignore_errors=True)
     from integrations.queue import enqueue
     from integrations.tasks import notify_film_ready

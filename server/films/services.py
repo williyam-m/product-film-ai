@@ -9,6 +9,8 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ValidationError as InvalidURL
+from django.core.validators import URLValidator
 from django.db import transaction
 from django.utils import timezone
 from pydantic import ValidationError as PydanticError
@@ -24,7 +26,7 @@ from rendering.client import start_render
 from .models import DocsSection, Feature, Film, RecordRequest, Runner, RunnerJob, Take, Version
 
 EDITABLE_BEAT_KEYS = {"say", "caption", "hidden", "callout", "zoom", "highlight", "chapter"}
-EDITABLE_TOP_KEYS = {"title", "kicker", "subtitle", "beats", "style", "unbooth"}
+EDITABLE_TOP_KEYS = {"title", "kicker", "subtitle", "cta", "beats", "style", "unbooth"}
 STYLE_KEYS = {
     "voice", "music", "music_volume", "burn_captions", "zoom", "zoom_strength", "cursor",
     "click_sounds", "key_sounds", "title_card", "end_card", "background", "frame", "quality",
@@ -149,8 +151,10 @@ def ingest_take(request, manifest_file, footage, poster, brand_hint=None) -> tup
                 {"detail": "A re-record must keep every feature and docs section the film is linked to: "
                  + ", ".join(sorted(missing_f | missing_s)), "code": "links_dropped"}
             )
-        film.title = manifest.title
-        film.kind = manifest.kind
+        # Live metadata follows the published version, even during a review.
+        if not film.published_version_id:
+            film.title = manifest.title
+            film.kind = manifest.kind
     else:
         film = Film.objects.create(brand=brand, title=manifest.title, kind=manifest.kind, created_by=request.user)
     if manifest.watch_paths:
@@ -215,7 +219,7 @@ def _learn_look(brand: Brand, manifest: Manifest) -> None:
 def validate_style_values(style: dict, field: str = "style") -> None:
     """Reject style values the renderer does not know, with a message an agent can act on."""
     for key, allowed in STYLE_CHOICES.items():
-        if key in style and style[key] not in allowed:
+        if key in style and (not isinstance(style[key], str) or style[key] not in allowed):
             raise ValidationError({field: f"style.{key} is one of {', '.join(sorted(allowed))}"})
     for key, lo, hi in (("music_volume", 0.0, 1.0), ("zoom_strength", 0.0, 2.0)):
         if key in style:
@@ -239,7 +243,7 @@ def validate_edits(edits: dict, take: Take) -> dict:
     if unknown:
         raise ValidationError({"edits": f"Unknown keys: {', '.join(sorted(unknown))}"})
     beat_ids = {b["id"] for b in take.manifest["beats"]}
-    beats = edits.get("beats") or {}
+    beats = edits.get("beats", {})
     if not isinstance(beats, dict):
         raise ValidationError({"edits": "beats must be an object keyed by beat id"})
     for bid, e in beats.items():
@@ -249,35 +253,69 @@ def validate_edits(edits: dict, take: Take) -> dict:
             raise ValidationError({"edits": f"beats.{bid} may set {', '.join(sorted(EDITABLE_BEAT_KEYS))}"})
         if "say" in e and (not isinstance(e["say"], str) or not e["say"].strip() or len(e["say"]) > 400):
             raise ValidationError({"edits": f"beats.{bid}.say must be 1-400 characters"})
+        for key, limit in (("caption", 400), ("callout", 120), ("chapter", 120)):
+            if key in e and (not isinstance(e[key], str) or len(e[key]) > limit):
+                raise ValidationError({"edits": f"beats.{bid}.{key} must be text up to {limit} characters"})
+        for key in ("highlight", "hidden"):
+            if key in e and not isinstance(e[key], bool):
+                raise ValidationError({"edits": f"beats.{bid}.{key} must be true or false"})
         if "zoom" in e and e["zoom"] not in ("auto", "off"):
             raise ValidationError({"edits": f"beats.{bid}.zoom is auto or off"})
     if all((beats.get(b) or {}).get("hidden") for b in beat_ids):
         raise ValidationError({"edits": "Keep at least one beat visible."})
-    style = edits.get("style") or {}
+    style = edits.get("style", {})
     if not isinstance(style, dict):
         raise ValidationError({"edits": "style must be an object"})
     if set(style) - STYLE_KEYS:
         raise ValidationError({"edits": f"Unknown style keys: {', '.join(sorted(set(style) - STYLE_KEYS))}"})
     validate_style_values(style, "edits")
-    if "title" in edits and (not str(edits["title"]).strip() or len(str(edits["title"])) > 120):
+    if "title" in edits and (not isinstance(edits["title"], str) or not edits["title"].strip() or len(edits["title"]) > 120):
         raise ValidationError({"edits": "title must be 1-120 characters"})
+    for key, limit in (("kicker", 60), ("subtitle", 160)):
+        if key in edits and (not isinstance(edits[key], str) or len(edits[key]) > limit):
+            raise ValidationError({"edits": f"{key} must be text up to {limit} characters"})
+    unbooth = edits.get("unbooth", [])
+    if not isinstance(unbooth, list) or any(not isinstance(b, str) or b not in beat_ids for b in unbooth):
+        raise ValidationError({"edits": "unbooth must be a list of beat ids"})
+    cta = edits.get("cta")
+    if cta is not None:
+        if not isinstance(cta, dict) or set(cta) != {"label", "url"}:
+            raise ValidationError({"edits": "A button needs a label and url."})
+        label, url = cta["label"], cta["url"]
+        if not isinstance(label, str) or not label.strip() or len(label) > 60:
+            raise ValidationError({"edits": "Use a button label of 1–60 characters."})
+        try:
+            if (not isinstance(url, str) or len(url) > 500 or not url.startswith("https://")
+                    or "@" in url.split("/")[2] or "\\" in url or not url.isprintable()):
+                raise InvalidURL("Invalid link")
+            URLValidator(schemes=["https"])(url)
+        except InvalidURL:
+            raise ValidationError({"edits": "Use an HTTPS button URL without credentials, up to 500 characters."})
     findings = SecretScanner().scan(json.dumps(edits), "edits")
     if findings:
         raise ValidationError({"edits": "The edits contain something that looks like a secret."})
     return edits
 
 
-def new_version(request, film: Film, edits: dict | None = None, take: Take | None = None) -> Version:
-    take = take or film.latest_take
+@transaction.atomic
+def new_version(request, film: Film, edits: dict, *, draft: bool = False, base_version: int | None = None) -> Version:
+    film = Film.objects.select_for_update().get(pk=film.pk)
+    if film.deleted_at:
+        raise NotFound("Film not found.")
+    take = film.latest_take
     if not take:
         raise ValidationError({"detail": "This film has no take yet."})
     latest = Version.objects.filter(take__film=film).order_by("-id").first()
     if latest and latest.status in (Version.QUEUED, Version.RENDERING):
         raise ValidationError({"detail": "The last version is still rendering.", "code": "still_rendering"})
+    if base_version is not None and (type(base_version) is not int or not latest or base_version != latest.id):
+        raise ValidationError({"detail": "Another cut was created. Reload the film before editing.", "code": "version_changed"})
+    if not isinstance(draft, bool):
+        raise ValidationError({"draft": "must be true or false"})
     base = Version.objects.filter(take=take).order_by("-id").first()
     merged = dict(base.edits) if base else {}
+    validate_edits(edits, take)
     if edits:
-        validate_edits(edits, take)
         for k, v in edits.items():
             if k == "beats":
                 beats = dict(merged.get("beats") or {})
@@ -288,22 +326,32 @@ def new_version(request, film: Film, edits: dict | None = None, take: Take | Non
                 merged["style"] = {**(merged.get("style") or {}), **v}
             else:
                 merged[k] = v
-    number = (Version.objects.filter(take__film=film).count()) + 1
-    with transaction.atomic():
-        v = Version.objects.create(take=take, number=number, edits=merged, created_by=request.user)
-        start_render(v.id)
+    # A patch can hide the last remaining beat of a previous edit.
+    validate_edits(merged, take)
+    waiting = draft or bool(base and base.awaiting_publish)
+    v = Version.objects.create(take=take, number=(latest.number if latest else 0) + 1, edits=merged,
+                               awaiting_publish=waiting, created_by=request.user)
+    start_render(v.id)
     return v
 
 
-def publish_version(film: Film, version: Version) -> None:
+@transaction.atomic
+def publish_version(film: Film, version: Version) -> Film:
     if version.status != Version.READY:
         raise ValidationError({"detail": "Only a ready version can be published."})
+    film = Film.objects.select_for_update().get(pk=film.pk)
+    Version.objects.filter(take__film=film, awaiting_publish=True, id__lte=version.id).update(awaiting_publish=False)
     version.awaiting_publish = False
-    version.save(update_fields=["awaiting_publish"])
+    old = film.published_version
+    if not old or old.take_id != version.take_id or old.edits.get("title") != version.edits.get("title"):
+        film.title = version.edits.get("title") or version.take.manifest["title"]
+    film.kind = version.take.manifest["kind"]
+    if not old or old.take.number < version.take.number:
+        film.stale = False
+        film.stale_reasons = []
     film.published_version = version
-    film.stale = False
-    film.stale_reasons = []
-    film.save(update_fields=["published_version", "stale", "stale_reasons", "updated_at"])
+    film.save(update_fields=["published_version", "title", "kind", "stale", "stale_reasons", "updated_at"])
+    return film
 
 
 def mark_still_accurate(film: Film, reason: str, checked_at=None) -> None:

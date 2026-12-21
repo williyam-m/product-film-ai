@@ -53,11 +53,16 @@ class TakeSerializer(serializers.ModelSerializer):
     footage_url = serializers.SerializerMethodField()
     poster_url = serializers.SerializerMethodField()
     beats = serializers.SerializerMethodField()
+    title = serializers.CharField(source="manifest.title", read_only=True)
+    kind = serializers.CharField(source="manifest.kind", read_only=True)
+    kicker = serializers.CharField(source="manifest.kicker", read_only=True)
+    subtitle = serializers.CharField(source="manifest.subtitle", read_only=True)
+    cta = serializers.JSONField(source="manifest.cta", read_only=True)
 
     class Meta:
         model = Take
         fields = ["id", "number", "footage_seconds", "git_commit", "token_kind", "confirmation_code", "footage_url",
-                  "poster_url", "beats", "created_at"]
+                  "poster_url", "beats", "created_at", "title", "kind", "kicker", "subtitle", "cta"]
 
     def get_footage_url(self, o):
         return _url(o.footage)
@@ -95,12 +100,12 @@ def _film_status(f: Film) -> str:
     lv = f.latest_version
     if lv and lv.status in (Version.QUEUED, Version.RENDERING):
         return "rendering"
-    if f.published_version_id:
-        return "stale" if f.stale else "ready"
     if lv and lv.status == Version.FAILED:
         return "failed"
     if lv and lv.awaiting_publish:
         return "awaiting_publish"
+    if f.published_version_id:
+        return "stale" if f.stale else "ready"
     return "draft"
 
 

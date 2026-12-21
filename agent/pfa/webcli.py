@@ -450,7 +450,7 @@ def cmd_films_edit(ctx: Ctx, a) -> int:
     edits = _edits_from_args(a)
     if not edits:
         raise CliError("Nothing to change. Pass --title, --say b1=…, --cut b2, --style voice=…, or --edits file.json.")
-    v = ctx.api.post(f"films/{quote(a.film)}/versions", {"edits": edits})
+    v = ctx.api.post(f"films/{quote(a.film)}/versions", {"edits": edits, **({"draft": True} if a.draft else {})})
     if t.is_json() and not a.watch:
         t.out_json(v)
         return 0
@@ -464,7 +464,7 @@ def cmd_films_edit(ctx: Ctx, a) -> int:
 
 def cmd_films_render(ctx: Ctx, a) -> int:
     """Render a new cut with no other change (after reading lines in the booth)."""
-    v = ctx.api.post(f"films/{quote(a.film)}/versions", {"edits": {}})
+    v = ctx.api.post(f"films/{quote(a.film)}/versions", {"edits": {}, **({"draft": True} if a.draft else {})})
     if t.is_json() and not a.watch:
         t.out_json(v)
         return 0
@@ -1829,9 +1829,11 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("--keep", action="append", metavar="BEAT", help="Bring a cut beat back.")
     s.add_argument("--style", action="append", metavar="KEY=VALUE", help="voice, music, background, frame, quality… (pfa styles)")
     s.add_argument("--edits", metavar="FILE", help="All edits as JSON (the studio's format), or - for stdin.")
+    s.add_argument("--draft", action="store_true", help="Keep the existing film live until you publish this version.")
     s.add_argument("--watch", action="store_true", help="Follow the render.")
     s = _p(fs, "render", common, "Render a new cut as it stands (after the booth).", cmd_films_render)
     s.add_argument("film")
+    s.add_argument("--draft", action="store_true", help="Keep the existing film live until you publish this version.")
     s.add_argument("--watch", action="store_true", help="Follow the render.")
     s = _p(fs, "versions", common, "Every version of a film.", cmd_films_versions)
     s.add_argument("film")

@@ -167,7 +167,7 @@ def _assets(spec: dict, m: Manifest, L: motion.Layout, out_size: tuple[int, int]
     brand["style"] = style
     look = BrandLook.from_dict(brand)
     use_brand_fonts(brand.get("font_files"))
-    cta = m.cta
+    cta = (spec.get("edits") or {}).get("cta", m.cta.model_dump() if m.cta else None)
     return Assets(
         layout=L,
         look=look,
@@ -177,8 +177,8 @@ def _assets(spec: dict, m: Manifest, L: motion.Layout, out_size: tuple[int, int]
         title=((spec.get("edits") or {}).get("title") or m.title),
         kicker=((spec.get("edits") or {}).get("kicker", m.kicker) or ""),
         subtitle=((spec.get("edits") or {}).get("subtitle", m.subtitle) or ""),
-        cta_label=cta.label if cta else "",
-        cta_url=(cta.url or "") if cta else "",
+        cta_label=cta["label"] if cta else "",
+        cta_url=(cta.get("url") or "") if cta else "",
         app_name=m.app_name or look.name,
         footage_size=footage_size,
     )

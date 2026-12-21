@@ -85,6 +85,10 @@ def test_studio_edits_become_one_new_version(fake, capsys):
     assert body == {"edits": {"title": "Invoices", "beats": {"b1": {"say": "Every invoice."}, "b3": {"hidden": True}},
                               "style": {"voice": "en-GB-SoniaNeural", "music_volume": 0.2, "cursor": False}}}
     assert "version 2" in capsys.readouterr().out
+    assert run("films", "edit", "film_abc", "--title", "Preview", "--draft") == 0
+    assert api.calls[-1][2] == {"draft": True, "edits": {"title": "Preview"}}
+    assert run("films", "render", "film_abc", "--draft") == 0
+    assert api.calls[-1][2] == {"draft": True, "edits": {}}
 
 
 def test_mistakes_are_said_plainly_without_calling_the_server(fake, capsys):

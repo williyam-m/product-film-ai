@@ -211,7 +211,8 @@ def film_detail(request, film_id: str):
     if "features" in request.data:
         ids = services.id_list(request.data["features"], "features")
         film.features.set(Feature.objects.filter(brand=film.brand, public_id__in=ids))
-    film.save()
+    fields = [k for k in ("visibility", "title", "watch_paths") if k in request.data]
+    film.save(update_fields=[*fields, "updated_at"])
     return Response(FilmDetailSerializer(film).data)
 
 
@@ -257,7 +258,8 @@ def versions(request, film_id: str):
         if _is_capture(request):
             raise PermissionDenied("Re-render from the studio or with your own login.")
         require_publisher(request)
-        v = services.new_version(request, film, request.data.get("edits") or {})
+        v = services.new_version(request, film, request.data.get("edits", {}), draft=request.data.get("draft", False),
+                                 base_version=request.data.get("baseVersion"))
         return Response(VersionSerializer(v).data, status=201)
     qs = Version.objects.filter(take__film=film).select_related("take").order_by("-id")[:50]
     return Response(VersionSerializer(qs, many=True).data)
@@ -278,7 +280,7 @@ def version_publish(request, film_id: str, version_id: int):
     require_publisher(request)
     film = _film(request, film_id)
     v = get_object_or_404(Version, pk=version_id, take__film=film)
-    services.publish_version(film, v)
+    film = services.publish_version(film, v)
     return Response(FilmDetailSerializer(film).data)
 
 
@@ -292,7 +294,7 @@ def film_share(request, film_id: str):
         require_publisher(request)
         waiting = Version.objects.filter(take__film=film, awaiting_publish=True, status=Version.READY).order_by("-id").first()
         if waiting:
-            services.publish_version(film, waiting)
+            film = services.publish_version(film, waiting)
     if film.visibility == Film.PRIVATE and request.data.get("visibility") in (Film.UNLISTED, Film.PUBLIC):
         require_publisher(request)
         film.visibility = request.data["visibility"]
@@ -379,7 +381,10 @@ def comments(request, film_id: str):
         body = str(request.data.get("body", "")).strip()
         if not body:
             raise ValidationError({"body": "required"})
-        version = film.published_version or film.latest_version
+        if "version" in request.data:
+            version = get_object_or_404(Version, take__film=film, pk=_int(request.data["version"], 0, 0, 2**62), status=Version.READY)
+        else:
+            version = film.published_version or film.latest_version
         t = max(0.0, _float_or_none(request.data.get("t"), "t") or 0.0)
         x, y = _float_or_none(request.data.get("x"), "x"), _float_or_none(request.data.get("y"), "y")
         beat_id, line = "", ""

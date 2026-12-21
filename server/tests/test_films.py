@@ -124,13 +124,14 @@ def test_a_rerecord_from_a_prompt_waits_for_a_person(owner, renders):
     resp = upload(owner.client(ApiToken.CAPTURE), manifest(film_id=film.public_id, title="Send an invoice"))
     assert resp.status_code == 201 and as_json(resp)["awaitingPublish"] is True
     film.refresh_from_db()
-    assert film.published_version == first and film.takes.count() == 2 and film.title == "Send an invoice"
+    assert film.published_version == first and film.takes.count() == 2 and film.title == first.take.manifest["title"]
     waiting = Version.objects.get(pk=as_json(resp)["version"])
     publish = f"/api/v1/films/{film.public_id}/versions/{waiting.id}/publish"
     assert owner.client().post(publish).status_code == 400  # not rendered yet
     _ready(waiting)
     assert owner.client(ApiToken.CAPTURE).post(publish).status_code == 403
-    assert as_json(owner.client().post(publish))["published_version"]["id"] == waiting.id
+    published = as_json(owner.client().post(publish))
+    assert published["published_version"]["id"] == waiting.id and published["title"] == "Send an invoice"
 
 
 def test_a_rerecord_with_a_persons_own_login_replaces_the_film(owner, renders):
@@ -426,3 +427,47 @@ def test_features_agents_add_and_the_films_they_need(owner, viewer):
     assert agent.delete(f"/api/v1/features/{fid}").status_code == 403
     assert viewer.client().patch(f"/api/v1/features/{fid}", {"title": "Renamed"}, format="json").status_code == 403
     assert owner.client().delete(f"/api/v1/features/{fid}").status_code == 204
+
+
+def test_draft_review_keeps_live_metadata_and_anchors_comments_to_the_selected_cut(owner, renders):
+    film = film_with_take(owner)
+    c = owner.client()
+    path = f"/api/v1/films/{film.public_id}"
+    original = film.published_version
+    cta = {"label": "Create invoice", "url": "https://acme.test/new"}
+    patch = {"title": "New title", "cta": cta, "beats": {"b1": {"hidden": True}}}
+    data = as_json(c.post(path + "/versions", {"edits": patch, "baseVersion": original.pk, "draft": True}, format="json"))
+    draft = _ready(Version.objects.get(pk=data["id"]))
+    draft.timeline = {"segments": [{"kind": "beat", "beat_id": "b2", "say": "Changed", "out_start": 0, "out_end": 4}]}
+    draft.save()
+    assert draft.awaiting_publish and draft.edits == patch
+    assert as_json(c.get(path))["status"] == "awaiting_publish"
+    assert b"New title" not in c.get(f"/f/{film.slug}").content
+    pin = as_json(c.post(path + "/comments", {"version": draft.id, "body": "Looks good", "t": 2}, format="json"))
+    assert (pin["version"], pin["line"]) == (draft.id, "Changed")
+    other = film_with_take(owner)
+    assert c.post(path + "/comments", {"body": "Hi", "version": other.published_version_id}, format="json").status_code == 404
+
+    conflict = c.post(path + "/versions", {"baseVersion": original.pk}, format="json")
+    assert conflict.status_code == 400 and as_json(conflict)["code"] == "version_changed"
+    last = c.post(path + "/versions", {"edits": {"beats": {"b2": {"hidden": True}}}}, format="json")
+    assert last.status_code == 400 and "Keep at least one" in as_json(last)["edits"]
+    retry = as_json(c.post(path + "/versions", {"edits": {}}, format="json"))
+    assert retry["awaiting_publish"]
+    ready = _ready(Version.objects.get(pk=retry["id"]))
+    live = as_json(c.post(f"{path}/versions/{ready.pk}/publish"))
+    assert live["title"] == "New title" and live["published_version"]["edits"]["cta"] == cta
+    assert not Version.objects.filter(take__film=film, awaiting_publish=True).exists()
+    assert as_json(c.post(f"{path}/versions/{original.pk}/publish"))["title"] == film.title
+
+
+@pytest.mark.parametrize("edits", [
+    {"beats": None}, {"style": []}, {"beats": {"b1": {"hidden": "false"}}}, {"style": {"music": []}},
+    {"unbooth": [1]}, {"subtitle": {}}, {"cta": "button"}, {"cta": {"label": "Open", "url": "javascript:alert(1)"}},
+    {"cta": {"label": "Open", "url": "https://user@example.org"}}, {"cta": {"label": "Open", "url": "https://"}},
+    {"cta": {"label": " ", "url": "https://acme.test"}},
+])
+def test_invalid_draft_inputs_are_refused_before_render(owner, renders, edits):
+    film = film_with_take(owner)
+    r = owner.client().post(f"/api/v1/films/{film.public_id}/versions", {"edits": edits, "draft": True}, format="json")
+    assert r.status_code == 400 and len(renders) == 1
