@@ -68,6 +68,30 @@ def test_films_list_uses_the_current_brand_and_reads_like_the_web_app(fake, caps
     assert api.calls[-1][1] == "films?brand=2&stale=1"
 
 
+def test_film_library_can_search_review_cuts_and_paginate(fake, capsys):
+    result = {"items": [FILM], "page": 2, "total": 30, "limit": 20}
+    api = fake({("GET", "films"): result})
+    assert run("films", "--search", "send link", "--review", "--kind", "web", "--sort", "views", "--page", "2", "--limit", "20") == 0
+    assert api.calls[-1][1] == "films?brand=1&search=send+link&review=1&kind=web&sort=views&page=2&limit=20"
+    assert "Page 2" in capsys.readouterr().out
+    assert run("films", "list", "--limit", "20", "--json") == 0
+    assert json.loads(capsys.readouterr().out) == result
+    assert "page=1&limit=20" in api.calls[-1][1]
+    assert run("films", "--limit", "101") == 2
+
+
+def test_review_action_and_comments_pin_the_right_cut(fake):
+    api = fake({("POST", "films/film_abc/versions"): {"id": 9, "number": 2, "take_number": 1},
+                ("GET", "films/film_abc/versions"): [{"id": 9, "number": 2}],
+                ("POST", "films/film_abc/comments"): {"id": "c1", "t": 5}})
+    assert run("films", "edit", "film_abc", "--action", "Try it", "https://acme.test", "--draft") == 0
+    assert api.calls[-1][2] == {"draft": True, "edits": {"cta": {"label": "Try it", "url": "https://acme.test"}}}
+    assert run("films", "edit", "film_abc", "--remove-action", "--draft") == 0
+    assert api.calls[-1][2]["edits"] == {"cta": None}
+    assert run("comments", "add", "film_abc", "Watch this", "--at", "0:05", "--version", "v2") == 0
+    assert api.calls[-1][2]["version"] == 9
+
+
 def test_json_flag_prints_the_api_answer_anywhere_on_the_line(fake, capsys):
     fake({("GET", "films"): [FILM]})
     assert run("--json", "films") == 0

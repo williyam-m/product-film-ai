@@ -266,14 +266,24 @@ def _film_row(f: dict) -> list:
 
 def cmd_films_list(ctx: Ctx, a) -> int:
     brand = ctx.brand()
-    films = ctx.api.get(_q("films", brand=brand["id"], stale="1" if a.stale else None, trash="1" if a.trash else None,
-                           search=a.search))
+    if a.page is not None and a.page < 1:
+        raise CliError("--page starts at 1.")
+    if a.limit is not None and not 1 <= a.limit <= 100:
+        raise CliError("--limit must be between 1 and 100.")
+    result = ctx.api.get(_q("films", brand=brand["id"], stale="1" if a.stale else None, trash="1" if a.trash else None,
+                            search=a.search, review="1" if a.review else None, failed="1" if a.failed else None,
+                            kind=a.kind, sort=a.sort, page=a.page or (1 if a.limit else None), limit=a.limit))
     if t.is_json():
-        t.out_json(films)
+        t.out_json(result)
         return 0
+    films = result["items"] if isinstance(result, dict) else result
     what = "Trash" if a.trash else "Out of date" if a.stale else "Films"
-    t.header(what, brand["name"], "Every product and feature film, newest first. Share links and embeds always play "
-                                  "the latest published take." if not (a.trash or a.stale) else None)
+    t.header(what, brand["name"], "Share links and embeds play the published cut.")
+    if isinstance(result, dict):
+        print(t.muted(f"Page {result['page']} · {result['total']} films in total"))
+    if not films and (a.search or a.review or a.failed or a.kind or (a.page or 1) > 1):
+        t.empty("No films match this page and filters.")
+        return 0
     if not films:
         t.empty("Trash is empty." if a.trash else "Nothing is out of date." if a.stale else
                 "No films yet. Ask your coding agent: “Use product-film-ai to record a film of the feature I just built.” "
@@ -415,6 +425,10 @@ def _edits_from_args(a) -> dict:
     for k in ("title", "kicker", "subtitle"):
         if getattr(a, k) is not None:
             edits[k] = getattr(a, k)
+    if a.action:
+        edits["cta"] = dict(zip(("label", "url"), a.action, strict=True))
+    elif a.remove_action:
+        edits["cta"] = None
     beats: dict[str, dict] = dict(edits.get("beats") or {})
 
     def beat(bid: str) -> dict:
@@ -632,7 +646,7 @@ def cmd_films_stats(ctx: Ctx, a) -> int:
     t.header("Stats", "Studio", a.film)
     rate = s.get("completionRate")
     t.kv([("Views", s["views"]), ("Plays", s["plays"]), ("Watched to the end", s["completes"]), ("Embed views", s["embeds"]),
-          ("Completion rate", "–" if rate is None else f"{round(rate * 100)}%")])
+          ("Action clicks", s.get("actions", 0)), ("Completion rate", "–" if rate is None else f"{round(rate * 100)}%")])
     if cut := s.get("published"):
         t.section(f"Published v{cut['number']} · {cut['plays']} plays · {cut['actions']} action clicks")
         t.table(["Time", "Reached", "Line"], [
@@ -702,8 +716,10 @@ def cmd_comments_list(ctx: Ctx, a) -> int:
 
 
 def cmd_comments_add(ctx: Ctx, a) -> int:
-    c = ctx.api.post(f"films/{quote(a.film)}/comments",
-                     {"body": a.body, "t": parse_time(a.at) if a.at else 0, "send_to_agent": not a.no_agent})
+    data = {"body": a.body, "t": parse_time(a.at) if a.at else 0, "send_to_agent": not a.no_agent}
+    if a.version:
+        data["version"] = _version_id(ctx, a.film, a.version)
+    c = ctx.api.post(f"films/{quote(a.film)}/comments", data)
     if t.is_json():
         t.out_json(c)
         return 0
@@ -1806,14 +1822,18 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     # films and the studio
     films = sub.add_parser("films", help="Films and the studio.", description="Films and the studio.", parents=[common])
     films.set_defaults(func=cmd_films_list)
-    films.add_argument("--stale", action="store_true", help="Only films flagged out of date.")
-    films.add_argument("--trash", action="store_true", help="Films in Trash.")
-    films.add_argument("--search")
     fs = films.add_subparsers(dest="films_cmd", metavar="<command>")
-    s = _p(fs, "list", common, "Every film, newest first.", cmd_films_list)
-    s.add_argument("--stale", action="store_true", help="Only films flagged out of date.")
-    s.add_argument("--trash", action="store_true", help="Films in Trash.")
-    s.add_argument("--search")
+    listing = _p(fs, "list", common, "Browse and search the film library.", cmd_films_list)
+    for parser in (films, listing):
+        parser.add_argument("--stale", action="store_true", help="Only films flagged out of date.")
+        parser.add_argument("--trash", action="store_true", help="Films in Trash.")
+        parser.add_argument("--search", help="Search titles and published scripts, chapters and captions.")
+        parser.add_argument("--review", action="store_true", help="Drafts ready for review.")
+        parser.add_argument("--failed", action="store_true", help="Films whose last render failed.")
+        parser.add_argument("--kind", choices=("web", "electron", "terminal"))
+        parser.add_argument("--sort", choices=("updated", "created", "views", "title"))
+        parser.add_argument("--page", type=int, help="Page number starting at 1. Adds page metadata to JSON.")
+        parser.add_argument("--limit", type=int, help="Films per page, from 1 to 100. Enables pagination.")
     s = _p(fs, "show", common, "A film in the studio: status, script, links and downloads.", cmd_films_show)
     s.add_argument("film")
     s = _p(fs, "watch", common, "Follow a render until it is ready.", cmd_films_watch)
@@ -1833,6 +1853,9 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("--cut", action="append", metavar="BEAT", help="Hide a beat.")
     s.add_argument("--keep", action="append", metavar="BEAT", help="Bring a cut beat back.")
     s.add_argument("--style", action="append", metavar="KEY=VALUE", help="voice, music, background, frame, quality… (pfa styles)")
+    actions = s.add_mutually_exclusive_group()
+    actions.add_argument("--action", nargs=2, metavar=("LABEL", "URL"), help="Set a viewer action with an HTTPS destination.")
+    actions.add_argument("--remove-action", action="store_true", help="Remove the viewer action and end card link.")
     s.add_argument("--edits", metavar="FILE", help="All edits as JSON (the studio's format), or - for stdin.")
     s.add_argument("--draft", action="store_true", help="Keep the existing film live until you publish this version.")
     s.add_argument("--watch", action="store_true", help="Follow the render.")
@@ -1886,6 +1909,7 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("film")
     s.add_argument("body")
     s.add_argument("--at", help="Where in the film: seconds or m:ss.")
+    s.add_argument("--version", help="Pin the comment to a specific cut, e.g. v3.")
     s.add_argument("--no-agent", action="store_true", help="Do not send it to the coding agent.")
     s = _p(cs, "resolve", common, "Resolve (or --reopen) a comment.", cmd_comments_resolve)
     s.add_argument("film")
