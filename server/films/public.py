@@ -10,12 +10,13 @@ import math
 import mimetypes
 import os
 import re
+import secrets
 from html import escape
 from urllib.parse import urlparse
 
 from django.conf import settings
 from django.db.models import F
-from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotModified, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotModified, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.http import http_date
 from django.views.decorators.clickjacking import xframe_options_exempt
@@ -90,6 +91,22 @@ def _start_seconds(film: Film, request) -> float:
     return min(max(0.0, t), 86400.0) if math.isfinite(t) else 0.0
 
 
+def _timestamp(seconds):
+    minutes, secs = divmod(int(seconds), 60)
+    return f"{minutes}:{secs:02}"
+
+
+def _lines(version):
+    # Only published caption text. Never expose the manifest, screen text,
+    # URL paths, edit history or a narration line replaced by a caption.
+    return [
+        {"id": seg["beat_id"], "start": seg["out_start"], "end": seg["out_end"],
+         "time": _timestamp(seg["out_start"]), "chapter": seg.get("chapter") or "",
+         "text": seg.get("caption") or seg.get("say", "")}
+        for seg in (version.timeline or {}).get("segments", []) if seg["kind"] == "beat"
+    ]
+
+
 def _context(film: Film, embed: bool, request) -> dict:
     v = film.published_version
     start_f = _start_seconds(film, request)
@@ -99,6 +116,10 @@ def _context(film: Film, embed: bool, request) -> dict:
     return {
         "film": film,
         "version": v,
+        "page_key": _view(request, film, "embed" if embed else "share"),
+        "lines": _lines(v) if v else [],
+        "length": _timestamp(v.duration) if v else "",
+        "action": v.edits.get("cta") if v else None,
         "embed": embed,
         "start": start_f,
         "color": color,
@@ -123,12 +144,12 @@ def _referrer_host(request) -> str:
     return host[:200] if host.isprintable() else ""
 
 
-def _log(request, film: Film, kind: str, surface: str) -> None:
-    ref = _referrer_host(request)
-    ViewEvent.objects.create(film=film, kind=kind, surface=surface, referrer_host=ref[:200])
-    if kind == "view":
-        # In the database, not views + 1 from this request's copy: concurrent views must all count.
-        Film.objects.filter(pk=film.pk).update(views=F("views") + 1)
+def _view(request, film: Film, surface: str) -> str:
+    key = secrets.token_hex(16)
+    ViewEvent.objects.create(film=film, version_id=film.published_version_id, kind="view", surface=surface,
+                             page_key=key, referrer_host=_referrer_host(request))
+    Film.objects.filter(pk=film.pk).update(views=F("views") + 1)
+    return key
 
 
 @require_GET
@@ -137,8 +158,8 @@ def share_page(request, slug: str):
         film = _film(request, slug)
     except PrivateFilm as p:
         return _private_page(request, p.film, embed=False)
-    _log(request, film, "view", "share")
     resp = render(request, "films/share.html", _context(film, False, request))
+    resp["Cache-Control"] = "private, no-store"
     if film.visibility != Film.PUBLIC:
         resp["X-Robots-Tag"] = "noindex"
     return resp
@@ -154,8 +175,8 @@ def embed_page(request, slug: str):
         return _private_page(request, p.film, embed=True)
     if film.visibility == Film.PRIVATE:
         return _private_page(request, film, embed=True)
-    _log(request, film, "view", "embed")
     resp = render(request, "films/embed.html", _context(film, True, request))
+    resp["Cache-Control"] = "private, no-store"
     resp["Content-Security-Policy"] = "frame-ancestors *"
     resp["X-Robots-Tag"] = "noindex"
     return resp
@@ -249,11 +270,45 @@ def embed_js(request):
 @csrf_exempt
 @require_POST
 def event(request, slug: str):
-    film = get_object_or_404(Film, slug=slug, deleted_at__isnull=True)
+    try:
+        film = _film(request, slug)
+    except PrivateFilm:
+        raise Http404() from None
     kind = request.GET.get("k")
-    if kind in ("play", "complete"):
-        _log(request, film, kind, "embed" if request.GET.get("s") == "embed" else "share")
+    key = request.GET.get("page", "")
+    if not film.published_version_id or kind not in ("play", "complete", "reach", "action"):
+        return HttpResponse(status=204)
+    if not key and kind in ("play", "complete"):
+        # Older players can still report lifetime totals, without cut attribution.
+        ViewEvent.objects.create(film=film, kind=kind, surface="embed" if request.GET.get("s") == "embed" else "share")
+        return HttpResponse(status=204)
+    if not re.fullmatch("[a-f0-9]{32}", key):
+        return HttpResponse(status=204)
+    page = ViewEvent.objects.filter(film=film, version_id=film.published_version_id, kind="view", page_key=key).first()
+    if not page:
+        return HttpResponse(status=204)
+    beat_id = request.GET.get("beat", "") if kind == "reach" else ""
+    if kind == "reach" and beat_id not in {line["id"] for line in _lines(film.published_version)}:
+        return HttpResponse(status=204)
+    if kind == "action" and not film.published_version.edits.get("cta"):
+        return HttpResponse(status=204)
+    attrs = dict(film=film, version_id=page.version_id, page_key=key, surface=page.surface)
+    # A reach can arrive before the play beacon, especially on short films.
+    if kind in ("reach", "complete"):
+        ViewEvent.objects.get_or_create(**attrs, kind="play")
+    ViewEvent.objects.get_or_create(**attrs, kind=kind, beat_id=beat_id)
     return HttpResponse(status=204)
+
+
+def _range_chunks(path, start, length):
+    with open(path, "rb") as fh:
+        fh.seek(start)
+        while length:
+            data = fh.read(min(length, 256 * 1024))
+            if not data:
+                return
+            yield data
+            length -= len(data)
 
 
 def _serve(request, path: str, content_type: str | None = None):
@@ -263,12 +318,14 @@ def _serve(request, path: str, content_type: str | None = None):
     size = os.path.getsize(path)
     mtime = os.path.getmtime(path)
     ctype = content_type or mimetypes.guess_type(path)[0] or "application/octet-stream"
-    etag = f'"{int(mtime)}-{size}"'
+    etag = f'"{os.stat(path).st_mtime_ns}-{size}"'
     if request.headers.get("If-None-Match") == etag:
-        return HttpResponseNotModified()
+        return HttpResponseNotModified(headers={"Cache-Control": "private, no-cache", "ETag": etag})
     rng = request.headers.get("Range")
     m = RANGE.fullmatch(rng.strip()) if rng else None
     if m and (m.group(1) or m.group(2)):
+        if max(map(len, m.groups())) > 20:
+            return HttpResponse(status=416, headers={"Content-Range": f"bytes */{size}"})
         if m.group(1):
             start = int(m.group(1))
             end = int(m.group(2)) if m.group(2) else size - 1
@@ -280,11 +337,12 @@ def _serve(request, path: str, content_type: str | None = None):
             resp = HttpResponse(status=416)
             resp["Content-Range"] = f"bytes */{size}"
             return resp
-        fh = open(path, "rb")
-        fh.seek(start)
         length = end - start + 1
-        resp = HttpResponse(fh.read(length), status=206, content_type=ctype)
-        fh.close()
+        chunks = _range_chunks(path, start, length)
+        if length > 256 * 1024:
+            resp = StreamingHttpResponse(chunks, status=206, content_type=ctype)
+        else:
+            resp = HttpResponse(chunks, status=206, content_type=ctype)
         resp["Content-Range"] = f"bytes {start}-{end}/{size}"
         resp["Content-Length"] = str(length)
     else:
@@ -293,8 +351,7 @@ def _serve(request, path: str, content_type: str | None = None):
     resp["Accept-Ranges"] = "bytes"
     resp["ETag"] = etag
     resp["Last-Modified"] = http_date(mtime)
-    resp["Cache-Control"] = "public, max-age=60"
-    resp["Access-Control-Allow-Origin"] = "*"
+    resp["Cache-Control"] = "private, no-cache"
     return resp
 
 
@@ -312,6 +369,10 @@ def film_asset(request, slug: str, name: str):
         return _serve(request, t.poster.path if t else "", "image/jpeg")
     if not v:
         raise Http404()
+    if name == "transcript.txt":
+        lines = [f"{line['time']}  {line['text']}" for line in _lines(v)]
+        return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="{film.slug}.txt"', "Cache-Control": "private, no-store"})
     field = {"film.mp4": "video", "captions.vtt": "captions", "chapters.vtt": "chapters", "social.mp4": "social_clip",
              "preview.gif": "preview_gif"}.get(name)
     if not field:
@@ -321,6 +382,8 @@ def film_asset(request, slug: str, name: str):
         raise Http404()
     ctype = {"captions": "text/vtt", "chapters": "text/vtt"}.get(field)
     resp = _serve(request, f.path, ctype)
+    if film.visibility != Film.PRIVATE:
+        resp["Access-Control-Allow-Origin"] = "*"
     if name == "film.mp4" and request.GET.get("download"):
         resp["Content-Disposition"] = f'attachment; filename="{film.slug}.mp4"'
     return resp

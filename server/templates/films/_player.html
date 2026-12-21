@@ -1,31 +1,113 @@
-<div class="player" id="player" style="--brand: {{ color }}">
+<div class="player" id="player">
   {% if video_url %}
-  <video id="video" playsinline controls preload="metadata" poster="{{ poster_url }}" crossorigin="anonymous">
+  <video id="video" playsinline controls preload="metadata" poster="{{ poster_url }}" aria-label="{{ film.title }}">
     <source src="{{ video_url }}" type="video/mp4">
     {% if captions_url %}<track kind="captions" src="{{ captions_url }}" srclang="en" label="English">{% endif %}
     {% if chapters_url %}<track kind="chapters" src="{{ chapters_url }}" srclang="en" label="Chapters">{% endif %}
   </video>
-  {% if chapters %}
-  <ol class="chapters">
-    {% for c in chapters %}<li><button type="button" data-t="{{ c.start }}"><span>{{ c.title }}</span><time>{{ c.start|floatformat:0 }}s</time></button></li>{% endfor %}
-  </ol>
-  {% endif %}
+  {% if embed and action %}<a class="action" href="{{ action.url }}" rel="noopener noreferrer" target="_blank" hidden>{{ action.label }} ↗</a>{% endif %}
   {% else %}
   <div class="pending"><img src="{{ poster_url }}" alt=""><p>This film is still being made. Check back in a few minutes.</p></div>
   {% endif %}
 </div>
+{% if version %}
+{{ lines|json_script:"lines" }}
 <script>
-(() => {
+document.addEventListener("DOMContentLoaded", () => {
   const v = document.getElementById("video");
-  if (!v) return;
-  const slug = "{{ film.slug|escapejs }}", surface = "{{ embed|yesno:'embed,share' }}";
+  const lines = JSON.parse(document.getElementById("lines").textContent);
   const start = {{ start }};
-  const ping = (k) => { try { navigator.sendBeacon(`/f/${slug}/event?k=${k}&s=${surface}`); } catch (e) {} };
-  let played = false, done = false;
-  v.addEventListener("loadedmetadata", () => { if (start > 0) v.currentTime = start; });
-  v.addEventListener("play", () => { if (!played) { played = true; ping("play"); } });
-  v.addEventListener("timeupdate", () => { if (!done && v.duration && v.currentTime / v.duration > 0.92) { done = true; ping("complete"); } });
-  document.querySelectorAll(".chapters button").forEach((b) => b.addEventListener("click", () => { v.currentTime = parseFloat(b.dataset.t); v.play(); }));
-  if (v.textTracks[0]) v.textTracks[0].mode = "hidden";
-})();
+  const endpoint = "/f/{{ film.slug|escapejs }}/event?page={{ page_key|escapejs }}";
+  const sent = new Set();
+  function ping(kind, beat = "") {
+    const url = endpoint + "&k=" + kind + "&beat=" + encodeURIComponent(beat);
+    if (sent.has(url)) return;
+    sent.add(url);
+    if (!navigator.sendBeacon?.(url)) fetch(url, {method: "POST", keepalive: true}).catch(() => {});
+  }
+  const jump = () => { if (start > 0 && start < v.duration) v.currentTime = start; };
+  if (v.readyState) jump();
+  else v.addEventListener("loadedmetadata", jump, {once:true});
+  const rows = Array.from(document.querySelectorAll(".line"));
+  const list = document.querySelector(".lines");
+  const action = document.querySelector(".action");
+  const guided = document.getElementById("guided");
+  const prev = document.getElementById("prev"), next = document.getElementById("next");
+  const position = document.getElementById("position");
+  const search = document.getElementById("search");
+  let active = -1, stopAt = null, pausedAt = null;
+  function seek(t) {
+    stopAt = pausedAt = null;
+    v.currentTime = t;
+    v.play().catch(() => {});
+  }
+  function update() {
+    const t = v.currentTime;
+    const index = lines.findIndex(l => l.start <= t && t < l.end);
+    if (action && {{ embed|yesno:"true,false" }}) action.hidden = !v.ended && t < (lines.at(-1)?.end ?? v.duration);
+    if (index !== active) {
+      rows[active]?.removeAttribute("aria-current");
+      rows[index]?.setAttribute("aria-current", "step");
+      active = index;
+      if (rows[index] && !list.matches(":focus-within, :hover") && !search.value) {
+        const row = rows[index];
+        if (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)
+          list.scrollTop = row.offsetTop - 16;
+      }
+    }
+    if (prev && next) {
+      const after = active === -1 && t >= lines.at(-1).end;
+      prev.disabled = active < 1 && !after;
+      next.disabled = after || active === lines.length - 1;
+      position.textContent = active === -1 ? (after ? "End" : "Intro") : (active + 1) + " / " + lines.length;
+    }
+    if (!v.paused && !v.seeking && index >= 0) {
+      ping("reach", lines[index].id);
+      if (guided?.checked) stopAt = lines[index].end;
+    }
+  }
+  v.addEventListener("play", () => {
+    if (pausedAt !== null && Math.abs(v.currentTime - pausedAt) < .12) v.currentTime = pausedAt + .01;
+    pausedAt = null;
+  });
+  v.addEventListener("playing", () => { ping("play"); update(); });
+  v.addEventListener("seeking", () => { stopAt = null; update(); });
+  v.addEventListener("seeked", update);
+  v.addEventListener("timeupdate", () => {
+    if (stopAt !== null && !v.seeking && v.currentTime >= stopAt && !v.paused) {
+      const end = stopAt;
+      stopAt = null;
+      pausedAt = end;
+      v.pause();
+      v.currentTime = Math.max(0, end - .06);
+      return;
+    }
+    update();
+  });
+  v.addEventListener("ended", () => { ping("complete"); update(); });
+  action?.addEventListener("click", () => ping("action"));
+  if (guided) {
+    guided.onchange = () => { stopAt = null; update(); };
+    prev.onclick = () => seek(lines[active < 0 ? lines.length - 1 : active - 1].start);
+    next.onclick = () => seek(lines[active + 1].start);
+  }
+  update();
+  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => seek(Number(b.dataset.t)));
+  search?.addEventListener("input", () => {
+    const q = search.value.trim().toLocaleLowerCase();
+    rows.forEach((row, i) => row.hidden = !(lines[i].text + " " + lines[i].chapter).toLocaleLowerCase().includes(q));
+    document.getElementById("empty").hidden = rows.some(row => !row.hidden);
+  });
+  const copy = document.getElementById("copy");
+  if (copy) copy.onclick = async () => {
+    const url = new URL("{{ film.share_url|escapejs }}");
+    url.searchParams.set("t", v.currentTime.toFixed(2));
+    try {
+      await navigator.clipboard.writeText(url.href);
+      copy.textContent = "Link copied";
+      setTimeout(() => copy.textContent = "Copy link at time", 1800);
+    } catch { window.prompt("Copy this link", url.href); }
+  };
+});
 </script>
+{% endif %}

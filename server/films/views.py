@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes
@@ -313,15 +313,27 @@ def film_share(request, film_id: str):
 def film_stats(request, film_id: str):
     film = _film(request, film_id)
     ev = ViewEvent.objects.filter(film=film)
-    by_kind = {k: ev.filter(kind=k).count() for k in ("view", "play", "complete")}
-    refs = list(ev.exclude(referrer_host="").values_list("referrer_host", flat=True)[:500])
-    top: dict[str, int] = {}
-    for r in refs:
-        top[r] = top.get(r, 0) + 1
-    return Response({"views": by_kind["view"], "plays": by_kind["play"], "completes": by_kind["complete"],
-                     "completionRate": round(by_kind["complete"] / by_kind["play"], 3) if by_kind["play"] else None,
-                     "embeds": ev.filter(surface="embed").count(),
-                     "topReferrers": sorted(top.items(), key=lambda x: -x[1])[:10]})
+    totals = dict(ev.values_list("kind").annotate(n=Count("pk")))
+    views = ev.filter(kind="view")
+    refs = views.exclude(referrer_host="").values_list("referrer_host").annotate(n=Count("pk")).order_by("-n", "referrer_host")[:10]
+    plays, completes = totals.get("play", 0), totals.get("complete", 0)
+    live = film.published_version
+    cut = None
+    if live:
+        counted = ev.filter(version=live)
+        counts = dict(counted.values_list("kind").annotate(n=Count("pk")))
+        reach = dict(counted.filter(kind="reach").values_list("beat_id").annotate(n=Count("pk")))
+        cut = {
+            "id": live.pk, "number": live.number, "views": counts.get("view", 0), "plays": counts.get("play", 0),
+            "completes": counts.get("complete", 0), "actions": counts.get("action", 0),
+            "beats": [{"id": seg["beat_id"], "start": seg["out_start"], "text": seg.get("caption") or seg.get("say", ""),
+                       "reached": reach.get(seg["beat_id"], 0)}
+                      for seg in live.timeline.get("segments", []) if seg["kind"] == "beat"],
+        }
+    return Response({"views": totals.get("view", 0), "plays": plays, "completes": completes,
+                     "completionRate": round(completes / plays, 3) if plays else None,
+                     "embeds": views.filter(surface="embed").count(), "actions": totals.get("action", 0),
+                     "topReferrers": list(refs), "published": cut})
 
 
 # ------------------------------------------------------------------------------ staleness

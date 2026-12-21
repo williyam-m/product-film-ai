@@ -633,6 +633,11 @@ def cmd_films_stats(ctx: Ctx, a) -> int:
     rate = s.get("completionRate")
     t.kv([("Views", s["views"]), ("Plays", s["plays"]), ("Watched to the end", s["completes"]), ("Embed views", s["embeds"]),
           ("Completion rate", "–" if rate is None else f"{round(rate * 100)}%")])
+    if cut := s.get("published"):
+        t.section(f"Published v{cut['number']} · {cut['plays']} plays · {cut['actions']} action clicks")
+        t.table(["Time", "Reached", "Line"], [
+            [t.fmt_time(b["start"]), str(b["reached"]), b["text"]] for b in cut["beats"]
+        ])
     if s.get("topReferrers"):
         t.section("Top referrers")
         t.table(["Site", "Views"], [[h, n] for h, n in s["topReferrers"]])

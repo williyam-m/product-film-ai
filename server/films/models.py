@@ -378,7 +378,16 @@ class Post(models.Model):
 
 class ViewEvent(models.Model):
     film = models.ForeignKey(Film, on_delete=models.CASCADE, related_name="view_events")
-    kind = models.CharField(max_length=10)  # view | play | complete
+    version = models.ForeignKey(Version, null=True, on_delete=models.SET_NULL, related_name="view_events")
+    # Random per page load. No viewer identity or cross-page tracking.
+    page_key = models.CharField(max_length=32, null=True)
+    beat_id = models.CharField(max_length=10, blank=True)
+    kind = models.CharField(max_length=10)  # view | play | complete | reach | action
     surface = models.CharField(max_length=10, default="share")  # share | embed | oembed
     referrer_host = models.CharField(max_length=200, blank=True)
     at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["page_key", "kind", "beat_id"], name="one_event_per_page_and_beat"),
+        ]

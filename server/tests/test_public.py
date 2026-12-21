@@ -107,7 +107,7 @@ def test_play_and_complete_events_are_counted(owner, film):
     anon().post(f"/f/{film.slug}/event?k=bogus")
     anon().get(f"/f/{film.slug}")
     stats = as_json(owner.client().get(f"/api/v1/films/{film.public_id}/stats"))
-    assert (stats["views"], stats["plays"], stats["completes"], stats["completionRate"], stats["embeds"]) == (1, 1, 1, 1.0, 1)
+    assert (stats["views"], stats["plays"], stats["completes"], stats["completionRate"], stats["embeds"]) == (1, 1, 1, 1.0, 0)
 
 
 # ---------------------------------------------------------------------------- film files
@@ -228,3 +228,56 @@ def test_install_sh_hands_out_this_servers_own_agent(db, settings, tmp_path):
 def test_unknown_paths_fall_back_to_the_web_app(db):
     resp = anon().get("/studio/film_x")
     assert resp.status_code == 200 and resp["Content-Type"].startswith("text/html")
+
+
+def test_searchable_transcript_only_uses_live_captions(film):
+    v = film.published_version
+    v.timeline["segments"][1].update(caption="Pick <one> invoice.", say="Hidden narration", url_path="/secret/internal")
+    v.edits = {"cta": {"label": "Try it", "url": "https://example.org/"}}
+    v.save()
+    resp = anon().get(f"/f/{film.slug}")
+    assert "no-store" in resp["Cache-Control"]
+    assert b"Pick &lt;one&gt; invoice." in resp.content and b'href="https://example.org/"' in resp.content
+    assert b"Hidden narration" not in resp.content and b"/secret/internal" not in resp.content
+    txt = anon().get(f"/f/{film.slug}/transcript.txt")
+    assert txt.content.startswith(b"0:03  Pick <one> invoice.\n0:06  Send it")
+    assert "attachment" in txt["Content-Disposition"]
+    Film.objects.filter(pk=film.pk).update(visibility=Film.PRIVATE)
+    assert anon().get(f"/f/{film.slug}/transcript.txt").status_code == 404
+    assert anon().post(f"/f/{film.slug}/event?k=play").status_code == 404
+
+
+def test_per_page_events_are_idempotent_and_cut_specific(owner, film):
+    from films.models import Version
+
+    v = film.published_version
+    v.edits = {"cta": {"label": "Try it", "url": "https://example.org/"}}
+    v.save()
+    anon().get(f"/embed/{film.slug}", HTTP_REFERER="https://docs.example.org/getting-started")
+    key = film.view_events.get().page_key
+    for kind in ("reach&beat=b2", "reach&beat=b2", "reach&beat=b7", "play", "play", "complete", "action", "action"):
+        anon().post(f"/f/{film.slug}/event?page={key}&k={kind}")
+    anon().post(f"/f/{film.slug}/event?page={'f' * 32}&k=reach&beat=b1")
+    path = f"/api/v1/films/{film.public_id}/stats"
+    s = as_json(owner.client().get(path))
+    assert [s[k] for k in ("views", "embeds", "plays", "completes", "actions")] == [1] * 5
+    assert s["topReferrers"] == [["docs.example.org", 1]]
+    assert [b["reached"] for b in s["published"]["beats"]] == [0, 1]
+    assert film.view_events.count() == 5
+    film.published_version = Version.objects.create(take=v.take, number=2, status="ready", timeline=v.timeline)
+    film.save()
+    anon().post(f"/f/{film.slug}/event?page={key}&k=reach&beat=b1")
+    s = as_json(owner.client().get(path))
+    assert s["plays"] == 1 and s["published"]["plays"] == 0 and s["published"]["number"] == 2
+    assert film.view_events.count() == 5
+
+
+def test_media_revalidates_membership_and_streams_large_ranges(owner, film):
+    resp = owner.client().get("/media/" + film.latest_take.footage.name)
+    assert "private" in resp["Cache-Control"] and "Access-Control-Allow-Origin" not in resp
+    video = VIDEO * 100
+    film.published_version.video.save("long.mp4", ContentFile(video))
+    path = f"/f/{film.slug}/film.mp4"
+    part = anon().get(path, HTTP_RANGE="bytes=5-")
+    assert part.streaming and part.status_code == 206 and b"".join(part.streaming_content) == video[5:]
+    assert anon().get(path, HTTP_RANGE="bytes=" + "9" * 5000 + "-").status_code == 416
