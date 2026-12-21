@@ -75,10 +75,10 @@
       <div class="row">
         <div class="copy" aria-live="polite" aria-atomic="true">
           <span id="counter"></span>
-          <p id="caption" dir="auto" lang="{{ code|default:'en' }}"></p>
+          <p id="caption" dir="auto" lang="{{ code|default:'en' }}"{% if embed %} tabindex="0"{% endif %}></p>
         </div>
         <div class="buttons">
-          <button id="previous" aria-label="Previous step">← Back</button>
+          <button id="previous"><span aria-hidden="true">←</span> Back</button>
           <button id="next">Next →</button>
           {% if action %}<a hidden id="action" class="action" href="{{ action.url }}" rel="noopener noreferrer" target="_blank">{{ action.label }} ↗</a>{% endif %}
         </div>
@@ -122,7 +122,9 @@
       shot.onerror = () => { failure.hidden = false; };
       shot.src = slide.image;
       shot.alt = slide.text;
-      document.getElementById("caption").textContent = slide.text;
+      const caption = document.getElementById("caption");
+      caption.textContent = slide.text;
+      caption.scrollTop = 0;
       document.getElementById("counter").textContent = done ? "Tour complete" : "Step " + (n + 1) + " of " + count;
       bars.forEach((bar, i) => bar.classList.toggle("done", i < n));
       previous.disabled = n === 0;

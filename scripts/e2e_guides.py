@@ -103,7 +103,7 @@ def main(origin: str, film: str):
         expect(p.locator("#spot")).to_be_visible()
         p.keyboard.press("ArrowRight")
         expect(p.locator("#counter")).to_contain_text("Step 2")
-        click("Previous step")
+        click("Back")
         expect(p.locator("#counter")).to_contain_text("Step 1")
         p.goto(localized + "&tour=1")
         expect(p.locator("#caption")).to_contain_text("Northwind")
