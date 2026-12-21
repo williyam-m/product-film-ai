@@ -5,13 +5,17 @@ import { useSession } from "../hooks";
 
 const FEATURES: [string, string][] = [
   ["Coding agents", "Use the model that already knows your codebase to plan and narrate each step."],
+  ["Recording review", "Inspect the take on your machine and check the script and captured text for secrets before upload."],
   ["Web, desktop and terminal", "Record Chromium, Electron or a real terminal session on your machine."],
   ["Camera and sound", "Follow clicks with a smooth cursor, camera moves, highlights and music that softens under speech."],
   ["Your brand", "Apply colours and type from the recorded app. Set your own defaults in the workspace."],
   ["Voice and captions", "Choose a narrator or read the script yourself, one line at a time."],
+  ["Creative direction", "Pick a hook, preview the storyboard and choose a real result for the opening shot."],
+  ["Social cuts", "Export square, feed or vertical video with captions timed to the clip."],
   ["Studio review", "Edit scripts, compare cuts and send time-stamped comments to your agent."],
   ["Languages", "Review translated titles, subtitles and guide text against the actual recording."],
   ["Learning paths", "Give viewers one link to search across lessons and pick up where they left off."],
+  ["Offline training", "Export a course with step-by-step guides, captions and practice tours for offline use."],
   ["Release checks", "Find stale lessons and translation gaps in the editor or check them from the terminal."],
   ["Docs embeds", "Link to the relevant moment under a heading. Publish a new cut in place."],
   ["Launch planner", "Review social posts from your agent alongside each film’s clip and GIF."],

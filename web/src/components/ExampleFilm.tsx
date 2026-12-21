@@ -1,18 +1,78 @@
-import { BookOpen, Download, MousePointerClick } from "lucide-react";
+import { useRef, useState } from "react";
+import { BookOpen, Download, MonitorPlay, MousePointerClick, Smartphone, X } from "lucide-react";
 import demo from "../../../docs/film/product-film-ai.mp4?url";
 import poster from "../../../docs/film/poster.jpg?url";
 import captions from "../../../docs/film/captions.vtt?url";
+import landscape from "../../../docs/film/acme-launch.mp4?url";
+import landscapeText from "../../../docs/film/acme-launch.vtt?url";
+import vertical from "../../../docs/film/acme-vertical.mp4?url";
+import verticalText from "../../../docs/film/acme-vertical.vtt?url";
+
+// The clip starts on frame 72 of the 30 fps master, after the result card.
+const examples = {
+  launch: { label: "Launch film", size: "16:9", icon: MonitorPlay, src: landscape, text: landscapeText, start: 0 },
+  vertical: { label: "Social clip", size: "9:16", icon: Smartphone, src: vertical, text: verticalText, start: 2.4 },
+};
+type Format = keyof typeof examples;
 
 export default function ExampleFilm() {
-  return <figure className="example-film">
-    <video controls playsInline preload="none" poster={poster} src={demo} aria-label="Example product film">
-      <track kind="captions" srcLang="en" label="English" src={captions} />
-    </video>
-    <figcaption>
-      <strong>Try Acme Invoices</strong>
-      <a href="/example/tour.html" target="_blank" rel="noopener noreferrer"><MousePointerClick size={15} /> Take the tour</a>
-      <a href="/example/index.html" target="_blank" rel="noopener noreferrer"><BookOpen size={15} /> Read guide</a>
-      <a href="/example/acme-guide.zip" download><Download size={15} /> Offline ZIP</a>
-    </figcaption>
-  </figure>;
+  const main = useRef<HTMLVideoElement>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [format, setFormat] = useState<Format>();
+  const position = useRef(0);
+  const playing = useRef(true);
+  const sample = format && examples[format];
+
+  function show(next: Format) {
+    if (next === format) return;
+    const current = player.current;
+    if (current && sample) {
+      position.current = current.ended ? 0 : Math.max(0, current.currentTime + sample.start - examples[next].start);
+      playing.current = current.ended || !current.paused;
+      current.pause();
+    } else {
+      main.current?.pause();
+      position.current = 0;
+      playing.current = true;
+      dialog.current?.showModal();
+    }
+    setFormat(next);
+  }
+
+  const options = (Object.keys(examples) as Format[]).map(id => {
+    const { label, size, icon: Icon } = examples[id];
+    return <button type="button" key={id} className="btn small" onClick={() => show(id)} aria-pressed={format === id}>
+      <Icon size={16} /> {label} <small>{size}</small>
+    </button>;
+  });
+
+  return <>
+    <figure className="example-film">
+      <video ref={main} controls playsInline preload="none" poster={poster} src={demo} aria-label="Example product film">
+        <track kind="captions" srcLang="en" label="English" src={captions} />
+      </video>
+      <figcaption>
+        <div className="sample-options"><strong>Try Acme Invoices</strong>{options}</div>
+        <a href="/example/tour.html" target="_blank" rel="noopener noreferrer"><MousePointerClick size={15} /> Take the tour</a>
+        <a href="/example/index.html" target="_blank" rel="noopener noreferrer"><BookOpen size={15} /> Read guide</a>
+        <a href="/example/acme-guide.zip" download><Download size={15} /> Offline ZIP</a>
+      </figcaption>
+    </figure>
+    <dialog ref={dialog} aria-label="Acme Invoices examples" className="sample-player" onClose={() => setFormat(undefined)}>
+      <div className="row between">
+        <strong>Acme Invoices</strong>
+        <button className="btn small ghost" aria-label="Close example" onClick={() => dialog.current?.close()}><X size={18} /></button>
+      </div>
+      {sample && <video ref={player} key={format} src={sample.src} aria-label={sample.label} playsInline controls
+        onLoadedMetadata={e => {
+          const video = e.currentTarget;
+          if (position.current < video.duration) video.currentTime = position.current;
+          if (playing.current) void video.play().catch(() => { /* Browser requires a manual play. */ });
+        }}>
+        <track kind="captions" srcLang="en" label="English" src={sample.text} />
+      </video>}
+      <div className="sample-options" role="group" aria-label="Compare formats">{options}</div>
+    </dialog>
+  </>;
 }

@@ -101,6 +101,20 @@ Search includes published narration, captions and chapter names. `--page` or `--
 pagination and changes the JSON response to `{items, total, page, limit}`. Sort by `updated`,
 `created`, `title` or `views`. Recording kinds are `web`, `terminal` and `electron`.
 
+Check an edit without saving it. The estimates describe the proposed patch combined with the latest
+version. Replace `--check` with `--draft --watch` to render that patch for review.
+
+```bash
+pfa films edit film_k3v9q2xd --check --headline "From draft to payment link" --payoff b5 \
+    --style title_card=true --style opening=result --style pace=brisk --style progress=true \
+    --style spotlight=true --style caption_mode=phrase --style social_format=9:16
+pfa films download film_k3v9q2xd --what social-vtt --to out/
+pfa films download film_k3v9q2xd --what social-srt --lang es --to out/
+```
+
+Social subtitles follow the selected version's clip time. Specify a released language or omit
+`--lang` for the original. Use `--version v3` to pin a download to a cut.
+
 Use `--draft` with `films edit` or `films render` to keep the live cut unchanged. Edits to
 a pending draft stay in review. Otherwise successful renders publish automatically.
 Use `--remove-action` to clear a button. Pin a comment to a draft with
@@ -109,6 +123,14 @@ Stats include live step reach and action clicks. [The API guide](api.md#interpre
 explains how they are counted.
 
 ## Recording
+
+For a [directed recording](creative-direction.md), generate a prompt with a creative brief.
+The duration guides the script. The profile and aspect ratio apply to the first render.
+
+```bash
+pfa record --profile launch --audience "Freelancers" --outcome "Send a payment link" \
+    --hook question --seconds 30 --format 9:16
+```
 
 To record from the terminal:
 

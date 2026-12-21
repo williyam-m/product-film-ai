@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5273,
+    // The landing page imports the same example cuts and subtitles as the README.
+    fs: { allow: [".", "../docs/film"] },
     proxy: {
       "/api": api,
       "/media": api,

@@ -20,6 +20,10 @@ Agent:  film_check → demo instance on :5200 → film_start → 6 × film_beat 
 [captions](docs/film/captions.vtt)). A coding agent recorded it with product-film-ai's tools and
 the server voiced and rendered it. [How it was made](docs/film/README.md).*
 
+**Watch one recording in two formats.** The Acme Invoices [1080p launch film](docs/film/acme-launch.mp4?raw=true)
+opens with the result. Its [vertical clip](docs/film/acme-vertical.mp4?raw=true) pairs the workflow
+with close-ups and captions for phones. [Direct a film in Studio](docs/creative-direction.md).
+
 **Try a tour offline.** [Download the Acme Invoices example](docs/film/acme-guide.zip?raw=true)
 (298 KB), unzip it and open `tour.html`. Select the highlighted controls to send a sample invoice.
 Open `index.html` for the printable guide. Both work without an account or a running server.
@@ -403,7 +407,10 @@ command is listed in [docs/terminal.md](docs/terminal.md).
   always wins; `pfa brand set unlock=colors.primary` hands it back to what was learned.
 - The booth: read the lines yourself off a teleprompter, with your camera in the corner if you
   like. Your voice replaces the narrator line by line.
-- Every film comes with an MP4, a poster, a 4:5 social clip of up to 30 seconds and a preview GIF.
+- Choose an audience, outcome, target length and one of 16 hooks in the recording brief.
+  Use Launch, Tutorial or Showcase to set the first cut's direction.
+- Each film comes with an MP4, a poster, a preview GIF and a 4:5, 9:16 or 1:1 social clip
+  of up to 30 seconds. Download clip-specific VTT or SRT subtitles, including published translations.
 
 **The studio and the team**
 
@@ -413,6 +420,9 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 
 - Search the library by title or a phrase in the published script, captions or chapter names.
   Filter by recording type, drafts awaiting review, stale films or failed renders.
+- [Direct](docs/creative-direction.md) the opening, payoff, pace, caption style and shot highlights.
+  Check the storyboard for long holds and dense captions before rendering. Preview the actual
+  social clip, then compare playback counts across releases in Stats.
 - Rewrite a line, caption, callout or chapter, cut steps and adjust the voice, music or frame.
   Undo and redo in Studio. Unrendered script and style edits survive reloads in the same tab.
 - **Render draft** keeps the live film in place. Review the new cut in **Versions**, compare changes,

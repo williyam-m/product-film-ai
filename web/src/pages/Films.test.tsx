@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { reply, session, WithSession } from "../test/helpers";
@@ -36,4 +36,26 @@ it("ignores late results and keeps deleted films out of Studio", async () => {
   finish(page([]));
   await waitFor(() => expect(screen.getByText("Invoices")).toBeTruthy());
   expect(screen.queryByRole("link")).toBeNull();
+});
+
+it("loads example cuts on demand and keeps the same action when switching to vertical", async () => {
+  library(async () => page([]));
+  const main = await screen.findByLabelText("Example product film") as HTMLVideoElement;
+  main.pause = vi.fn();
+  const dialog = document.querySelector("dialog.sample-player") as HTMLDialogElement;
+  dialog.showModal = () => { dialog.open = true; };
+  expect(dialog.querySelector("video")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Launch film/ }));
+  const landscape = dialog.querySelector("video")!;
+  expect(main.pause).toHaveBeenCalledOnce();
+  landscape.pause = vi.fn();
+  landscape.currentTime = 7.4;
+  fireEvent.click(within(dialog).getByRole("button", { name: /Social clip/ }));
+  const clip = dialog.querySelector("video")!;
+  Object.defineProperty(clip, "duration", { value: 11.63 });
+  fireEvent.loadedMetadata(clip);
+  expect(clip.currentTime).toBeCloseTo(5);
+  expect(clip.querySelector("track")?.src).toContain("acme-vertical");
+  fireEvent(dialog, new Event("close"));
+  expect(dialog.querySelector("video")).toBeNull();
 });

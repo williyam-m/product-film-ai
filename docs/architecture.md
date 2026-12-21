@@ -154,6 +154,22 @@ to three times:
 `PFA_RENDER_PARALLELISM` sets the number of chunks. `PFA_RENDER_BACKEND=inline` renders in a
 thread without Temporal (development) and `sync` renders in the request (tests).
 
+The recording brief is optional JSON on `RecordRequest`. The recorder and the server share
+`pfa.direction` for hook instructions and style choices. The storyboard and the version writer
+share edit validation and merge logic. Only the version writer locks the film and schedules
+a render. Both accept the latest version ID to detect stale edits.
+
+The timeline computes the social clip once in frame units. Chunks inside this window feed
+a second H.264 encoder after compositing the product and before adding master captions.
+`graphics.py` draws the clip at its target size. The vertical detail panel samples source
+pixels. The finalizer concatenates each stream without another video encode and trims the
+original PCM mix for the clip. Both streams use AAC. Subtitle downloads project the saved
+cues or released translations onto this interval, so a translation needs no render.
+
+When upgrading, drain existing render jobs, apply migrations, then run the server and workers
+from the same revision. Old plans in progress lack the clip frame range. Already published
+files remain available. Re-render to generate the new clip and subtitle timing.
+
 The engine (`rendering/engine/`) is plain Python with numpy, Pillow and ffmpeg: `timeline.py`,
 `motion.py`, `compositor.py` (frames, cursor, highlights, callouts, key caps, captions, cards,
 camera bubble), `audio.py` (generated music beds, ducking, clicks), `tts.py` (Edge neural voices,

@@ -5,6 +5,9 @@ and whose support or documentation team has to keep training material accurate. 
 can serve a release note, an interactive tutorial, a support article and an onboarding lesson.
 The hard part is keeping those outputs current without surprising an editor or a customer.
 
+For recording and video editing, see the [creative direction analysis](creative-direction.md#product-strategy-and-competitive-gaps).
+It compares four creation tools and proposes tests for comprehension, release time and rendering capacity.
+
 ## What the market offers
 
 The following are vendor descriptions and project documentation. They establish capabilities.

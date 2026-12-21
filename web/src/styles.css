@@ -245,3 +245,16 @@ footer.site .tag { font-family: var(--serif); font-size: 26px; color: var(--ink)
 
 /* ----------------------------------------------------------------- runner logs */
 pre.code.log { max-height: 420px; font-size: 12px; line-height: 1.5; }
+
+/* The alternate cuts mount only while the example viewer is open. */
+.sample-options { display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; width:100% }
+.sample-options small { color:var(--muted); font-weight:500 }
+.sample-options .btn[aria-pressed=true] { background:var(--orange-soft); color:var(--orange-dark); border-color:var(--orange) }
+.sample-player { border:0; padding:16px; border-radius:18px; background:var(--white); color:var(--ink); width:min(96vw,920px) }
+.sample-player::backdrop { background:#0c0b11bd }
+.sample-player video { display:block; margin:12px auto; width:auto; height:auto; max-height:68dvh; max-width:100%; background:#10121a; border-radius:10px }
+@media(max-width:540px) {
+  .example-film .sample-options strong { flex-basis:100%; text-align:center }
+  .example-film figcaption { justify-content:center }
+  .sample-options .btn { font-size:12px; padding:7px }
+}

@@ -106,7 +106,10 @@ manifest. A NUL character (`%00`) in the address is `400 invalid`.
 `style` keys: `voice` (an Edge voice id or `none`), `music` (`calm`, `upbeat`, `focus`, `none`),
 `music_volume` (0–1), `burn_captions`, `zoom` (`auto`, `off`), `zoom_strength` (0–2), `cursor`,
 `click_sounds`, `key_sounds`, `title_card`, `end_card`, `background` (`brand`, `light`, `dark`),
-`frame` (`auto`, `browser`, `window`, `none`), `quality` (`720p`, `1080p`).
+`frame` (`auto`, `browser`, `window`, `none`), `quality` (`720p`, `1080p`),
+`opening` (`title`, `result`), `pace` (`standard`, `brisk`, `guided`), `caption_mode` (`classic`, `phrase`),
+`progress` and `spotlight` (boolean), `social_format` (`4:5`, `9:16`, `1:1`).
+Set `title_card` to false for immediate action. Set `burn_captions` to false for sidecar subtitles only.
 
 ## Features and docs
 
@@ -147,7 +150,9 @@ The brand is, in order: the manifest's `brand_id`, the Record request's brand, t
 | `PATCH /films/{id}` | `{title?, visibility?: "private" or "unlisted" or "public", watch_paths?, features?}`. |
 | `DELETE /films/{id}` · `POST /films/{id}/restore` | To the trash (emptied after 30 days) and back. |
 | `GET /films/{id}/versions` | The newest 50 cuts including version titles and take numbers. |
-| `POST /films/{id}/versions` | Render a new cut from `{edits, draft?, baseVersion?}`. Edits can include `title, kicker, subtitle, cta, style, unbooth` and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
+| `POST /films/{id}/plan` | With editor access, submit `{edits, baseVersion?}` to estimate the merged script without saving edits or rendering. Returns `baseVersion, duration, payoff, beats, social, notes`. Beat estimates include `id, say, start, seconds, hold, notes`. |
+| `GET /versions/{id}/social.vtt`, `social.srt` | Subtitles timed to the selected cut's clip. Add `?lang=es` for a released translation. Requires a ready cut with clip timing and workspace access. |
+| `POST /films/{id}/versions` | Render a new cut from `{edits, draft?, baseVersion?}`. Edits can include `title, headline, payoff, kicker, subtitle, cta, style, unbooth` and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
 | `GET /versions/{versionId}/impact` | Preview the effect of publishing a ready version. Requires a workspace session or personal token. |
 | `POST /films/{id}/versions/{versionId}/publish` | Switch links and embeds to this ready cut. Supply `{"review": "<id>"}` to guard against changes since review. |
 | `GET /versions/{id}` | One version's status, stage, progress and files (agents poll this after uploading). |
@@ -159,6 +164,13 @@ The brand is, in order: the manifest's `brand_id`, the Record request's brand, t
 A version's `status` is `queued`, `rendering`, `ready` or `failed`, with `stage` and `progress`
 (0–1) while it renders; a ready version has `video_url`, `poster_url`, `captions_url`,
 `chapters_url`, `social_url`, `gif_url`, `duration` and `timeline`.
+
+`headline` is display copy up to 90 characters. An empty headline falls back to the film title.
+`payoff` takes a beat ID or null for automatic selection. A hidden result falls back to a
+visible recorded payoff or the last step. A fresh render records the effective style,
+`timeline.voices` by step and `timeline.social` with `format, width, height, fps, first, end, seconds, beats, partial`.
+The frame interval includes `first` and excludes `end`. A partial clip begins inside a result
+that exceeds 30 seconds. Older versions can lack these fields.
 
 ### Find a film
 
@@ -241,6 +253,10 @@ while keeping the draft. Both take only an action and revision. A stale revision
 
 ### Interpret statistics
 
+`comparison` contains up to eight recent versions with plays. Each row has `version_id, number,
+plays, finishes, clicks`. These are observed counts across potentially different audiences.
+No traffic is assigned to a test group.
+
 `published` is null until a cut is live. It contains `id, number, views, plays, completes, actions, guides, tours, toursFinished`
 and ordered `beats` with `id, start, text, reached`. A page load counts once per event type
 and once per reached step. A seek or a timed link may skip steps, and reaching the end does
@@ -294,7 +310,8 @@ The final ZIP size includes additional assets. The export can return HTTP 409
 
 | Endpoint | |
 |---|---|
-| `POST /record/prompt` | `{mode?: "film" or "docs" or "missing", brand?, film?, featureIds?, docsSectionIds?, instructions?, ownLogin?}` → `{prompt, requestId, token, install}`. The prompt carries a capture token unless `ownLogin`. |
+| `GET /record/direction` | Available `profiles` with label, story and style, `hooks` with guidance, `formats` and target lengths in `targets`. |
+| `POST /record/prompt` | `{mode?: "film" or "docs" or "missing", brand?, film?, featureIds?, docsSectionIds?, instructions?, ownLogin?, brief?}` → `{prompt, requestId, token, install}`. The prompt carries a capture token unless `ownLogin`. |
 | `GET /record/requests` | The latest Record requests and what their agents said. |
 | `GET /agent/context` | `?brandId=&repoRemote=`: the brand, its look, counts and upload limits. |
 | `POST /agent/status` | `{state: "continuing" or "waiting" or "blocked", reason?, note?, requestId?, agent?, check?}`. `reason`: `needs_ok_on_check`, `question`, `cant_start_app`, `missing_tool`, `not_product_repo`, `needs_login_or_data`, `needs_restart`, `server_refused`, `nothing_to_show`, `other`. |
@@ -306,6 +323,15 @@ The final ZIP size includes additional assets. The export can return HTTP 409
 
 A job's `status` is `queued`, `running`, `succeeded`, `skipped` (nothing a user can see, or the
 film is still accurate), `failed` or `cancelled`.
+
+All fields of `brief` are optional. Use the keys from `record/direction` for `profile`, `hook` and
+`format`, an integer from `targets` for `seconds` and up to 120 printable characters each for
+`audience` and `outcome`. The selected profile and format travel with the request into its
+first cut. The other fields guide scriptwriting. For example, a request body can be
+
+```json
+{"mode":"film","brief":{"profile":"launch","hook":"question","seconds":30,"format":"9:16","audience":"Freelancers","outcome":"Send a payment link"}}
+```
 
 ## GitHub
 
@@ -338,6 +364,7 @@ These live at the site root, not under `/api/v1/`, and need no account unless th
 | `/f/{slug}/guide` | Printable step guide with timed links. Append `?lang=es` to a guide, share or embed URL to choose a published language. |
 | `/f/{slug}?tour=1` · `/embed/{slug}?tour=1` | Interactive tour of the live cut, falling back to video if unavailable. Supports `&lang=es`. |
 | `/f/{slug}/captions.srt` | Download SubRip captions. SRT, VTT captions and transcript accept `?lang=es` and return 404 if that translation is unavailable. |
+| `/f/{slug}/social.vtt`, `social.srt` | Subtitles clipped and rebased to the live social video. Accepts `?lang=es` for released text. Returns 404 for versions without clip timing. |
 | `/f/{slug}/film.mp4` (`?download=1`), `poster.jpg`, `captions.vtt`, `chapters.vtt`, `social.mp4`, `preview.gif` | The published version's files, with HTTP range support. |
 | `/f/{slug}/transcript.txt` | Timed plain text from the published captions, falling back to narration when a caption is empty. Follows the film's visibility. |
 | `POST /f/{slug}/event` | The player sends `k` (play, complete, action, tour_end or reach), `page` (the per-load key) and `beat` for reach. Repeated reports with the same key and stale cut reports are ignored. Legacy play and complete reports without a key count only toward lifetime totals. |
