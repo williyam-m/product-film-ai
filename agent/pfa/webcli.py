@@ -370,7 +370,7 @@ def cmd_films_show(ctx: Ctx, a) -> int:
     if shown.get("video_url"):
         t.section("Downloads")
         t.kv([(k.capitalize(), "yes" if shown.get(field) else "–") for k, (field, _) in DOWNLOADS.items()])
-        print(t.muted(f"`pfa films download {f['id']} --what video|social|gif|poster|captions|chapters`"))
+        print(t.muted(f"`pfa films download {f['id']} --what video|social|gif|poster|captions|chapters|guide`"))
     return 0
 
 
@@ -646,7 +646,7 @@ def cmd_films_stats(ctx: Ctx, a) -> int:
     t.header("Stats", "Studio", a.film)
     rate = s.get("completionRate")
     t.kv([("Views", s["views"]), ("Plays", s["plays"]), ("Watched to the end", s["completes"]), ("Embed views", s["embeds"]),
-          ("Action clicks", s.get("actions", 0)), ("Completion rate", "–" if rate is None else f"{round(rate * 100)}%")])
+          ("Guide views", s.get("guides", 0)), ("Action clicks", s.get("actions", 0)), ("Completion rate", "–" if rate is None else f"{round(rate * 100)}%")])
     if cut := s.get("published"):
         t.section(f"Published v{cut['number']} · {cut['plays']} plays · {cut['actions']} action clicks")
         t.table(["Time", "Reached", "Line"], [
@@ -665,8 +665,18 @@ def cmd_films_download(ctx: Ctx, a) -> int:
         v = ctx.api.get(f"versions/{vid}")
     else:
         v = _shown_version(f) or {}
-    field, ext = DOWNLOADS[a.what]
-    url = v.get(field)
+    if a.lang and a.what != "guide":
+        raise CliError("Use --lang with --what guide for localized guides and subtitles.")
+    if a.what == "guide":
+        url = _q(f"/api/v1/versions/{v['id']}/guide.zip", lang=a.lang) if v.get("status") == "ready" else None
+        ext = f"v{v.get('number')}.guide.zip"
+        if a.lang:
+            if not re.fullmatch(r"[a-z]{2}(-[a-zA-Z]{2,4})?", a.lang):
+                raise CliError("Choose a language code such as es or pt-BR.")
+            ext = f"{a.lang}.{ext}"
+    else:
+        field, ext = DOWNLOADS[a.what]
+        url = v.get(field)
     if not url:
         raise CliError(f"This film has no {a.what} yet" + (" (it is still rendering)." if v.get("status") != "ready" else "."))
     name = f"{f.get('slug') or f['id']}.{ext}"
@@ -1895,7 +1905,8 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("film")
     s = _p(fs, "download", common, "Download the MP4, social clip, GIF, poster or captions.", cmd_films_download)
     s.add_argument("film")
-    s.add_argument("--what", choices=list(DOWNLOADS), default="video")
+    s.add_argument("--what", choices=[*DOWNLOADS, "guide"], default="video")
+    s.add_argument("--lang", help="Published language code for the guide, e.g. es or pt-BR.")
     s.add_argument("--version", help="v3 or 3 (default: what the studio shows)")
     s.add_argument("-o", "--out", "--to", dest="out", help="File or folder.")
 
@@ -1939,7 +1950,7 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     _p(sub, "prompts", common, "The MCP server's slash commands.", cmd_prompts).set_defaults(needs_api=False)
     s = _p(sub, "prompt", common, "Print one slash command's prompt (or run a coding agent with it).", cmd_prompt)
     s.set_defaults(needs_api=False)
-    s.add_argument("name", choices=["record_film", "films_needed", "docs_films", "launch_posts"])
+    s.add_argument("name", choices=["record_film", "films_needed", "docs_films", "launch_posts", "translate_film"])
     s.add_argument("--feature", help="record_film: what to film.")
     s.add_argument("--platforms", help="launch_posts: e.g. 'x, linkedin'.")
     s.add_argument("--arg", action="append", metavar="KEY=VALUE")

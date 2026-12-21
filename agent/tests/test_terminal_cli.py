@@ -210,6 +210,8 @@ def test_prompts_and_styles_work_without_an_account(monkeypatch, capsys):
     assert "record_film" in capsys.readouterr().out
     assert run("prompt", "record_film", "--feature", "Recurring invoices") == 0
     assert "Recurring invoices" in capsys.readouterr().out
+    assert run("prompt", "translate_film", "--arg", "versionId=3", "--arg", "language=es") == 0
+    assert "film_save_translation" in capsys.readouterr().out
     assert run("styles", "--json") == 0
     assert any(v["id"] == "en-GB-SoniaNeural" for v in json.loads(capsys.readouterr().out)["voices"])
 
@@ -296,6 +298,8 @@ def test_publish_takes_yes_and_download_takes_to(fake, tmp_path, monkeypatch):
     monkeypatch.setattr(Api, "download", lambda self, url, dest: dest.write_bytes(b"x") or 1)
     assert run("films", "download", "film_abc", "--to", str(tmp_path) + "/") == 0
     assert (tmp_path / "s1.mp4").exists()
+    assert run("films", "download", "film_abc", "--what", "guide", "--lang", "es", "--to", str(tmp_path)) == 0
+    assert (tmp_path / "s1.es.v2.guide.zip").exists()
 
 
 def test_agent_commands_take_plain_and_json_after_the_command(capsys):

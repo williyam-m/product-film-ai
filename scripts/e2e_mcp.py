@@ -8,6 +8,7 @@ Needs a running server (API + Temporal worker) and the Acme demo app:
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import sys
@@ -105,6 +106,26 @@ async def main() -> int:
                                               "body": "token ghp_" + "a" * 36}, expect_error=True)
             assert not (Path(notes) / ".pfa/local/bad.md").exists()
         await call("film_share", {"filmId": film_id})
+        # Personal and local sessions can translate. These edits must stay private.
+        from pfa.api import Api
+
+        version_id = Api().get(f"films/{film_id}")["latest_version"]["id"]
+        _, source = await call("film_translation", {"versionId": version_id, "language": "es"})
+        data = json.loads(source)
+        assert data["revision"] == 0 and not data["published"]
+        draft = {
+            "versionId": version_id, "language": "es", "revision": 0, "title": "Envía tu primera factura",
+            "lines": dict(zip(data["source"]["lines"], [
+                "Aquí aparecen las facturas enviadas y su estado.", "Crea una factura para Northwind.",
+                "Añade un artículo y comprueba el total.", "Envía la factura para compartir el enlace de pago.",
+            ], strict=True)),
+            "chapters": {key: "Facturas" if label == "Invoices" else "Nueva factura"
+                         for key, label in data["source"]["chapters"].items()},
+        }
+        await call("film_save_translation", draft)
+        await call("film_save_translation", draft, expect_error=True)
+        _, saved = await call("film_translation", {"versionId": version_id, "language": "es"})
+        assert json.loads(saved)["revision"] == 1 and not json.loads(saved)["published"]
         await call("film_comments", {"filmId": film_id})
         await call("film_changes", {"filmId": film_id})
         await call("film_still_accurate", {"filmId": film_id, "reason": "Only a copy fix in a part the film never visits."})

@@ -275,6 +275,19 @@ class Toolbox:
                                 {"body": body, "resolve": resolve, "agent": agent or "coding agent"})
         return f"Replied{' and resolved' if resolve else ''}.", None
 
+    async def film_translation(self, version_id: int, language: str | None = None) -> Result:
+        path = f"versions/{version_id}/languages"
+        data = await asyncio.to_thread(self._call, self.api.get, path + (f"/{language}" if language else ""))
+        return json.dumps(data, ensure_ascii=False), None
+
+    async def film_save_translation(self, version_id: int, language: str, revision: int, title: str,
+                                    lines: dict[str, str], chapters: dict[str, str]) -> Result:
+        content = {"title": title, "lines": lines, "chapters": chapters}
+        saved = await asyncio.to_thread(self._call, self.api.post, f"versions/{version_id}/languages/{language}",
+                                        {"action": "save", "revision": revision, "content": content})
+        return (f"Saved {language} draft for {saved['film']} v{saved['number']}, revision {saved['revision']}. "
+                "Open Languages in Studio to review and publish."), None
+
     async def film_share(self, film_id: str, publish: bool = False) -> Result:
         out = await asyncio.to_thread(self._call, self.api.post, f"films/{film_id}/share", {"publish": publish})
         return (f"Share link: {out['shareUrl']}\nEmbed: {out['embedUrl']}\nHTML:\n{out['embedHtml']}\nMarkdown:\n{out['markdown']}\n"

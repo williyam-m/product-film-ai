@@ -6,7 +6,7 @@
 - Sign-up and setup for agents: {{PUBLIC_URL}}/skill.md
 - Install: `curl -fsSL {{PUBLIC_URL}}/install.sh | PFA_TOKEN=<token> bash` (or `pipx install "{{AGENT_PACKAGE}}"`, `pfa install-browser`, then `pfa install --token <token> --api-url {{PUBLIC_URL}}`)
 - MCP server: stdio, `pfa serve` (named `product-film-ai`). No MCP? `pfa tools` and `pfa call <tool> '<json>'` run the same tools from a shell.
-- MCP prompts (slash commands): record_film, films_needed, docs_films, launch_posts
+- MCP prompts (slash commands): record_film, films_needed, docs_films, translate_film, launch_posts
 
 ## MCP tools
 

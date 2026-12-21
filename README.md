@@ -374,7 +374,7 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 - The agent writes the script and the steps (click, type, select, press, drag, upload, scroll…);
   `film_view` looks around off camera, `film_fill` swaps real-looking data for demo data,
   `film_worktree` films another branch for before-and-after films.
-- 33 MCP tools and 4 MCP prompts, plus a shell route (`pfa tools`, `pfa call`) with the same
+- 35 MCP tools and 5 MCP prompts, plus a shell route (`pfa tools`, `pfa call`) with the same
   tools for agents that have a shell but no MCP. The server makes no model calls and needs no
   model API keys: every word comes from your agent.
 - The whole web app works from the terminal too: `pfa films`, `pfa films edit`, `pfa docs`,

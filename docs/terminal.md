@@ -109,7 +109,7 @@ To record from the terminal:
 
 - **Use a coding agent.** `pfa record --feature feat_… --run claude` creates the Record request
   and starts Claude Code with the prompt. `pfa activity` then shows what the agent tells you.
-- **Use the shell route.** `pfa tools` lists the 33 MCP tools. `pfa call <tool> '<json>'` calls
+- **Use the shell route.** `pfa tools` lists the 35 MCP tools. `pfa call <tool> '<json>'` calls
   one, and the recording stays open between calls.
 - **Use a plan.** `pfa run plan.json --yes` runs a list of tool calls with no agent: it reviews
   the take, uploads it and finishes the session.
@@ -122,7 +122,7 @@ Every MCP tool is available as `pfa call <tool>`. The four MCP prompts (slash co
 Code and VS Code) are available too:
 
 ```bash
-pfa prompts                                   # record_film, films_needed, docs_films, launch_posts
+pfa prompts                                   # record_film, films_needed, docs_films, translate_film, launch_posts
 pfa prompt record_film --feature "Recurring invoices"         # prints the prompt
 pfa prompt launch_posts --platforms "x, bluesky" --run claude # or hands it to an agent
 ```

@@ -14,7 +14,7 @@ from pfa import mcp_server
 async def test_tools_are_annotated_for_agents():
     tools = await mcp_server.server.list_tools()
     names = {t.name for t in tools}
-    assert len(tools) == 33
+    assert len(tools) == 35
     assert {"film_guide", "film_check", "film_start", "film_beat", "film_review", "film_upload", "film_finish",
             "film_docs", "film_record_on_runner", "film_list"} <= names
     for t in tools:
@@ -22,12 +22,13 @@ async def test_tools_are_annotated_for_agents():
         assert t.annotations is not None, t.name
     read_only = {t.name for t in tools if t.annotations.read_only_hint}
     assert {"film_guide", "film_check", "film_features", "film_list"} <= read_only
+    assert "film_translation" in read_only and "film_save_translation" in names - read_only
     assert "film_upload" not in read_only and "film_start" not in read_only
 
 
 async def test_prompts_become_slash_commands():
     prompts = {p.name: p for p in await mcp_server.server.list_prompts()}
-    assert set(prompts) == {"record_film", "films_needed", "docs_films", "launch_posts"}
+    assert set(prompts) == {"record_film", "films_needed", "docs_films", "launch_posts", "translate_film"}
     out = await mcp_server.server.get_prompt("record_film", {"feature": "Recurring invoices"})
     text = " ".join(m.content.text for m in out.messages)
     assert "Recurring invoices" in text and "film_check" in text
