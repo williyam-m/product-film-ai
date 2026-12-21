@@ -25,6 +25,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import Membership
 
+from . import guides, languages
 from .models import Film, ViewEvent
 
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -91,25 +92,29 @@ def _start_seconds(film: Film, request) -> float:
     return min(max(0.0, t), 86400.0) if math.isfinite(t) else 0.0
 
 
-def _timestamp(seconds):
-    minutes, secs = divmod(int(seconds), 60)
-    return f"{minutes}:{secs:02}"
-
-
-def _lines(version):
-    # Only published caption text. Never expose the manifest, screen text,
-    # URL paths, edit history or a narration line replaced by a caption.
-    return [
-        {"id": seg["beat_id"], "start": seg["out_start"], "end": seg["out_end"],
-         "time": _timestamp(seg["out_start"]), "chapter": seg.get("chapter") or "",
-         "text": seg.get("caption") or seg.get("say", "")}
-        for seg in (version.timeline or {}).get("segments", []) if seg["kind"] == "beat"
+def _language(request, version):
+    if version is None:
+        return [], "", None
+    available = [
+        {"code": code, "label": languages.LANGUAGES[code]}
+        for code in version.languages.filter(published__isnull=False).order_by("code").values_list("code", flat=True)
+        if code in languages.LANGUAGES
     ]
+    code = request.GET.get("lang", "")
+    content = languages.released(version, code)
+    # Old language links still open the original film after a new cut replaces it.
+    return available, code if content else "", content
 
 
 def _context(film: Film, embed: bool, request) -> dict:
     v = film.published_version
     start_f = _start_seconds(film, request)
+    available, code, content = _language(request, v)
+    steps = languages.lines(v, content) if v else []
+    chapters = (v.timeline or {}).get("chapters", []) if v else []
+    if content:
+        headings = {s["start"]: s["chapter"] for s in steps if s["chapter"]}
+        chapters = [{**c, "title": headings[c["start"]]} for c in chapters if c["start"] in headings]
     color = (film.brand.colors or {}).get("primary", "#fb651e")
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         color = "#fb651e"
@@ -117,8 +122,10 @@ def _context(film: Film, embed: bool, request) -> dict:
         "film": film,
         "version": v,
         "page_key": _view(request, film, "embed" if embed else "share"),
-        "lines": _lines(v) if v else [],
-        "length": _timestamp(v.duration) if v else "",
+        "lines": steps, "languages": available, "code": code,
+        "title": content["title"] if content else film.title,
+        "rtl": code in {"ar", "fa", "he", "ur"},
+        "length": languages.time_label(v.duration) if v else "",
         "action": v.edits.get("cta") if v else None,
         "embed": embed,
         "start": start_f,
@@ -129,7 +136,7 @@ def _context(film: Film, embed: bool, request) -> dict:
         "poster_url": f"/f/{film.slug}/poster.jpg",
         "captions_url": f"/f/{film.slug}/captions.vtt" if v and v.captions else None,
         "chapters_url": f"/f/{film.slug}/chapters.vtt" if v and v.chapters else None,
-        "chapters": (v.timeline or {}).get("chapters", []) if v else [],
+        "chapters": chapters,
         "badge": film.brand.badge,
         "noindex": film.visibility != Film.PUBLIC,
     }
@@ -288,7 +295,7 @@ def event(request, slug: str):
     if not page:
         return HttpResponse(status=204)
     beat_id = request.GET.get("beat", "") if kind == "reach" else ""
-    if kind == "reach" and beat_id not in {line["id"] for line in _lines(film.published_version)}:
+    if kind == "reach" and beat_id not in {line["id"] for line in languages.lines(film.published_version)}:
         return HttpResponse(status=204)
     if kind == "action" and not film.published_version.edits.get("cta"):
         return HttpResponse(status=204)
@@ -356,6 +363,37 @@ def _serve(request, path: str, content_type: str | None = None):
 
 
 @require_GET
+def guide(request, slug: str):
+    try:
+        film = _film(request, slug)
+    except PrivateFilm as p:
+        return _private_page(request, p.film, embed=False)
+    version = film.published_version
+    if not version:
+        raise Http404()
+    available, code, content = _language(request, version)
+    data = guides.context(film, version, code, content)
+    response = render(request, "films/guide.html", {**data, "languages": available})
+    response["Cache-Control"] = "private, no-store"
+    if film.visibility != Film.PUBLIC:
+        response["X-Robots-Tag"] = "noindex"
+    ViewEvent.objects.create(film=film, version=version, kind="guide", surface="guide", referrer_host=_referrer_host(request))
+    return response
+
+
+@require_GET
+def guide_image(request, slug: str, version_id: int, number: int):
+    try:
+        film = _film(request, slug)
+    except PrivateFilm:
+        raise Http404() from None
+    v = film.published_version
+    if not v or v.pk != version_id or str(number) not in v.guide_images:
+        raise Http404()
+    return _serve(request, v.video.storage.path(v.guide_images[str(number)]), "image/jpeg")
+
+
+@require_GET
 def film_asset(request, slug: str, name: str):
     try:
         film = _film(request, slug)
@@ -369,8 +407,23 @@ def film_asset(request, slug: str, name: str):
         return _serve(request, t.poster.path if t else "", "image/jpeg")
     if not v:
         raise Http404()
+    code = request.GET.get("lang", "")
+    if name in {"transcript.txt", "captions.vtt", "captions.srt"}:
+        content = languages.released(v, code)
+        if code and not content:
+            raise Http404()
+        if name == "captions.srt" or (name == "captions.vtt" and content):
+            srt = name == "captions.srt"
+            response = HttpResponse(languages.subtitle_text(v, content, srt=srt),
+                                    content_type="application/x-subrip; charset=utf-8" if srt else "text/vtt; charset=utf-8")
+            response["Cache-Control"] = "private, no-store"
+            if srt or request.GET.get("download"):
+                response["Content-Disposition"] = f'attachment; filename="{film.slug}-{code or "original"}.{name[-3:]}"'
+            if film.visibility != Film.PRIVATE:
+                response["Access-Control-Allow-Origin"] = "*"
+            return response
     if name == "transcript.txt":
-        lines = [f"{line['time']}  {line['text']}" for line in _lines(v)]
+        lines = [f"{line['time']}  {line['text']}" for line in languages.lines(v, content)]
         return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8",
                             headers={"Content-Disposition": f'attachment; filename="{film.slug}.txt"', "Cache-Control": "private, no-store"})
     field = {"film.mp4": "video", "captions.vtt": "captions", "chapters.vtt": "chapters", "social.mp4": "social_clip",

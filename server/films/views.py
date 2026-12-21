@@ -357,7 +357,7 @@ def film_stats(request, film_id: str):
         reach = dict(counted.filter(kind="reach").values_list("beat_id").annotate(n=Count("pk")))
         cut = {
             "id": live.pk, "number": live.number, "views": counts.get("view", 0), "plays": counts.get("play", 0),
-            "completes": counts.get("complete", 0), "actions": counts.get("action", 0),
+            "completes": counts.get("complete", 0), "actions": counts.get("action", 0), "guides": counts.get("guide", 0),
             "beats": [{"id": seg["beat_id"], "start": seg["out_start"], "text": seg.get("caption") or seg.get("say", ""),
                        "reached": reach.get(seg["beat_id"], 0)}
                       for seg in live.timeline.get("segments", []) if seg["kind"] == "beat"],
@@ -365,7 +365,7 @@ def film_stats(request, film_id: str):
     return Response({"views": totals.get("view", 0), "plays": plays, "completes": completes,
                      "completionRate": round(completes / plays, 3) if plays else None,
                      "embeds": views.filter(surface="embed").count(), "actions": totals.get("action", 0),
-                     "topReferrers": list(refs), "published": cut})
+                     "guides": totals.get("guide", 0), "topReferrers": list(refs), "published": cut})
 
 
 # ------------------------------------------------------------------------------ staleness

@@ -1,0 +1,142 @@
+"""Localized playback, editor permissions and illustrated documentation exports."""
+
+from copy import deepcopy
+from io import BytesIO
+from zipfile import ZipFile
+
+import pytest
+from django.core.files.base import ContentFile
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from accounts.models import ApiToken
+from films.models import Film, Version
+
+from .conftest import TIMELINE, fake, film_with_take
+
+SPANISH = {
+    "title": "Envía una factura",
+    "lines": {"b1": "Elige <una> & revisa.", "b2": "Envía la factura."},
+    "chapters": {"b1": "Facturas", "b2": "Facturas"},
+}
+
+
+@pytest.fixture
+def cut(owner, renders):
+    film = film_with_take(owner, timeline=deepcopy(TIMELINE))
+    v = film.published_version
+    v.timeline["segments"][1].update(caption="Pick one.", say="Internal narration", url_path="/hidden")
+    v.guide_images = {"1": v.video.storage.save(f"films/{film.public_id}/steps/1.jpg", ContentFile(b"step image"))}
+    v.save()
+    return v
+
+
+def save(c, v, revision=0, content=SPANISH, action="publish", code="es"):
+    return c.post(f"/api/v1/versions/{v.pk}/languages/{code}", {
+        "revision": revision, "action": action, "content": content,
+    }, format="json")
+
+
+def test_translation_revision_guards_and_staged_release(owner, cut):
+    c, anon = owner.client(), APIClient()
+    path = f"/api/v1/versions/{cut.id}/languages"
+    share = f"/f/{cut.film.slug}"
+    assert c.get(path).json()["images"] == 1
+    initial = c.get(path + "/es").json()
+    assert initial["revision"] == 0 and initial["draft"] is None
+    assert initial["source"]["lines"]["b1"] == "Pick one."
+    assert "Internal" not in str(initial) and "/hidden" not in str(initial)
+    assert save(c, cut, content={"title": "Hola"}, action="save").json()["revision"] == 1
+    assert save(c, cut).status_code == 409
+    assert save(c, cut, 1, content={"title": "Hola"}).status_code == 400
+    assert anon.get(share + "/captions.vtt?lang=es").status_code == 404
+    assert b"Hola" not in anon.get(share + "?lang=es").content
+    assert save(c, cut, 1).json()["published"]
+    other = {**SPANISH, "title": "Nuevo título"}
+    assert save(c, cut, 2, other, "save").json()["changed"]
+    html = anon.get(share + "?lang=es").content.decode()
+    assert SPANISH["title"] in html and "Nuevo" not in html
+    assert "Elige &lt;una&gt; &amp; revisa." in html and "Pick one." not in html
+    assert 'srclang="es" label="Español" default' in html
+    assert b'lang=es' in anon.get(f"/embed/{cut.film.slug}?lang=es").content
+    assert save(c, cut, 3, action="revert").json()["draft"] == SPANISH
+    assert save(c, cut, 4, action="unpublish").json()["published"] is False
+    assert anon.get(share + "/transcript.txt?lang=es").status_code == 404
+    assert b"Pick one." in anon.get(share + "?lang=es").content
+
+
+@pytest.mark.parametrize("bad", [
+    None, [], {"lines": {"wrong": "abc"}}, {"lines": {"b1": [1]}}, {"title": "x" * 201},
+    {"lines": {"b1": fake("ghp_", "a" * 36)}}, {"unknown": True}, {"chapters": "one"},
+])
+def test_translation_validation(owner, cut, bad):
+    assert save(owner.client(), cut, content=bad, action="save").status_code == 400
+    assert not cut.languages.exists()
+
+
+def test_editor_access_and_private_media(owner, editor, viewer, stranger, cut):
+    path = f"/api/v1/versions/{cut.id}"
+    for route in ("/languages", "/languages/es", "/guide.zip"):
+        assert stranger.client().get(path + route).status_code == 404
+        assert owner.client(ApiToken.CAPTURE).get(path + route).status_code == 403
+        assert viewer.client().get(path + route).status_code == 200
+    assert save(viewer.client(), cut).status_code == 403
+    assert save(editor.client(), cut).status_code == 200
+    film = cut.film
+    share = f"/f/{film.slug}"
+    anon = APIClient()
+    picture = f"/steps/{cut.pk}/1.jpg"
+    assert b"step image" == b"".join(anon.get(share + picture).streaming_content)
+    assert anon.get(share + f"/steps/{cut.pk}/2.jpg").status_code == 404
+    Film.objects.filter(pk=film.pk).update(visibility="private")
+    member = APIClient()
+    member.force_login(owner.user)
+    for route in (picture, "/captions.srt?lang=es", "/captions.vtt?lang=es", "/transcript.txt?lang=es", "/guide?lang=es"):
+        assert anon.get(share + route).status_code in (403, 404)
+        resp = member.get(share + route)
+        assert resp.status_code == 200 and "private" in resp["Cache-Control"]
+        assert "Access-Control-Allow-Origin" not in resp
+    Film.objects.filter(pk=film.pk).update(deleted_at=timezone.now())
+    assert member.get(share + "/guide").status_code == 404
+    assert member.get(path + "/guide.zip").status_code == 404
+
+
+def test_guide_bundle_has_only_selected_cut_and_no_untrusted_markup(owner, cut):
+    c = owner.client()
+    assert save(c, cut).status_code == 200
+    share = f"/f/{cut.film.slug}"
+    guide = APIClient().get(share + "/guide?lang=es")
+    assert b"Elige &lt;una&gt;" in guide.content
+    assert f"/steps/{cut.pk}/1.jpg" in guide.content.decode()
+    stats = c.get(f"/api/v1/films/{cut.film.public_id}/stats").json()
+    assert stats["guides"] == 1 and stats["published"]["guides"] == 1 and stats["views"] == 0
+    resp = c.get(f"/api/v1/versions/{cut.pk}/guide.zip?lang=es")
+    with ZipFile(BytesIO(b"".join(resp.streaming_content))) as z:
+        assert set(z.namelist()) == {"index.html", "guide.md", "steps/1.jpg", "captions.srt", "captions.vtt", "transcript.txt"}
+        assert z.read("steps/1.jpg") == b"step image"
+        assert b'src="steps/1.jpg"' in z.read("index.html") and b"http://" not in z.read("index.html")
+        assert b"Elige \\<una\\>" in z.read("guide.md")
+        assert b"00:00:03,000 --> 00:00:06,500" in z.read("captions.srt")
+        assert b"Elige &lt;una&gt; &amp; revisa." in z.read("captions.vtt")
+        assert b"Internal" not in z.read("transcript.txt")
+    assert APIClient().get(share + "/captions.srt").content.startswith(b"1\n00:00:03,000")
+    assert b"Internal" not in APIClient().get(share + "/captions.srt").content
+
+
+def test_cut_switch_excludes_old_assets_and_suggests_only_exact_matches(owner, cut):
+    c, anon = owner.client(), APIClient()
+    assert save(c, cut).status_code == 200
+    film = cut.film
+    timeline = deepcopy(cut.timeline)
+    timeline["segments"][2]["say"] = "New step."
+    nxt = Version.objects.create(take=cut.take, number=2, timeline=timeline, status=Version.READY)
+    suggestion = c.get(f"/api/v1/versions/{nxt.id}/languages/es").json()["suggestions"]
+    assert suggestion["content"]["lines"] == {"b1": SPANISH["lines"]["b1"]}
+    share = f"/f/{film.slug}"
+    Film.objects.filter(pk=film.pk).update(published_version=nxt)
+    assert anon.get(f"{share}/steps/{cut.pk}/1.jpg").status_code == 404
+    assert anon.get(share + "/captions.srt?lang=es").status_code == 404
+    assert b"New step." in anon.get(share + "/guide?lang=es").content
+    assert b"Elige" not in anon.get(share + "/guide?lang=es").content
+    Film.objects.filter(pk=film.pk).update(published_version=cut)
+    assert b"Elige" in anon.get(share + "/guide?lang=es").content

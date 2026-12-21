@@ -1,9 +1,10 @@
 <div class="player" id="player">
   {% if video_url %}
-  <video id="video" playsinline controls preload="metadata" poster="{{ poster_url }}" aria-label="{{ film.title }}">
+  <video id="video" playsinline controls preload="metadata" poster="{{ poster_url }}" aria-label="{{ title }}">
     <source src="{{ video_url }}" type="video/mp4">
-    {% if captions_url %}<track kind="captions" src="{{ captions_url }}" srclang="en" label="English">{% endif %}
-    {% if chapters_url %}<track kind="chapters" src="{{ chapters_url }}" srclang="en" label="Chapters">{% endif %}
+    {% if captions_url %}<track kind="captions" src="{{ captions_url }}" srclang="en" label="Original">{% endif %}
+    {% for lang in languages %}<track kind="subtitles" src="/f/{{ film.slug }}/captions.vtt?lang={{ lang.code }}" srclang="{{ lang.code }}" label="{{ lang.label }}"{% if code == lang.code %} default{% endif %}>{% endfor %}
+    {% if chapters_url and not code %}<track kind="chapters" src="{{ chapters_url }}" srclang="en" label="Chapters">{% endif %}
   </video>
   {% if embed and action %}<a class="action" href="{{ action.url }}" rel="noopener noreferrer" target="_blank" hidden>{{ action.label }} ↗</a>{% endif %}
   {% else %}
@@ -15,6 +16,13 @@
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const v = document.getElementById("video");
+  {% if code %}
+  for (const track of v.textTracks) {
+    if (track.kind === "subtitles" || track.kind === "captions") {
+      track.mode = track.kind === "subtitles" && track.language === "{{ code|escapejs }}" ? "showing" : "disabled";
+    }
+  }
+  {% endif %}
   const lines = JSON.parse(document.getElementById("lines").textContent);
   const start = {{ start }};
   const endpoint = "/f/{{ film.slug|escapejs }}/event?page={{ page_key|escapejs }}";
@@ -101,6 +109,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const copy = document.getElementById("copy");
   if (copy) copy.onclick = async () => {
     const url = new URL("{{ film.share_url|escapejs }}");
+    {% if code %}url.searchParams.set("lang", "{{ code|escapejs }}");{% endif %}
     url.searchParams.set("t", v.currentTime.toFixed(2));
     try {
       await navigator.clipboard.writeText(url.href);

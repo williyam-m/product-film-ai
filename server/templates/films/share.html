@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ film.title }} · {{ film.brand.name }}</title>
+  <title>{{ title }} · {{ film.brand.name }}</title>
   {% if noindex %}<meta name="robots" content="noindex">{% endif %}
   <meta property="og:type" content="video.other">
-  <meta property="og:title" content="{{ film.title }}">
+  <meta property="og:title" content="{{ title }}">
   <meta property="og:site_name" content="{{ film.brand.name }}">
   <meta property="og:image" content="{{ public_url }}{{ poster_url }}">
   {% if video_url %}
@@ -18,14 +18,19 @@
   <meta name="twitter:player:width" content="1280"><meta name="twitter:player:height" content="720">
   {% endif %}
   <meta name="twitter:image" content="{{ public_url }}{{ poster_url }}">
-  <link rel="alternate" type="application/json+oembed" href="{{ public_url }}/oembed?url={{ film.share_url|urlencode }}" title="{{ film.title }}">
+  <link rel="alternate" type="application/json+oembed" href="{{ public_url }}/oembed?url={{ film.share_url|urlencode }}" title="{{ title }}">
   <style>
     :root { --ink:#1b1b1a; --paper:#faf9f6; --muted:#635f5a; --line:#e3e1dc; --brand:{{ color }}; }
     * { box-sizing:border-box }
     body { margin:0; font:15px/1.55 system-ui,sans-serif; color:var(--ink); background:var(--paper); }
     a { color:inherit; text-underline-offset:3px }
     header { display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line); padding:18px 5%; font-weight:650 }
-    header a { text-decoration:none }
+    header { flex-wrap:wrap }
+    header a { text-decoration:none; overflow-wrap:anywhere }
+    header .reader { margin-inline-start:auto; font-size:14px; border-bottom:1px solid var(--ink) }
+    header select { max-width:100%; padding:8px; font:inherit; color:inherit; border:1px solid var(--line); border-radius:8px; background:white }
+    .line span { text-align:start }
+    .line span[dir=rtl] { text-align:right }
     header .mark { display:grid; place-items:center; width:32px; height:32px; background:var(--ink); color:white; border-radius:9px; border-bottom:4px solid var(--brand) }
     main { max-width:1360px; padding:4vh 5% 24px; margin:auto }
     h1 { font:500 clamp(30px,4vw,50px)/1.12 Georgia,serif; letter-spacing:-.035em; margin:0 0 26px; overflow-wrap:anywhere }
@@ -62,9 +67,12 @@
   </style>
 </head>
 <body>
-  <header><span class="mark">{{ film.brand.name|slice:":1"|upper }}</span><a href="{{ film.brand.website|default:'#' }}" rel="noopener">{{ film.brand.name }}</a></header>
+  <header><span class="mark">{{ film.brand.name|slice:":1"|upper }}</span><a href="{{ film.brand.website|default:'#' }}" rel="noopener">{{ film.brand.name }}</a>
+    {% if lines %}<a class="reader" href="/f/{{ film.slug }}/guide{% if code %}?lang={{ code }}{% endif %}">Read guide ↗</a>{% endif %}
+    {% if languages %}{% include "films/_language.html" %}{% endif %}
+  </header>
   <main>
-    <h1>{{ film.title }}</h1>
+    {% if code %}<h1 lang="{{ code }}" dir="auto">{{ title }}</h1>{% else %}<h1>{{ title }}</h1>{% endif %}
     <div class="layout{% if not lines %} solo{% endif %}">
       <section aria-label="Watch film">
         {% include "films/_player.html" %}
@@ -85,7 +93,8 @@
           <time>{{ length }}</time>
           <button id="copy">Copy link at time</button>
           <a href="{{ video_url }}?download=1">MP4</a>
-          {% if captions_url %}<a href="{{ captions_url }}" download>Captions</a>{% endif %}
+          {% if captions_url or code %}<a href="/f/{{ film.slug }}/captions.vtt?download=1{% if code %}&amp;lang={{ code }}{% endif %}" download>Captions</a>{% endif %}
+          <a href="/f/{{ film.slug }}/captions.srt{% if code %}?lang={{ code }}{% endif %}" download>SRT</a>
           {% if action %}<a class="action" href="{{ action.url }}" target="_blank" rel="noopener noreferrer">{{ action.label }} ↗</a>{% endif %}
         </div>
         {% endif %}
@@ -96,11 +105,11 @@
         <input id="search" type="search" aria-label="Search transcript" placeholder="Find a word or chapter">
         <div class="lines">
           {% for l in lines %}
-          <button class="line" data-t="{{ l.start }}"><time>{{ l.time }}</time><span>{% ifchanged l.chapter %}{% if l.chapter %}<strong>{{ l.chapter }}</strong>{% endif %}{% endifchanged %}{{ l.text }}</span></button>
+          <button class="line" data-t="{{ l.start }}"><time>{{ l.time }}</time><span lang="{{ code|default:'en' }}" dir="{% if rtl %}rtl{% else %}auto{% endif %}">{% ifchanged l.chapter %}{% if l.chapter %}<strong>{{ l.chapter }}</strong>{% endif %}{% endifchanged %}{{ l.text }}</span></button>
           {% endfor %}
           <p id="empty" role="status" hidden>No matching steps.</p>
         </div>
-        <div class="meta"><a href="/f/{{ film.slug }}/transcript.txt">Download transcript</a></div>
+        <div class="meta"><a href="/f/{{ film.slug }}/transcript.txt{% if code %}?lang={{ code }}{% endif %}">Download transcript</a></div>
       </aside>
       {% endif %}
     </div>

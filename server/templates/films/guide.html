@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  {% if noindex %}<meta name="robots" content="noindex">{% endif %}
+  <title>{{ title }} · {{ brand }}</title>
+  <style>
+    :root { --ink:#181a1c; --muted:#605f5e; --line:#e5e3df; --accent:#ac3d12; --wash:#fff1e9 }
+    * { box-sizing:border-box }
+    body { margin:0; color:var(--ink); background:#faf9f7; font:15px/1.55 system-ui,sans-serif; overflow-wrap:anywhere }
+    a { color:inherit; text-decoration:none } a:hover { text-decoration:underline }
+    header { background:white; border-bottom:1px solid var(--line) }
+    header div,.actions,.top,.tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+    header div,main { width:min(1120px,92%); margin:auto }
+    header div { padding:16px 0 }
+    header b { font-size:17px; margin-right:auto }
+    button,select,.watch { border-radius:9px; border:1px solid #d9d7d4; background:white; cursor:pointer; padding:9px 13px; font:550 14px system-ui; color:inherit; max-width:100% }
+    .watch { background:#181a1c; color:white; border-color:transparent }
+    main { display:grid; grid-template-columns:250px minmax(0,1fr); gap:5%; padding:40px 0 80px }
+    aside { align-self:start; position:sticky; top:30px; max-height:calc(100vh - 55px); overflow:auto; padding-right:8px }
+    nav { display:grid; gap:6px; margin-top:20px }
+    .jump { display:flex; align-items:baseline; gap:10px; padding:9px; border-radius:9px; font-size:14px; color:var(--muted) }
+    .jump span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+    .jump[aria-current] { color:var(--accent); background:var(--wash); font-weight:600 }
+    .jump small,.jump.done small { min-width:22px; text-align:center; border:1px solid var(--line); background:white; border-radius:6px }
+    .jump.done small { background:#196848; color:white }
+    .eyebrow,time,.count { font-size:13px; font-weight:600; color:var(--muted) }
+    h1 { font:500 clamp(31px,4vw,49px)/1.14 Georgia,serif; letter-spacing:-.03em; margin:10px 0 28px }
+    h2 { font-size:19px; font-weight:650; margin:0; flex:1; min-width:140px }
+    article { padding:22px; margin-bottom:22px; border:1px solid var(--line); border-radius:16px; background:white; scroll-margin-top:16px }
+    article:target { border-color:#d68359 }
+    p { font-size:17px; margin:12px 0 18px }
+    img { display:block; width:100%; height:auto; border-radius:10px; border:1px solid var(--line) }
+    article .actions { margin-top:14px; justify-content:space-between; color:var(--muted); font-size:14px }
+    .actions a { color:var(--accent); font-weight:600 }
+    input { width:17px; height:17px; vertical-align:-3px; accent-color:#196848 }
+    label { cursor:pointer }
+    progress { display:block; width:100%; height:9px; accent-color:#196848; margin-top:10px }
+    #clear { margin-left:auto; font-size:13px; border:none; background:transparent; text-decoration:underline; padding:0 }
+    @media(max-width:800px) {
+      main { display:block; padding-top:24px } aside { position:static; max-height:none; padding:0 0 20px }
+      nav { display:none } article { padding:15px } header b { flex-basis:100% } p { font-size:16px }
+    }
+    @media print {
+      body { background:white } header,aside,.actions,.tools { display:none !important }
+      main { display:block; width:100%; padding:0 } h1 { font-size:28px }
+      article { break-inside:avoid; padding:12px; margin-bottom:12px } img { max-height:52vh; object-fit:contain }
+    }
+  </style>
+</head>
+<body>
+<header><div>
+  <b>{{ brand }}</b>
+  {% if languages %}{% include "films/_language.html" %}{% endif %}
+  <button onclick="window.print()">Print or save PDF</button>
+  {% if not offline %}<a class="watch" href="{{ watch }}{% if code %}?lang={{ code }}{% endif %}">Watch film ↗</a>{% endif %}
+</div></header>
+<main>
+  <aside>
+    <div class="tools"><span class="count" role="status">0 of {{ steps|length }} done</span><button id="clear" hidden>Reset</button></div>
+    <progress max="{{ steps|length }}" value="0" aria-label="Guide progress"></progress>
+    <nav aria-label="Steps">
+      {% for step in steps %}<a class="jump" href="#step-{{ forloop.counter }}"><small>{{ forloop.counter }}</small><span lang="{{ code|default:'en' }}" dir="auto">{{ step.text }}</span></a>{% endfor %}
+    </nav>
+  </aside>
+  <section>
+    <span class="eyebrow">{{ brand }} &nbsp; / &nbsp; {{ steps|length }} step{{ steps|length|pluralize }} &nbsp; · &nbsp; v{{ number }}</span>
+    <h1 lang="{{ code|default:'en' }}" dir="auto">{{ title }}</h1>
+    {% for step in steps %}
+    <article id="step-{{ forloop.counter }}">
+      <div class="top">
+        <h2>{{ forloop.counter }}{% if step.chapter %} · <bdi lang="{{ code|default:'en' }}">{{ step.chapter }}</bdi>{% endif %}</h2>
+        {% if offline %}<time>{{ step.time }}</time>{% else %}
+        <a href="{{ watch }}?t={{ step.start }}{% if code %}&amp;lang={{ code }}{% endif %}">▶ {{ step.time }}</a>
+        {% endif %}
+      </div>
+      <p dir="auto" lang="{{ code|default:'en' }}">{{ step.text }}</p>
+      {% if step.image %}<a href="{{ step.image }}" target="_blank" rel="noopener"><img src="{{ step.image }}" alt="Enlarge step {{ forloop.counter }}" width="1280" height="720"></a>{% endif %}
+      <div class="actions">
+        <label><input type="checkbox" autocomplete="off"> Mark step {{ forloop.counter }} done</label>
+        {% if not forloop.last %}<a href="#step-{{ forloop.counter|add:'1' }}">Next step ↓</a>{% else %}<a href="#step-1">Back to top ↑</a>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </section>
+</main>
+<script>
+  const boxes = Array.from(document.querySelectorAll("article input"));
+  const jumps = document.querySelectorAll(".jump");
+  const reset = document.getElementById("clear");
+  function progress() {
+    const n = boxes.filter(box => box.checked).length;
+    document.querySelector(".count").textContent = n + " of " + boxes.length + " done";
+    document.querySelector("progress").value = n;
+    reset.hidden = !n;
+    boxes.forEach((box, i) => jumps[i].classList.toggle("done", box.checked));
+  }
+  boxes.forEach(box => box.addEventListener("change", progress));
+  reset.onclick = () => { boxes.forEach(box => box.checked = false); progress(); };
+  const articles = Array.from(document.querySelectorAll("article"));
+  let current = -1;
+  function highlight() {
+    let index = 0;
+    articles.forEach((item, i) => { if (item.getBoundingClientRect().top < innerHeight * .42) index = i; });
+    if (current === index) return;
+    jumps[current]?.removeAttribute("aria-current");
+    jumps[index]?.setAttribute("aria-current","step");
+    current = index;
+    const nav = document.querySelector("aside"), link = jumps[index];
+    if (link && (link.offsetTop < nav.scrollTop || link.offsetTop + link.offsetHeight > nav.scrollTop + nav.clientHeight))
+      nav.scrollTop = Math.max(0, link.offsetTop - 80);
+  }
+  window.addEventListener("scroll", highlight, {passive:true});
+  progress(); highlight();
+</script>
+</body>
+</html>
