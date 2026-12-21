@@ -162,7 +162,8 @@ Set these in `.env` next to `compose.yaml` (see [`.env.example`](../.env.example
 | `POSTGRES_PASSWORD` | `pfa` | Set before the first start (Postgres keeps the first one). |
 | `RABBITMQ_PASSWORD` | `pfa` | Set before the first start. |
 | `PFA_RENDER_PARALLELISM` | `2` | Video chunks a film is split into, rendered in parallel. |
-| `PFA_TTS` | `auto` | Narrator engine: `auto` (Edge neural voices, then `espeak-ng`), `edge`, `espeak`, `silent`. |
+| `PFA_TTS` | `auto` | Automatic narration tries Edge online, then available system voices. Set `espeak` in Compose or `say` on native macOS to keep narration local. Other options include `edge` and `silent`. |
+| `PFA_BRAND_FONTS` | `true` | Set to `false` to skip remote Google Fonts downloads. Existing bundled fonts remain available. |
 | `PFA_UPLOADS_PER_HOUR` | `12` | Takes one brand can upload per hour. |
 | `PFA_DOCS_REFRESH_HOURS` | `24` | How often connected docs are read again, so changed sections flag their films. `0`: only when someone asks. |
 | `PFA_AGENT_PACKAGE` | this image's wheel | What `install.sh` installs, e.g. a PyPI release `product-film-ai[agent]==0.1.0`. |
