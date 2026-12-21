@@ -465,6 +465,8 @@ def test_draft_review_keeps_live_metadata_and_anchors_comments_to_the_selected_c
     draft.timeline = {"segments": [{"kind": "beat", "beat_id": "b2", "say": "Changed", "out_start": 0, "out_end": 4}]}
     draft.save()
     assert draft.awaiting_publish and draft.edits == patch
+    assert data["title"] == patch["title"]
+    assert as_json(c.get(path))["published_version"]["title"] == original.take.manifest["title"]
     assert as_json(c.get(path))["status"] == "awaiting_publish"
     assert b"New title" not in c.get(f"/f/{film.slug}").content
     pin = as_json(c.post(path + "/comments", {"version": draft.id, "body": "Looks good", "t": 2}, format="json"))

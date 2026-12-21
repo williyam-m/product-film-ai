@@ -81,6 +81,7 @@ export interface Version {
   id: number;
   number: number;
   take_number: number;
+  title: string;
   status: "queued" | "rendering" | "ready" | "failed";
   progress: number;
   stage: string;
@@ -93,13 +94,15 @@ export interface Version {
   video_url: string | null;
   poster_url: string | null;
   captions_url: string | null;
+  chapters_url: string | null;
   social_url: string | null;
   gif_url: string | null;
   created_at: string;
 }
 
 export interface BeatEdit { say?: string; caption?: string; hidden?: boolean; callout?: string; zoom?: "auto" | "off"; highlight?: boolean; chapter?: string }
-export interface Edits { title?: string; kicker?: string; subtitle?: string; beats?: Record<string, BeatEdit>; style?: Partial<FilmStyle>; unbooth?: string[] }
+export interface Action { label: string; url: string }
+export interface Edits { cta?: Action | null; title?: string; kicker?: string; subtitle?: string; beats?: Record<string, BeatEdit>; style?: Partial<FilmStyle>; unbooth?: string[] }
 
 export interface TakeBeat {
   id: string;
@@ -139,7 +142,7 @@ export interface Feature { id: string; title: string; description: string; route
 export interface Film extends FilmSummary {
   published_version: Version | null;
   latest_version: Version | null;
-  latest_take: { id: number; number: number; footage_seconds: number; beats: TakeBeat[]; created_at: string; token_kind: string } | null;
+  latest_take: { title: string; kicker?: string; subtitle?: string; kind: string; cta?: Action | null; id: number; number: number; footage_seconds: number; beats: TakeBeat[]; created_at: string; token_kind: string } | null;
   features: Feature[];
   docs_sections: { id: string; heading: string; page_url: string }[];
   watch_paths: string[];

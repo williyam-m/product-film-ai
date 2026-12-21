@@ -23,6 +23,11 @@ describe("api()", () => {
     expect(init.headers["X-CSRFToken"]).toBeUndefined();
   });
 
+  it("reports a proxy error without displaying the server's HTML", async () => {
+    fetchMock.mockResolvedValueOnce({ status: 502, ok: false, text: async () => "<html>Gateway error</html>" });
+    await expect(api("films")).rejects.toMatchObject({ status: 502, message: "Unexpected server response (502). Please try again." });
+  });
+
   it("POSTs JSON with the CSRF token", async () => {
     fetchMock.mockResolvedValueOnce(reply(201, { id: "film_1" }));
     await api("record/prompt", { body: { mode: "film" } });

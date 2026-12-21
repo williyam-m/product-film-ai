@@ -14,6 +14,7 @@ def _url(f) -> str | None:
 
 
 class VersionSerializer(serializers.ModelSerializer):
+    title = serializers.SerializerMethodField()
     video_url = serializers.SerializerMethodField()
     poster_url = serializers.SerializerMethodField()
     captions_url = serializers.SerializerMethodField()
@@ -25,10 +26,13 @@ class VersionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Version
         fields = [
-            "id", "number", "take_number", "status", "progress", "stage", "error", "edits", "style", "duration",
+            "id", "number", "take_number", "title", "status", "progress", "stage", "error", "edits", "style", "duration",
             "timeline", "awaiting_publish", "voice_seconds", "video_url", "poster_url", "captions_url", "chapters_url",
             "social_url", "gif_url", "created_at", "finished_at",
         ]
+
+    def get_title(self, o):
+        return o.edits.get("title") or o.take.manifest.get("title", "")
 
     def get_video_url(self, o):
         return _url(o.video)
