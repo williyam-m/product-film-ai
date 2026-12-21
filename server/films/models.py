@@ -143,6 +143,8 @@ class Film(models.Model):
 
     @property
     def latest_version(self) -> Version | None:
+        if hasattr(self, "_library_version"):
+            return self._library_version
         return Version.objects.filter(take__film=self).order_by("-id").first()
 
 
@@ -192,6 +194,7 @@ class Version(models.Model):
     preview_gif = models.FileField(upload_to=version_path, blank=True)
     duration = models.FloatField(default=0)
     timeline = models.JSONField(default=dict, blank=True, help_text="Where each beat/line/chapter lands in the film.")
+    transcript_text = models.TextField(blank=True, editable=False)
     awaiting_publish = models.BooleanField(default=False)
     voice_seconds = models.FloatField(default=0)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
@@ -200,6 +203,17 @@ class Version(models.Model):
 
     class Meta:
         ordering = ["-id"]
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if not fields or "timeline" in fields:
+            self.transcript_text = "\n".join(
+                text for s in (self.timeline or {}).get("segments", []) if s.get("kind") == "beat"
+                for text in (s.get("chapter"), s.get("say"), s.get("caption")) if isinstance(text, str)
+            ).casefold()
+            if fields:
+                kwargs["update_fields"] = [*fields, "transcript_text"]
+        super().save(*args, **kwargs)
 
     @property
     def film(self) -> Film:

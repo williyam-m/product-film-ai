@@ -112,6 +112,8 @@ def _film_status(f: Film) -> str:
 class FilmListSerializer(serializers.ModelSerializer):
     id = serializers.CharField(source="public_id", read_only=True)
     status = serializers.SerializerMethodField()
+    published = serializers.SerializerMethodField()
+    comments_open = serializers.IntegerField(read_only=True)
     poster_url = serializers.SerializerMethodField()
     duration = serializers.SerializerMethodField()
     progress = serializers.SerializerMethodField()
@@ -121,8 +123,11 @@ class FilmListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Film
-        fields = ["id", "slug", "title", "kind", "brand", "visibility", "status", "progress", "stale", "poster_url",
+        fields = ["id", "slug", "title", "kind", "brand", "visibility", "published", "comments_open", "status", "progress", "stale", "poster_url",
                   "duration", "share_url", "studio_url", "views", "created_at", "updated_at", "deleted_at"]
+
+    def get_published(self, o):
+        return o.published_version_id is not None
 
     def get_status(self, o):
         return _film_status(o)
@@ -134,7 +139,7 @@ class FilmListSerializer(serializers.ModelSerializer):
         v = self._v(o)
         if v and v.poster:
             return _url(v.poster)
-        t = o.latest_take
+        t = o._library_take if hasattr(o, "_library_take") else o.latest_take
         return _url(t.poster) if t else None
 
     def get_duration(self, o):

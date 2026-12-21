@@ -251,6 +251,30 @@ def test_the_films_list_filters(owner, initech):
     assert as_json(c.get("/api/v1/films"))[0]["status"] in ("ready", "stale")
 
 
+def test_library_search_paging_and_review_queue(owner, renders, django_assert_max_num_queries):
+    films = [film_with_take(owner, title=f"Tutorial {n}") for n in range(8)]
+    f = films[2]
+    Film.objects.filter(pk=f.pk).update(views=15)
+    Comment.objects.create(film=f, body="Check the last step")
+    c = owner.client()
+    path = "/api/v1/films?page=1&limit=3&sort=views"
+    with django_assert_max_num_queries(15):
+        data = as_json(c.get(path))
+    assert data["total"] == 8 and len(data["items"]) == 3
+    assert data["items"][0]["id"] == f.public_id and data["items"][0]["comments_open"] == 1
+    assert len(as_json(c.get("/api/v1/films?page=3&limit=3"))["items"]) == 2
+    assert as_json(c.get(path + "&search=PAYMENT+LINK"))["total"] == 8
+    assert as_json(c.get(path + "&search=INV-0001"))["total"] == 0  # never index raw screen text
+    assert as_json(c.get(path + "&kind=terminal"))["total"] == 0
+    v = _ready(Version.objects.create(take=f.latest_take, number=2, awaiting_publish=True))
+    v.timeline = {"segments": [{"kind": "beat", "beat_id": "b1", "say": "Unpublished words"}]}
+    v.save()
+    assert as_json(c.get(path + "&search=Unpublished"))["total"] == 0
+    assert as_json(c.get(path + "&review=1"))["total"] == 1
+    c.post(f"/api/v1/films/{f.public_id}/versions/{v.pk}/publish")
+    assert as_json(c.get(path + "&search=Unpublished"))["total"] == 1
+
+
 def test_strangers_never_see_a_film(owner, stranger):
     film = film_with_take(owner)
     assert as_json(stranger.client().get("/api/v1/films")) == []

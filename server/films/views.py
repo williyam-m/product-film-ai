@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes
@@ -33,6 +33,7 @@ from .models import (
     RecordRequest,
     Runner,
     RunnerJob,
+    Take,
     Version,
     ViewEvent,
     VoiceTake,
@@ -178,11 +179,42 @@ def films(request):
         mapped = brand_for_remote(brands_for(request), remote)
         if mapped:
             qs = qs.filter(brand=mapped)
-    if q := request.query_params.get("search"):
-        qs = qs.filter(title__icontains=q)
-    if request.query_params.get("stale") == "1":
+    params = request.query_params
+    latest = Version.objects.filter(take__film_id=OuterRef("pk")).order_by("-id")
+    take = Take.objects.filter(film_id=OuterRef("pk")).order_by("-number")
+    qs = qs.annotate(last_cut=Subquery(latest.values("id")[:1]), last_take=Subquery(take.values("id")[:1]))
+    if q := params.get("search", "").strip():
+        qs = qs.filter(Q(title__icontains=q) | Q(published_version__transcript_text__contains=q.casefold()))
+    if params.get("stale") == "1":
         qs = qs.filter(stale=True)
-    return Response(FilmListSerializer(qs[:200], many=True).data)
+    if params.get("review") == "1":
+        qs = qs.filter(last_cut__in=Version.objects.filter(status=Version.READY, awaiting_publish=True).values("id"))
+    if params.get("failed") == "1":
+        qs = qs.filter(last_cut__in=Version.objects.filter(status=Version.FAILED).values("id"))
+    if params.get("kind"):
+        qs = qs.filter(kind=params["kind"])
+    sort = {"views": "-views", "title": "title", "created": "-created_at"}.get(params.get("sort"), "-updated_at")
+    qs = qs.order_by(sort, "-pk")
+    paged = "page" in params
+    limit = _int(params.get("limit"), 24, 1, 100) if paged else 200
+    page = _int(params.get("page"), 1, 1, 1_000_000)
+    offset = (page - 1) * limit
+    # Fetch summaries in bulk. A library poll should never load manifests or frame timelines.
+    fields = ("status", "poster", "duration", "progress", "stage", "error", "awaiting_publish")
+    items = list(qs.select_related("published_version").only(
+        "slug", "title", "kind", "brand_id", "public_id", "visibility", "stale", "views", "created_at", "updated_at",
+        "deleted_at", "published_version__poster", "published_version__duration",
+    )[offset:offset + limit])
+    latest_versions = Version.objects.only(*fields).in_bulk([f.last_cut for f in items if f.last_cut])
+    posters = Take.objects.only("poster").in_bulk([f.last_take for f in items if f.last_take])
+    threads = Comment.objects.filter(film__in=items, resolved=False, parent=None)
+    counts = dict(threads.values_list("film_id").annotate(n=Count("pk")))
+    for film in items:
+        film._library_version = latest_versions.get(film.last_cut)
+        film._library_take = posters.get(film.last_take)
+        film.comments_open = counts.get(film.pk, 0)
+    data = FilmListSerializer(items, many=True).data
+    return Response({"items": data, "total": qs.count(), "page": page, "limit": limit} if paged else data)
 
 
 @api_view(["GET", "PATCH", "DELETE"])
@@ -672,9 +704,10 @@ def record_prompt(request):
 
 @api_view(["GET"])
 def record_requests(request):
-    qs = (RecordRequest.objects.filter(brand__in=brands_for(request))
-          .select_related("film").prefetch_related("features")[:50])
-    return Response(RecordRequestSerializer(qs, many=True).data)
+    qs = RecordRequest.objects.filter(brand__in=brands_for(request)).select_related("film").prefetch_related("features")
+    if brand := request.query_params.get("brand"):
+        qs = qs.filter(brand_id=_int(brand, 0, 0, 2**62))
+    return Response(RecordRequestSerializer(qs[:50], many=True).data)
 
 
 @api_view(["POST"])
