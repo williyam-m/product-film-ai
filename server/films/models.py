@@ -194,6 +194,7 @@ class Version(models.Model):
     preview_gif = models.FileField(upload_to=version_path, blank=True)
     duration = models.FloatField(default=0)
     timeline = models.JSONField(default=dict, blank=True, help_text="Where each beat/line/chapter lands in the film.")
+    guide_images = models.JSONField(default=dict, blank=True, editable=False)
     transcript_text = models.TextField(blank=True, editable=False)
     awaiting_publish = models.BooleanField(default=False)
     voice_seconds = models.FloatField(default=0)
@@ -218,6 +219,20 @@ class Version(models.Model):
     @property
     def film(self) -> Film:
         return self.take.film
+
+
+class LanguageTrack(models.Model):
+    """An editor can keep revising a translation without changing its released captions."""
+
+    version = models.ForeignKey(Version, on_delete=models.CASCADE, related_name="languages")
+    code = models.CharField(max_length=12)
+    revision = models.PositiveIntegerField(default=0)
+    draft = models.JSONField(default=dict)
+    published = models.JSONField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("version", "code"), name="one_language_per_cut")]
 
 
 def voice_take_path(instance: VoiceTake, filename: str) -> str:

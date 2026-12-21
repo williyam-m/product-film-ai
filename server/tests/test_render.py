@@ -156,6 +156,10 @@ def test_an_uploaded_take_renders_into_a_film(owner, transactional_db, tmp_path)
     film = Film.objects.get(pk=v.take.film_id)
     assert film.published_version_id == v.id and v.stage == "Ready" and v.progress == 1.0
 
+    assert set(v.guide_images) == {"1", "2"}
+    for path in v.guide_images.values():
+        with v.video.storage.open(path) as image:
+            assert image.read(2) == b"\xff\xd8"
     out = _probe(v.video.path)
     assert out["size"] == (1280, 720) and out["audio"]
     assert out["duration"] == pytest.approx(v.duration, abs=0.25)

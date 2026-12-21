@@ -244,6 +244,12 @@ def render_chunk(work: Path, k: int) -> Path:
         stderr=subprocess.PIPE,
     )
     edge_cache: dict[str, Image.Image] = {}
+    # Keep one frame near the outcome of each step, before the transition. Reuse the exact
+    # composed image going into the encoder, including overlays, without a second decode.
+    guide_frames = {
+        round((step.out_end - min(0.32, step.duration * 0.2)) * fps): n
+        for n, step in enumerate(tl.beats(), 1)
+    }
     try:
         for i in range(a, b):
             t = i / fps
@@ -251,6 +257,10 @@ def render_chunk(work: Path, k: int) -> Path:
             if seg.kind == "beat":
                 fr = reader.get(footage_index(seg, t))
                 img = comp.beat_frame(i, Image.frombytes("RGB", fsize, fr), seg)
+                if i in guide_frames:
+                    shot = img.copy()
+                    shot.thumbnail((1280, 720), Image.Resampling.LANCZOS)
+                    shot.save(chunk_dir / f"step-{guide_frames[i]}.jpg", "JPEG", quality=88)
             else:
                 img = comp.card_frame(i, seg, _edge_frame(work, spec, tl, comp, seg, fps, fsize, edge_cache))
             enc.stdin.write(img.tobytes())
@@ -409,6 +419,7 @@ def finalize(work: Path) -> dict:
         "gif": str(gif) if gif.exists() else None,
         "duration": round(tl.duration, 3),
         "timeline": plan["timeline"],
+        "guide": [str(work / "chunks" / f"step-{n}.jpg") for n in range(1, len(beats) + 1)],
     }
 
 
