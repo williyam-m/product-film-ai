@@ -11,7 +11,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  const [step, setStep] = useState<"email" | "sent" | "existing">("email");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export default function Login() {
     setError(null);
     try {
       const out = await api<{ status: string; devCode?: string }>("auth/login", { body: { email } });
-      setSent(true);
+      setStep("sent");
       setDevCode(out.devCode ?? null);
     } catch (err) {
       setError((err as Error).message);
@@ -53,22 +53,34 @@ export default function Login() {
       <div className="card stack">
         <Brandmark />
         <h2 style={{ marginTop: 10 }}>{signup ? "Start free" : "Sign in"}</h2>
-        <p className="muted">No password. We email you a 6-digit code.</p>
-        {!sent ? (
+        {step === "email" ? (
           <form className="stack" onSubmit={request}>
+            <p className="muted">Sign in with a 6-digit code from your email or server setup.</p>
             <label className="field">Work email<input className="input" type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             {signup && <label className="field">Your name<input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>}
             {error && <div className="notice err">{error}</div>}
             <button className="btn primary" disabled={busy}>Email me a code</button>
+            <button className="btn ghost" type="button" disabled={busy} onClick={(e) => {
+              if (!e.currentTarget.form?.reportValidity()) return;
+              setError(null);
+              setStep("existing");
+            }}>I already have a code</button>
           </form>
         ) : (
           <form className="stack" onSubmit={verify}>
-            <div className="notice">Check {email} for “Your product-film-ai sign-in code”.</div>
+            <div className="notice">{step === "sent"
+              ? `Check ${email} for “Your product-film-ai sign-in code”.`
+              : `Enter the latest code for ${email}.`}</div>
             {devCode && <div className="notice ok">Development server: your code is <b className="mono">{devCode}</b></div>}
-            <label className="field">Code<input className="input mono" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></label>
+            <label className="field">Code<input className="input mono" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></label>
             {error && <div className="notice err">{error}</div>}
             <button className="btn primary" disabled={busy}>Continue</button>
-            <button type="button" className="btn ghost small" onClick={() => setSent(false)}>Use another email</button>
+            <button type="button" className="btn ghost small" disabled={busy} onClick={() => {
+              setStep("email");
+              setError(null);
+              setDevCode(null);
+              setCode("");
+            }}>Back to email</button>
           </form>
         )}
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>

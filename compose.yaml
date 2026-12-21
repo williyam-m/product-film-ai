@@ -21,11 +21,14 @@ x-django: &django
     DJANGO_BEHIND_PROXY: ${DJANGO_BEHIND_PROXY:-false}
     DJANGO_SSL_REDIRECT: ${DJANGO_SSL_REDIRECT:-false}
     DJANGO_HSTS_SECONDS: ${DJANGO_HSTS_SECONDS:-0}
+    DJANGO_HSTS_INCLUDE_SUBDOMAINS: ${DJANGO_HSTS_INCLUDE_SUBDOMAINS:-false}
+    DJANGO_HSTS_PRELOAD: ${DJANGO_HSTS_PRELOAD:-false}
     DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-}
     PFA_PUBLIC_URL: ${PFA_PUBLIC_URL:-http://localhost:${PFA_PORT:-8010}}
     # The web app is served from the same address as the API.
     PFA_WEB_URL: ${PFA_PUBLIC_URL:-http://localhost:${PFA_PORT:-8010}}
-    # No token or sign-in while the server is only on this machine. Set false with PFA_BIND=0.0.0.0.
+    # Pass the host port binding so only loopback deployments can use local owner access.
+    PFA_BIND: ${PFA_BIND:-127.0.0.1}
     PFA_LOCAL_MODE: ${PFA_LOCAL_MODE:-true}
     DATABASE_URL: postgres://pfa:${POSTGRES_PASSWORD:-pfa}@db:5432/pfa
     REDIS_URL: redis://redis:6379/0

@@ -86,6 +86,8 @@ on. GitHub webhooks are verified with their HMAC signature.
 
 ## Running it safely
 
+- Set `PFA_LOCAL_MODE=false` before sharing a server. Local mode gives everyone who can reach
+  the server owner access. Run `python manage.py check --deploy` on the shared configuration.
 - Serve it over HTTPS (`PFA_PUBLIC_URL=https://…`, `DJANGO_BEHIND_PROXY`, `DJANGO_SSL_REDIRECT`,
   `DJANGO_HSTS_SECONDS`); cookies are secure when the address is https.
 - Set `POSTGRES_PASSWORD` and `RABBITMQ_PASSWORD` before the first start. Only the server is

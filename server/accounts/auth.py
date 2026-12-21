@@ -75,7 +75,7 @@ def _cross_site(request) -> bool:
 
 
 class LocalModeAuthentication(authentication.BaseAuthentication):
-    """Open-source, single-machine use: no token, no sign-in. On unless ``PFA_LOCAL_MODE=false``.
+    """Single-machine use with local mode enabled needs no token or sign-in.
 
     Runs after the token and session checks, so a token or a signed-in person still wins.
     """

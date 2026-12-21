@@ -27,6 +27,7 @@ if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.htm
 fi
 
 export DJANGO_DEBUG="${DJANGO_DEBUG:-true}"
+export PFA_BIND=127.0.0.1
 export PFA_LOCAL_MODE=true
 export PFA_RENDER_BACKEND="${PFA_RENDER_BACKEND:-inline}"
 export PFA_LOCMEM_CACHE=true

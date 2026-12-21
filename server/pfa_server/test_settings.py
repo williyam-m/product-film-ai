@@ -19,6 +19,13 @@ os.environ.update({
     "PFA_VAR_DIR": _VAR,
     "PFA_MEDIA_ROOT": os.path.join(_VAR, "media"),
     "PFA_STATIC_ROOT": os.path.join(_VAR, "static"),
+    # Vite may replace web/dist while API tests initialize WhiteNoise.
+    "PFA_WEB_DIST": os.path.join(_VAR, "web"),
+    "DJANGO_BEHIND_PROXY": "false",
+    "DJANGO_SSL_REDIRECT": "false",
+    "DJANGO_HSTS_SECONDS": "0",
+    "DJANGO_HSTS_INCLUDE_SUBDOMAINS": "false",
+    "DJANGO_HSTS_PRELOAD": "false",
     "PFA_DIST_DIR": os.path.join(_VAR, "dist"),
     "DATABASE_URL": os.environ.get("PFA_TEST_DATABASE_URL") or f"sqlite:///{_VAR}/test.sqlite3",
     "PFA_LOCMEM_CACHE": "1",

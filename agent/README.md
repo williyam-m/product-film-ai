@@ -25,7 +25,7 @@ need the app's own Electron (`npm install` in the app).
 | Command | |
 |---|---|
 | `pfa serve` | Run the MCP server on stdio (what coding agents launch). |
-| `pfa install [--token T] [--api-url U] [--client …] [--project DIR] [--print]` | Connect to the server and add the MCP server to Claude Code, VS Code (GitHub Copilot), Cursor and Codex. A local server needs no token; only one with `PFA_LOCAL_MODE=false` asks you to sign in. `--project` writes `.vscode/mcp.json` and `.cursor/mcp.json` in a repo; `--print` only prints each client's setup. |
+| `pfa install [--token T] [--api-url U] [--client …] [--project DIR] [--print]` | Connect to the server and add the MCP server to Claude Code, VS Code (GitHub Copilot), Cursor and Codex. Local mode needs no token. Shared servers ask you to sign in. `--project` writes `.vscode/mcp.json` and `.cursor/mcp.json` in a repo; `--print` only prints each client's setup. |
 | `pfa login [--api-url U]` | Only for a server with local mode off: sign this machine in with a code you approve in the browser. |
 | `pfa install-browser` | Download Chromium for the web recorder. |
 | `pfa doctor` | Check Python, ffmpeg, Chromium, the token, the server and the coding agents on the PATH. |

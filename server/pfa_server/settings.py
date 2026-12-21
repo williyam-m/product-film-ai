@@ -60,9 +60,24 @@ SECRET_KEY = _secret_key(DEBUG)
 # Public URLs used in share links, prompts and emails.
 PFA_PUBLIC_URL = os.environ.get("PFA_PUBLIC_URL", "http://localhost:8010").rstrip("/")
 PFA_WEB_URL = os.environ.get("PFA_WEB_URL", "http://localhost:5273").rstrip("/")
-# Local mode (default): the server runs on your own machine, so no token or sign-in is needed.
-# Turn it off (PFA_LOCAL_MODE=false) before you let other machines reach the server.
-PFA_LOCAL_MODE = env_bool("PFA_LOCAL_MODE", True)
+
+
+def _loopback_only(public_url: str, web_url: str) -> bool:
+    """Only a single-machine configuration can grant unauthenticated owner access.
+
+    Compose passes the host-side binding. A production process with no declared binding
+    needs sign-in, even if the public URL is still the localhost placeholder.
+    """
+    if env_bool("DJANGO_BEHIND_PROXY"):
+        return False
+    bind = os.environ.get("PFA_BIND", "127.0.0.1" if DEBUG else "")
+    if bind not in ("127.0.0.1", "::1", "[::1]"):
+        return False
+    return all(urlparse(url).hostname in ("localhost", "127.0.0.1", "::1") for url in (public_url, web_url))
+
+
+PFA_LOOPBACK_ONLY = _loopback_only(PFA_PUBLIC_URL, PFA_WEB_URL)
+PFA_LOCAL_MODE = PFA_LOOPBACK_ONLY and env_bool("PFA_LOCAL_MODE", True)
 
 
 def _origin(url: str) -> str:
@@ -179,6 +194,8 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("DJANG
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT")
 SECURE_REDIRECT_EXEMPT = [r"^api/v1/health$"]  # the container's own health check speaks plain http
 SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS") or 0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_HSTS_INCLUDE_SUBDOMAINS")
+SECURE_HSTS_PRELOAD = env_bool("DJANGO_HSTS_PRELOAD")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [

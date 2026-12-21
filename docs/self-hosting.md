@@ -48,15 +48,22 @@ curl -s http://localhost:8010/api/v1/health    # {"ok": true, "db": true, "cache
 Open http://localhost:8010. The server starts in **local mode**: it is bound to this machine
 only, so there is no account, token or sign-in. `pfa` on the same machine works straight away.
 
-Before other machines can reach it (`PFA_BIND=0.0.0.0`, a domain, a proxy), set
-`PFA_LOCAL_MODE=false` in `.env`. Then people sign in, and coding agents use tokens. Create the
-first account with:
+Local mode grants owner access to **everyone who can reach the port**. Set
+`PFA_LOCAL_MODE=false` in `.env` and run `docker compose up -d` before sharing the server.
+A non-loopback binding, an external public or web URL, or `DJANGO_BEHIND_PROXY=true`
+also disables local mode, even with `PFA_LOCAL_MODE=true`. The app cannot detect a
+tunnel or proxy that forwards requests without changing those settings.
+
+When sign-in is required, people use email codes and coding agents use tokens. To create
+the first account, run
 
 ```bash
 docker compose exec server python manage.py bootstrap --email you@company.com --superuser
 ```
 
 It prints an API token, a one-time web sign-in code and, with `--superuser`, access to `/admin/`.
+Enter the same email on the sign-in page, select **I already have a code** and enter the
+printed code. Requesting a new code retires the previous one.
 
 Add `--brand "Acme" --website https://acme.com` to name the first brand and read its logo,
 colours and fonts from the website.
@@ -90,15 +97,27 @@ people will use, and put a TLS-terminating reverse proxy in front of the server.
 
 ```bash
 PFA_PUBLIC_URL=https://films.example.com
+PFA_LOCAL_MODE=false
 DJANGO_BEHIND_PROXY=true          # trust X-Forwarded-Proto from the proxy
 DJANGO_SSL_REDIRECT=true          # http -> https (the health check is exempt)
-DJANGO_HSTS_SECONDS=31536000      # once you are sure HTTPS works
+# DJANGO_HSTS_SECONDS=300          # enable after testing HTTPS
 POSTGRES_PASSWORD=<a long random string>    # before the first start
 RABBITMQ_PASSWORD=<a long random string>    # before the first start
 ```
 
 The host of `PFA_PUBLIC_URL` is accepted automatically, and cookies become secure because the
-address is https. Then `docker compose up -d` again.
+address is HTTPS. Keep the application port private and ensure your proxy replaces any
+client-supplied `X-Forwarded-Proto` with the actual scheme. Review
+[Django's proxy settings](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header).
+
+Run `docker compose up -d`, then `docker compose exec server python manage.py check --deploy`.
+`accounts.E001` means local owner access is still enabled. Verify that a request without
+a token or session to `https://films.example.com/api/v1/me` receives HTTP 401.
+
+Django may also warn about HSTS. Start with a short lifetime after validating HTTPS, then
+increase it gradually. Include subdomains only if every affected host supports HTTPS.
+Preloading is optional and requires a separate submission. Read the
+[HSTS deployment guidance](https://hstspreload.org/) before making a long-term commitment.
 
 A [Caddy](https://caddyserver.com) proxy that gets and renews the certificate by itself, as a
 `compose.override.yaml` next to `compose.yaml`:
@@ -153,11 +172,14 @@ Set these in `.env` next to `compose.yaml` (see [`.env.example`](../.env.example
 |---|---|---|
 | `PFA_PUBLIC_URL` | `http://localhost:8010` | The address of the server for people, agents, share links and embeds. |
 | `PFA_PORT` | `8010` | The host port the server is published on. |
+| `PFA_LOCAL_MODE` | `true` on local Compose | Allow sign-in-free owner access only on a loopback setup. A standalone production process without a declared loopback binding requires sign-in. |
 | `PFA_BIND` | `127.0.0.1` | The host address it is published on; `0.0.0.0` serves other machines directly. |
 | `DJANGO_ALLOWED_HOSTS` | | Extra host names to accept (the public address's host always is). |
 | `DJANGO_BEHIND_PROXY` | `false` | Trust `X-Forwarded-Proto` from a reverse proxy. |
 | `DJANGO_SSL_REDIRECT` | `false` | Redirect http to https. Needs `DJANGO_BEHIND_PROXY` behind a proxy. |
 | `DJANGO_HSTS_SECONDS` | `0` | Send `Strict-Transport-Security` for this many seconds. |
+| `DJANGO_HSTS_INCLUDE_SUBDOMAINS` | `false` | Apply the HSTS policy to subdomains when the lifetime is positive. |
+| `DJANGO_HSTS_PRELOAD` | `false` | Add the HSTS preload directive when the lifetime is positive. |
 | `DJANGO_SECRET_KEY` | generated | Signs sessions. Compose generates one into the data volume on first start; set it only to bring your own. |
 | `POSTGRES_PASSWORD` | `pfa` | Set before the first start (Postgres keeps the first one). |
 | `RABBITMQ_PASSWORD` | `pfa` | Set before the first start. |
@@ -206,6 +228,12 @@ in the database and keep working either way.
 git pull
 docker compose up -d --build
 ```
+
+If a previously shared server opens at sign-in after upgrading, check its binding and
+public URL. Keep authentication on for network access. Use the original owner's email
+with `bootstrap` to regain access to that workspace. For a workspace created automatically
+on the local machine, the original account is `local@localhost`. Create another owner with
+a working email address before relying on email login.
 
 `migrate` runs first and the other services wait for it. Your secret key, database and films
 are in volumes and stay. Coding agents' machines pick up the new `pfa` agent the next time

@@ -142,8 +142,8 @@ Every command acts for one brand:
 - `pfa brand use ID|NAME` saves the brand in `~/.pfa/config.json` for every later command.
 - Otherwise `pfa` uses the first brand.
 
-In local mode every command acts as the machine's owner. Only a server started with
-`PFA_LOCAL_MODE=false` asks for a token (`pfa login`).
+In local mode every command acts as the machine's owner. When local mode is off,
+including on a network deployment, use `pfa login` to get a token.
 
 ## Scripts and coding agents
 

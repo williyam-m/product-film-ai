@@ -54,6 +54,11 @@ RUN python manage.py collectstatic --noinput --verbosity 0 \
  && chown -R pfa:pfa /data
 USER pfa
 
+# Compose passes the host binding. A standalone image defaults to authenticated access.
+ENV PFA_BIND=0.0.0.0 \
+    DJANGO_DEBUG=false \
+    DJANGO_SECRET_KEY_FILE=/data/secret_key
+
 EXPOSE 8010
 # gthread workers: a coding agent's comment watch holds a request open for up to 25 s.
 CMD ["gunicorn", "pfa_server.wsgi", "--bind", "0.0.0.0:8010", "--worker-class", "gthread", "--threads", "8", "--timeout", "300"]

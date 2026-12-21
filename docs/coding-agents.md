@@ -22,8 +22,8 @@ On the machine where you build the product (Python 3.11+ and ffmpeg):
 curl -fsSL http://localhost:8010/install.sh | bash
 ```
 
-A server in local mode (the default, `scripts/local.sh`) needs no token. Only a server with
-`PFA_LOCAL_MODE=false` asks the installer to sign the machine in (`pfa login`).
+A server in local mode (the default, `scripts/local.sh`) needs no token. When local mode
+is off, including on a network deployment, the installer asks you to sign in (`pfa login`).
 
 In local mode there is no account to create. (A server with local mode off also lets an agent sign
 you up through `/skill.md`.)

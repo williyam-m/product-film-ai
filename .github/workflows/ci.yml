@@ -119,3 +119,10 @@ jobs:
         run: |
           docker run --rm -e DJANGO_DEBUG=true -e DJANGO_SECRET_KEY=ci product-film-ai:ci \
             sh -c 'python manage.py check && ls /app/dist/product_film_ai-*.whl'
+      - name: Check the image with a production HTTPS configuration
+        run: |
+          docker run --rm -e DJANGO_DEBUG=false -e DJANGO_SECRET_KEY_FILE=/data/secret_key \
+            -e PFA_PUBLIC_URL=https://films.example.test -e PFA_WEB_URL=https://films.example.test \
+            -e DJANGO_BEHIND_PROXY=true -e DJANGO_SSL_REDIRECT=true -e DJANGO_HSTS_SECONDS=31536000 \
+            -e DJANGO_HSTS_INCLUDE_SUBDOMAINS=true -e DJANGO_HSTS_PRELOAD=true \
+            product-film-ai:ci python manage.py check --deploy --fail-level WARNING

@@ -160,6 +160,37 @@ def test_web_sign_in_with_an_emailed_code(db, mailoutbox):
     assert c.post("/api/v1/auth/verify", {"email": "person@acme.test", "code": code}, format="json").status_code == 400
 
 
+def test_new_codes_retire_earlier_codes_even_after_success(db, monkeypatch):
+    from accounts import services
+
+    codes = iter(["010203", "040506"])
+    monkeypatch.setattr(services, "six_digit_code", lambda: next(codes))
+    email = "owner@acme.test"
+    first = services.send_login_code(email)
+    second = services.send_login_code(email)
+    assert not services.check_login_code(email, first)
+    assert services.check_login_code(email, second)
+    assert not services.check_login_code(email, first)
+
+
+def test_code_is_refused_after_five_wrong_attempts(db):
+    from accounts.services import check_login_code, send_login_code
+
+    email = "owner@acme.test"
+    code = send_login_code(email)
+    for _ in range(5):
+        assert not check_login_code(email, "wrong")
+    assert not check_login_code(email, code)
+
+
+@pytest.mark.parametrize("debug,loopback,visible", [(True, False, False), (False, True, False), (True, True, True)])
+def test_dev_code_requires_local_debug_server(db, settings, debug, loopback, visible):
+    settings.DEBUG = debug
+    settings.PFA_LOOPBACK_ONLY = loopback
+    data = as_json(APIClient().post("/api/v1/auth/login", {"email": "owner@acme.test"}, format="json"))
+    assert ("devCode" in data) is visible
+
+
 def test_throwaway_inboxes_are_refused(db):
     resp = APIClient().post("/api/v1/auth/login", {"email": "x@mailinator.com"}, format="json")
     assert resp.status_code == 400 and as_json(resp)["code"] == "disposable_email"

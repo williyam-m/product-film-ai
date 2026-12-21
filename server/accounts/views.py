@@ -280,7 +280,7 @@ def login_request(request):
         return Response({"detail": "Throwaway inboxes are refused.", "code": "disposable_email"}, status=400)
     code = send_login_code(email)
     out = {"status": "code_sent"}
-    if settings.DEBUG:
+    if settings.DEBUG and settings.PFA_LOOPBACK_ONLY:
         out["devCode"] = code  # local development only: no mail server needed
     return Response(out)
 

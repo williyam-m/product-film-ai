@@ -9,6 +9,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
@@ -208,16 +209,20 @@ def send_login_code(email: str) -> str:
 
 
 def check_login_code(email: str, code: str) -> bool:
-    lc = LoginCode.objects.filter(email=email.lower(), used=False, expires_at__gt=timezone.now()).order_by("-id").first()
-    if not lc or lc.attempts >= 5:
+    # Only the latest code can be used. An earlier code stays retired after a successful login.
+    codes = LoginCode.objects.filter(email=email.lower())
+    lc = codes.order_by("-id").first()
+    if not lc or lc.used or lc.attempts >= 5 or lc.expires_at <= timezone.now():
         return False
+    # Recheck eligibility in the write so simultaneous requests cannot redeem a code twice
+    # or lose an attempt. A new code issued during verification also invalidates this one.
+    current = codes.filter(pk=lc.pk, used=False, attempts__lt=5, expires_at__gt=timezone.now()).filter(
+        pk=codes.order_by("-id").values("pk")[:1]
+    )
     if not secrets.compare_digest(lc.code_hash, sha256(code.strip())):
-        lc.attempts += 1
-        lc.save(update_fields=["attempts"])
+        current.update(attempts=F("attempts") + 1)
         return False
-    lc.used = True
-    lc.save(update_fields=["used"])
-    return True
+    return current.update(used=True) == 1
 
 
 def mint_capture_token(user, workspace, brand, client="prompt") -> tuple[ApiToken, str]:
