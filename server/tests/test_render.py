@@ -94,6 +94,18 @@ def test_the_window_frame_fits_the_kind_of_app(kind, recorded, want, cut):
 
 
 # ---------------------------------------------------------------------------- soundtrack (pure)
+@pytest.mark.e2e
+@needs_ffmpeg
+@pytest.mark.skipif(not shutil.which("say"), reason="needs macOS speech synthesis")
+def test_native_mac_narration_decodes_and_reuses_audio(tmp_path):
+    from rendering.engine.tts import Narrator
+
+    narrator = Narrator(tmp_path, "say")
+    line = narrator.voice_line("Send your first invoice.", "en-US-AndrewNeural")
+    assert line.seconds > 0.3 and np.max(np.abs(line.audio)) > 0.1
+    assert np.array_equal(line.audio, narrator.voice_line("Send your first invoice.", "en-US-AndrewNeural").audio)
+
+
 def test_the_music_bed_is_deterministic_and_quiet():
     a = audio.music_bed(3.0, "calm")
     assert a.shape == (3 * SR, 2) and np.array_equal(a, audio.music_bed(3.0, "calm"))

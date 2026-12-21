@@ -86,9 +86,12 @@ def _say(text: str, voice: str, out: Path) -> None:
     if not say:
         raise TTSError("macOS say is not available.")
     v = SAY_VOICE.get(voice[:5], "Samantha")
-    res = subprocess.run([say, "-v", v, "-r", "185", "-o", str(out), "--data-format=LEF32@48000", text], capture_output=True)
+    # Let say choose its native AIFF encoding. Some macOS versions reject LEF32
+    # in AIFF. decode_audio already converts any sample rate to 48 kHz float.
+    args = ["-r", "185", "-o", str(out)]
+    res = subprocess.run([say, "-v", v, *args], input=text.encode(), capture_output=True)
     if res.returncode != 0:
-        res = subprocess.run([say, "-o", str(out), "--data-format=LEF32@48000", text], capture_output=True)
+        res = subprocess.run([say, *args], input=text.encode(), capture_output=True)
     if res.returncode != 0 or not out.exists():
         raise TTSError("say failed")
 

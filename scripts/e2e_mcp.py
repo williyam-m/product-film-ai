@@ -87,10 +87,12 @@ async def main() -> int:
         code = re.search(r"Confirmation code ([0-9a-f]{12})", review).group(1)
         await call("film_upload", {"confirm": "000000000000"}, expect_error=True)
         _, up = await call("film_upload", {"confirm": code, "waitSeconds": 400})
+        if "The render failed" in up:
+            raise RuntimeError(up)
         if "ready" not in up:
             _, up = await call("film_upload", {"confirm": code, "waitSeconds": 400})
         if "ready" not in up:
-            raise SystemExit("The film did not render in time.")
+            raise RuntimeError(f"The film was not ready. Last upload status: {up}")
         film_id = re.search(r"/studio/(film_[a-z0-9]+)", up).group(1)
         await call("film_finish")
         await call("film_app_note_save", {"appKey": "web", "keep": "local", "repoDir": str(ROOT),
