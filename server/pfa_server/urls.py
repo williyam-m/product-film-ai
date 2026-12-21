@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 
 from accounts import views as acc
-from films import editions, paths, public
+from films import courses, editions, paths, public
 from films import views as fv
 from integrations.views import github_webhook
 
@@ -50,6 +50,7 @@ api = [
     path("paths", paths.index),
     path("paths/<str:path_id>", paths.detail),
     path("paths/<str:path_id>/check", paths.check),
+    path("paths/<str:path_id>/course.zip", courses.download),
     path("films/<str:film_id>", fv.film_detail),
     path("films/<str:film_id>/restore", fv.film_restore),
     path("films/<str:film_id>/versions", fv.versions),
@@ -64,6 +65,7 @@ api = [
     path("films/<str:film_id>/booth", fv.booth),
     path("versions/<int:version_id>", fv.version_detail),
     path("versions/<int:version_id>/guide.zip", editions.download),
+    path("versions/<int:version_id>/impact", editions.publication_impact),
     path("versions/<int:version_id>/languages", editions.index),
     path("versions/<int:version_id>/languages/<str:code>", editions.translation),
     # prompts, runners, posts

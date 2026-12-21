@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from html import escape
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, F
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -83,7 +85,20 @@ def _summaries(paths, brand_id):
 def _detail(path):
     data = _summaries([path], path.brand_id)[0]
     # Real player events only. A manual check mark is private to the viewer's browser.
-    data["stats"] = dict(path.events.exclude(kind="reach").values_list("kind").annotate(n=Count("id")))
+    events = path.events.exclude(kind="reach")
+    data["stats"] = dict(events.values_list("kind").annotate(n=Count("id")))
+    data["activity"] = []
+    if path.published:
+        # Limit the breakdown to the cuts a viewer can open today. Draft edits never reorder it.
+        ids = path.published["films"]
+        current = _available(path.brand_id, ids).values_list("public_id", "title", "published_version_id")
+        rows = {key: {"id": key, "title": name, "version": cut, "stats": {}} for key, name, cut in current}
+        counts = events.filter(version_id=F("film__published_version_id"), film__public_id__in=rows).values_list(
+            "film__public_id", "version_id", "kind").annotate(n=Count("id"))
+        for key, cut, kind, count in counts:
+            if rows[key]["version"] == cut:
+                rows[key]["stats"][kind] = count
+        data["activity"] = [rows[key] for key in ids if key in rows]
     return data
 
 
@@ -91,24 +106,32 @@ def _detail(path):
 def check(request, path_id):
     """Check the exact release about to ship. Never include private film metadata in a report."""
     _deny_capture(request)
-    path = get_object_or_404(LearningPath, public_id=path_id, brand__in=brands_for(request))
+    path = get_object_or_404(LearningPath.objects.select_related("brand"), public_id=path_id, brand__in=brands_for(request))
     draft = request.query_params.get("draft") == "1"
+    report, _, _ = release(path, request.query_params.get("lang", ""), draft=draft)
+    return Response(report, headers={"Cache-Control": "private, no-store"})
+
+
+def release(path, code, *, draft=False, for_export=False):
+    """One eligibility check for the editor, CLI and course builder. Cuts are immutable after rendering."""
     snapshot = path.draft if draft else path.published
-    code = request.query_params.get("lang", "")
     if code and code not in languages.LANGUAGES:
         raise ValidationError({"lang": "Choose a supported language code, such as es or pt-BR."})
     report = {"id": path.public_id, "revision": path.revision, "draft": draft, "lang": code,
               "languages": languages.LANGUAGES, "lessons": [], "ready": bool(snapshot)}
     if not snapshot:
-        return Response({**report, "code": "unpublished"})
+        return {**report, "code": "unpublished"}, {}, {}
     ids = snapshot["films"]
+    extra = ["published_version__" + field for field in ("style", "timeline", "number", "guide_images", "duration")] if for_export else []
     films = _available(path.brand_id, ids).select_related("published_version").only(
-        "public_id", "title", "stale", "published_version__video").in_bulk(field_name="public_id")
-    translated = set()
+        "public_id", "slug", "brand_id", "visibility", "title", "stale", "published_version__video", *extra
+    ).in_bulk(field_name="public_id")
+    translated = {}
     if code:
-        translated = set(LanguageTrack.objects.filter(
+        translated = dict(LanguageTrack.objects.filter(
             version_id__in=[f.published_version_id for f in films.values()], code=code, published__isnull=False
-        ).values_list("version_id", flat=True))
+        ).values_list("version_id", "published"))
+    total = 0
     for key in ids:
         film = films.get(key)
         row = {"id": key, "issues": []}
@@ -122,14 +145,26 @@ def check(request, path_id):
                 row["issues"].append("translation_missing")
             video = film.published_version.video
             try:
-                if not video or not video.storage.exists(video.name):
+                size = video.size if video else 0
+                if not size:
                     row["issues"].append("video_missing")
+                else:
+                    row["video_bytes"] = size
+                    total += size
+            except FileNotFoundError:
+                row["issues"].append("video_missing")
             except OSError:
                 row["issues"].append("storage_unavailable")
         if row["issues"]:
             report["ready"] = False
         report["lessons"].append(row)
-    return Response(report, headers={"Cache-Control": "private, no-store"})
+    report.update(video_bytes=total, export_limit=settings.PFA_MAX_COURSE_BYTES)
+    if report["ready"] and not draft:
+        # Keep the release stable across unrelated draft saves. Include the released translation,
+        # which editors can replace without changing either the path revision or the cut ID.
+        identity = [path.public_id, path.brand.name, snapshot, code, report["lessons"], translated]
+        report["release"] = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    return report, films, translated
 
 
 @api_view(["GET", "POST"])

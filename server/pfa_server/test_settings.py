@@ -32,6 +32,7 @@ os.environ.update({
     "CELERY_TASK_ALWAYS_EAGER": "1",
     "PFA_RENDER_BACKEND": "sync",
     "PFA_TTS": "silent",
+    "PFA_MAX_COURSE_BYTES": "536870912",
     "PFA_RENDER_PARALLELISM": "2",
     "PFA_PUBLIC_URL": "http://testserver",
     "PFA_WEB_URL": "http://testserver",

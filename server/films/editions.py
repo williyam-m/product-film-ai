@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from accounts.services import brands_for, require_publisher
 
-from . import guides, languages
+from . import guides, impact, languages
 from .models import LanguageTrack, Version
 from .views import _deny_capture
 
@@ -83,6 +83,12 @@ def translation(request, version_id, code):
         "suggestions": None if track else languages.suggestions(v, code, original),
     })
 
+
+
+@api_view(["GET"])
+def publication_impact(request, version_id):
+    version = _version(request, version_id)
+    return Response(impact.review(version.film, version), headers={"Cache-Control": "private, no-store"})
 
 
 @api_view(["GET"])

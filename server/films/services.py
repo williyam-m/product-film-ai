@@ -23,6 +23,7 @@ from pfa.secrets import SecretScanner
 from pfa_server import parsers
 from rendering.client import start_render
 
+from . import impact
 from .models import DocsSection, Feature, Film, RecordRequest, Runner, RunnerJob, Take, Version
 
 EDITABLE_BEAT_KEYS = {"say", "caption", "hidden", "callout", "zoom", "highlight", "chapter"}
@@ -336,15 +337,22 @@ def new_version(request, film: Film, edits: dict, *, draft: bool = False, base_v
 
 
 @transaction.atomic
-def publish_version(film: Film, version: Version) -> Film:
+def publish_version(film: Film, version: Version, *, review: str | None = None) -> Film:
     if version.status != Version.READY:
         raise ValidationError({"detail": "Only a ready version can be published."})
     film = Film.objects.select_for_update().get(pk=film.pk)
+    if review is not None:
+        if film.deleted_at is not None:
+            raise NotFound("Film not found.")
+        current = impact.review(film, version)
+        if current["review"] != review:
+            raise impact.ReviewChanged()
+        if not current["video_available"]:
+            raise ValidationError({"detail": "Restore this cut’s video before publishing.", "code": "video_missing"})
     Version.objects.filter(take__film=film, awaiting_publish=True, id__lte=version.id).update(awaiting_publish=False)
     version.awaiting_publish = False
     old = film.published_version
-    if not old or old.take_id != version.take_id or old.edits.get("title") != version.edits.get("title"):
-        film.title = version.edits.get("title") or version.take.manifest["title"]
+    film.title = impact.publication_title(film, version)
     film.kind = version.take.manifest["kind"]
     if not old or old.take.number < version.take.number:
         film.stale = False

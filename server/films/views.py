@@ -315,8 +315,13 @@ def version_detail(request, version_id: int):
 def version_publish(request, film_id: str, version_id: int):
     require_publisher(request)
     film = _film(request, film_id)
-    v = get_object_or_404(Version, pk=version_id, take__film=film)
-    film = services.publish_version(film, v)
+    if version_id >= 2**63:
+        raise NotFound()
+    v = get_object_or_404(Version.objects.select_related("take"), pk=version_id, take__film=film)
+    review = request.data.get("review")
+    if "review" in request.data and (not isinstance(review, str) or len(review) != 64):
+        raise ValidationError({"review": "Use the review ID from the publication impact report."})
+    film = services.publish_version(film, v, review=review)
     return Response(FilmDetailSerializer(film).data)
 
 

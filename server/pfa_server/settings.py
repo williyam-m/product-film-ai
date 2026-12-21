@@ -170,6 +170,7 @@ MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 MEDIA_URL = "/media/"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+PFA_MAX_COURSE_BYTES = int(os.environ.get("PFA_MAX_COURSE_BYTES") or 512 * 1024 * 1024)
 PFA_MAX_FOOTAGE_BYTES = int(os.environ.get("PFA_MAX_FOOTAGE_BYTES", str(800 * 1024 * 1024)))
 # The `pfa` agent that install.sh installs: this server's own wheel in PFA_DIST_DIR (built by
 # `manage.py build_agent_wheel`), unless PFA_AGENT_PACKAGE names another (e.g. a PyPI release).

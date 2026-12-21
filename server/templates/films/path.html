@@ -19,27 +19,29 @@
       {% for key, label in languages.items %}<option value="{{ key }}" lang="{{ key }}"{% if key == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
     {% endif %}
-    <button id="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 1 0-7-7L12 5m2 6a5 5 0 0 0-7.5-.5l-3 3a5 5 0 1 0 7 7L12 19"/></svg><span>Copy lesson link</span></button>
+    {% if offline %}<span class="edition">Course archive · {{ language }} · {{ release|slice:":8" }}</span>{% else %}
+    <button id="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 1 0-7-7L12 5m2 6a5 5 0 0 0-7.5-.5l-3 3a5 5 0 1 0 7 7L12 19"/></svg><span>Copy lesson link</span></button>{% endif %}
   </header>
-  <main data-path="{{ path.public_id }}">
+  <main data-path="{% if offline %}{{ release }}{% else %}{{ path.public_id }}{% endif %}">
     <section class="intro">
       <div class="eyebrow">Learning path <span>· &nbsp; {{ playlist|length }} lesson{{ playlist|length|pluralize }} &nbsp; · &nbsp; {{ duration }}</span></div>
       <h1 dir="auto">{{ path.published.title }}</h1>
       {% if path.published.description %}<p dir="auto">{{ path.published.description }}</p>{% endif %}
     </section>
-    <noscript>{% for film in playlist %}<p><a href="/f/{{ film.slug }}?lang={{ film.lang }}">{{ film.title }}</a></p>{% endfor %}</noscript>
+    <noscript>{% for film in playlist %}<p><a href="{% if offline %}{{ film.folder }}index.html{% else %}/f/{{ film.slug }}?lang={{ film.lang }}{% endif %}">{{ film.title }}</a></p>{% endfor %}</noscript>
     <div class="layout" hidden>
       <section id="lesson" aria-labelledby="title">
         <div class="stage">
+          {% if offline %}<video id="movie" controls preload="metadata" playsinline></video>{% endif %}
           <iframe id="player" title="Lesson player" allowfullscreen></iframe>
-          <div id="error" role="alert" hidden>This lesson has changed or is unavailable. <a href="">Reload path</a></div>
+          <div id="error" role="alert" hidden>{% if offline %}This video is unavailable. Extract the whole ZIP before opening the course.{% else %}This lesson has changed or is unavailable. <a href="">Reload path</a>{% endif %}</div>
         </div>
         <div class="toolbar">
           <div class="modes" role="group" aria-label="Lesson format">
             <button id="watch">Watch</button><button id="tour">Try tour</button>
           </div>
           <a id="guide" target="_blank" rel="noopener noreferrer">Read guide ↗</a>
-          <a id="full" target="_blank" rel="noopener noreferrer">Open film ↗</a>
+          <a id="full" target="_blank" rel="noopener noreferrer">{% if offline %}Transcript ↗{% else %}Open film ↗{% endif %}</a>
         </div>
         <div class="now" aria-live="polite">
           <div class="eyebrow" id="number"></div>
@@ -61,11 +63,16 @@
         </div>
         <div id="results" role="status" hidden></div>
         <nav id="contents" aria-label="Lessons"></nav>
-        <footer><span id="saved">Progress saved on this device</span><button id="reset">Reset</button></footer>
+        <footer>
+          <span id="saved" role="status">Progress saved on this device</span>
+          {% if offline %}<button id="retry" hidden>Retry save</button>{% endif %}
+          <button id="reset">Reset</button>
+        </footer>
       </aside>
     </div>
   </main>
   {{ playlist|json_script:"playlist" }}
+  {% if offline %}<script>{% include "films/_course.js" %}</script>{% endif %}
   <script>{% include "films/_path.js" %}</script>
 </body>
 </html>

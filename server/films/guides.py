@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from shutil import copyfileobj
 from tempfile import SpooledTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -58,36 +59,48 @@ def _markdown(guide):
     return "\n".join(rows)
 
 
+def _image(bundle, storage, source, target):
+    with storage.open(source, "rb") as image, bundle.open(target, "w") as entry:
+        copyfileobj(image, entry, 128 * 1024)
+
+
+def write_guide(bundle, guide, version, content, *, prefix="", strict=False):
+    """Use the same layout for a standalone guide and a folder in an offline course."""
+    for n, step in enumerate(guide["steps"], 1):
+        if "image" not in step:
+            continue
+        try:
+            _image(bundle, version.video.storage, version.guide_images[str(n)], prefix + step["image"])
+        except FileNotFoundError:
+            if strict:
+                raise
+            del step["image"]
+    if guide["slides"]:
+        try:
+            for n, slide in enumerate(guide["slides"][:-1], 1):
+                _image(bundle, version.video.storage, version.guide_images[f"tour-{n}"], prefix + slide["image"])
+            if "image" in guide["steps"][-1]:
+                bundle.writestr(prefix + "tour.html", render_to_string("films/tour.html", guide))
+            else:
+                guide["slides"] = []
+        except FileNotFoundError:
+            if strict:
+                raise
+            guide["slides"] = []
+    bundle.writestr(prefix + "guide.md", _markdown(guide))
+    bundle.writestr(prefix + "index.html", render_to_string("films/guide.html", guide))
+    bundle.writestr(prefix + "transcript.txt", "".join(f"{s['time']}  {s['text']}\n" for s in guide["steps"]))
+    bundle.writestr(prefix + "captions.srt", languages.subtitle_text(version, content, srt=True))
+    bundle.writestr(prefix + "captions.vtt", languages.subtitle_text(version, content))
+
+
 def download(film, version, code, content):
     guide = context(film, version, code, content, offline=True)
     # Bound memory when a long tutorial includes many full-width images.
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     try:
         with ZipFile(stream, "w", compression=ZIP_DEFLATED) as bundle:
-            for n, step in enumerate(guide["steps"], 1):
-                if "image" not in step:
-                    continue
-                try:
-                    with version.video.storage.open(version.guide_images[str(n)]) as image:
-                        bundle.writestr(step["image"], image.read())
-                except FileNotFoundError:
-                    del step["image"]
-            if guide["slides"]:
-                try:
-                    for n, slide in enumerate(guide["slides"][:-1], 1):
-                        with version.video.storage.open(version.guide_images[f"tour-{n}"]) as image:
-                            bundle.writestr(slide["image"], image.read())
-                    if "image" in guide["steps"][-1]:
-                        bundle.writestr("tour.html", render_to_string("films/tour.html", guide))
-                    else:
-                        guide["slides"] = []
-                except FileNotFoundError:
-                    guide["slides"] = []
-            bundle.writestr("guide.md", _markdown(guide))
-            bundle.writestr("index.html", render_to_string("films/guide.html", guide))
-            bundle.writestr("transcript.txt", "".join(f"{s['time']}  {s['text']}\n" for s in guide["steps"]))
-            bundle.writestr("captions.srt", languages.subtitle_text(version, content, srt=True))
-            bundle.writestr("captions.vtt", languages.subtitle_text(version, content))
+            write_guide(bundle, guide, version, content)
         stream.seek(0)
         response = FileResponse(stream, as_attachment=True, content_type="application/zip",
                                 filename=f"{film.slug}-v{version.number}-{code or 'original'}.zip")

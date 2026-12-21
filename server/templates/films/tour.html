@@ -131,7 +131,9 @@
       if (done) {
         if (focused) next.focus({preventScroll:true});
         {% if not offline %}report("tour_end");{% endif %}
-        {% if embed %}document.dispatchEvent(new Event("tourcomplete"));{% endif %}
+        {% if offline and embed %}
+        window.parent.postMessage("pfa:tourcomplete:{{ lesson|escapejs }}", "*");
+        {% elif embed %}document.dispatchEvent(new Event("tourcomplete"));{% endif %}
       } else {
         const image = new Image();
         image.src = slides[n + 1].image;

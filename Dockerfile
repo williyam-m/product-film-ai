@@ -31,8 +31,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PFA_WEB_DIST=/app/web/dist \
     WEB_CONCURRENCY=2
 
-# ffmpeg renders; espeak-ng narrates when the neural voices (edge-tts) cannot be reached.
-RUN apt-get update \
+# Use HTTPS for the Debian mirrors so builds work on networks that block plaintext HTTP.
+# ffmpeg renders and espeak-ng narrates when the neural voices (edge-tts) cannot be reached.
+RUN sed -i 's|http://deb.debian.org/|https://deb.debian.org/|g' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Retries=3 update --error-on=any \
  && apt-get install -y --no-install-recommends ffmpeg espeak-ng \
  && rm -rf /var/lib/apt/lists/*
 
