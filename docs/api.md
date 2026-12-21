@@ -61,6 +61,7 @@ manifest. A NUL character (`%00`) in the address is `400 invalid`.
 | `bad_confirmation` | 400 | The take's confirmation code does not match its manifest: run `film_review` again. |
 | `secret_found` | 400 | The take contains something that looks like a secret. |
 | `links_dropped` | 400 | A re-record must keep every feature and docs section the film is linked to. |
+| `version_changed` | 400 | The latest cut changed after you loaded it. Read the film again and reconcile your edit. |
 | `still_rendering` | 400 | The film's last take or version is still rendering. |
 | `no_runner` | 400 | No runner with the repo is registered. |
 | `last_owner` | 400 | A workspace keeps at least one owner. |
@@ -140,16 +141,16 @@ The brand is, in order: the manifest's `brand_id`, the Record request's brand, t
 
 | Endpoint | |
 |---|---|
-| `GET /films` | `?brandId=&repoRemote=&search=&stale=1&trash=1` → up to 200 films, newest first. |
+| `GET /films` | Filter by `brandId`, `repoRemote`, `search`, `kind` (web, electron, terminal), `stale=1`, `review=1`, `failed=1` or `trash=1`. Sort by `updated` (default), `created`, `views` or `title` with `?sort=`. |
 | `GET /films/{id}` | A film (by id or slug) with its published and latest version, latest take, features, docs sections, staleness and embed code. |
 | `PATCH /films/{id}` | `{title?, visibility?: "private" or "unlisted" or "public", watch_paths?, features?}`. |
 | `DELETE /films/{id}` · `POST /films/{id}/restore` | To the trash (emptied after 30 days) and back. |
-| `GET /films/{id}/versions` | The cuts, newest first. |
-| `POST /films/{id}/versions` | `{edits}`: render a new cut. `edits`: `title, kicker, subtitle, style, unbooth`, and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
+| `GET /films/{id}/versions` | The newest 50 cuts including version titles and take numbers. |
+| `POST /films/{id}/versions` | Render a new cut from `{edits, draft?, baseVersion?}`. Edits can include `title, kicker, subtitle, cta, style, unbooth` and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
 | `POST /films/{id}/versions/{versionId}/publish` | Make a ready cut the one share links and embeds play. |
 | `GET /versions/{id}` | One version's status, stage, progress and files (agents poll this after uploading). |
 | `POST /films/{id}/share` | `{publish?, visibility?}` → `{shareUrl, embedUrl, embedHtml, markdown, visibility, playing}`. `publish` releases a take waiting for a person. Not with a capture token. |
-| `GET /films/{id}/stats` | Views, plays, completes, completion rate, embeds and top referrers. |
+| `GET /films/{id}/stats` | Lifetime `views, plays, completes, completionRate, actions, embeds, topReferrers` and the current cut under `published`. |
 | `GET /films/{id}/changes` | For an out-of-date film: code and docs changes since the take, and its lines. |
 | `POST /films/{id}/still-accurate` | `{reason, checkedAt?}`: stop flagging it. Changes after `checkedAt` still count. |
 
@@ -157,12 +158,57 @@ A version's `status` is `queued`, `rendering`, `ready` or `failed`, with `stage`
 (0–1) while it renders; a ready version has `video_url`, `poster_url`, `captions_url`,
 `chapters_url`, `social_url`, `gif_url`, `duration` and `timeline`.
 
+### Find a film
+
+`GET /films?search=payment%20link&review=1&page=1&limit=24` searches titles and the **published**
+script, captions and chapters. Review status and failures refer to the latest cut. Supplying
+`page` returns `{items, total, page, limit}`, with one-based pages and 1–100 items per page
+(default 24). Omitting `page` preserves the array response of up to 200 films. Each summary
+includes `comments_open`, the number of unresolved top-level comments.
+
+### Review before publishing
+
+Read `latest_version.id` from the film and send it as `baseVersion` to guard against a concurrent
+edit. For example, submit this JSON to `POST /films/film_abc/versions`.
+
+```json
+{
+  "draft": true,
+  "baseVersion": 12,
+  "edits": {
+    "title": "Get paid faster",
+    "beats": {"b2": {"say": "Choose a customer to start an invoice."}},
+    "cta": {"label": "Create an invoice", "url": "https://app.example.com/invoices/new"}
+  }
+}
+```
+
+Edits merge with the latest cut of the same take. Pending drafts keep their review requirement
+on later edits. In other cases, omitting `draft` preserves automatic publishing on successful render.
+A draft can be `ready` with `awaiting_publish: true`. To release it or roll back, post to
+`/films/{id}/versions/{versionId}/publish` using the version's numeric **id**. Existing links
+switch to that cut. Explicit changes to visibility or film metadata via `PATCH` take effect immediately.
+
+An action requires a label of 1–60 characters and an HTTPS URL of up to 500 characters without
+credentials. It appears on the share page, at the end of embeds and in enabled end cards.
+Set `cta` to `null` to remove it. An uploaded end card alone never enables a clickable link.
+
+### Interpret statistics
+
+`published` is null until a cut is live. It contains `id, number, views, plays, completes, actions`
+and ordered `beats` with `id, start, text, reached`. A page load counts once per event type
+and once per reached step. A seek or a timed link may skip steps, and reaching the end does
+not establish that someone watched every second. Completion rate is completes divided by plays,
+or null before the first play. Embed totals and top referring hosts count page views only.
+Older events without a version contribute to lifetime counts. These are player signals, subject
+to repeat loads, bots and blocked requests. They cannot establish unique viewers or purchases.
+
 ## Comments and the booth
 
 | Endpoint | |
 |---|---|
 | `GET /films/{id}/comments` | `?agent=1&include_resolved=1` → `{comments, agentWatching, agent}`. `agent=1` lists the ones sent to the agent. |
-| `POST /films/{id}/comments` | `{body, t, x?, y?, send_to_agent?}`; the line narrated at `t` is attached. Not with a capture token. |
+| `POST /films/{id}/comments` | `{body, t, version?, x?, y?, send_to_agent?}` pins the line at `t` seconds. Supply the numeric id of a ready version of this film. Defaults to the live cut or, if unpublished, the latest cut. Requires a session or personal token. |
 | `POST /films/{id}/comments/{commentId}` | Reply: `{body, resolve?, agent?}`. |
 | `PATCH /films/{id}/comments/{commentId}` | `{resolved?, sent_to_agent?}`. |
 | `GET /films/{id}/comments/watch` | Long poll up to 25 s: `?cursor=&waitSeconds=&agent=` → `{comments, cursor}`. Marks the agent as watching. |
@@ -213,7 +259,8 @@ These live at the site root, not under `/api/v1/`, and need no account unless th
 | `/f/{slug}` | The share page. `?t=<seconds>` or `?s=<docs section id>` starts at a moment. |
 | `/embed/{slug}` | The embeddable player (may be framed anywhere). Same `?t=` and `?s=`. Private films never play in embeds. |
 | `/f/{slug}/film.mp4` (`?download=1`), `poster.jpg`, `captions.vtt`, `chapters.vtt`, `social.mp4`, `preview.gif` | The published version's files, with HTTP range support. |
-| `POST /f/{slug}/event?k=play|complete` | Play counts (the player sends them). |
+| `/f/{slug}/transcript.txt` | Timed plain text from the published captions, falling back to narration when a caption is empty. Follows the film's visibility. |
+| `POST /f/{slug}/event` | The player sends `k` (play, complete, action or reach), `page` (the per-load key) and `beat` for reach. Repeated reports with the same key and stale cut reports are ignored. Legacy play and complete reports without a key count only toward lifetime totals. |
 | `/oembed?url=` (also `/api/oembed`) | oEmbed for a share or embed link: `maxwidth`, `maxheight`. |
 | `/unfurl?url=` | For apps that turn pasted links into players: `{playable, title, brand, mp4, poster, captions, embed, duration, aspectRatio}`. |
 | `/embed.js` · `/embed/placements?key=&url=` | The docs script: `<script async src="…/embed.js" data-key="<brand embed_key>">` places each docs film under its heading on the live site. |

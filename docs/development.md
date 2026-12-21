@@ -13,7 +13,7 @@ runs that exercise the whole flow with a real coding-agent session.
 
 ## Requirements
 
-- Python 3.11+ (3.13 is what CI and the Docker image use), Node 22, ffmpeg.
+- Python 3.11+ (3.13 is what CI and the Docker image use), Node 22.12+, ffmpeg.
 - The [Temporal CLI](https://docs.temporal.io/cli) (`brew install temporal`) for the dev server.
 - Docker, for Redis and RabbitMQ (or run your own on the ports in `.env.example`).
 - Optional: `espeak-ng` (the offline narrator), Electron for desktop films (`npm install` in
@@ -62,7 +62,7 @@ Without RabbitMQ, background tasks run in a thread of the process that queued th
 |---|---|---|
 | Server | `cd server && pytest` | The API, roles and tokens, public pages, docs, posts, runners, the GitHub Action and webhook, settings, odd input, the render engine. `-m "not e2e"` skips the real ffmpeg renders, the Temporal workflow run and the wheel build. |
 | Agent | `cd agent && pytest` | The manifest, the lint of lines, the secret scanner, the safety check, notes, config, the MCP server and the shell route, the API client and the runner, the terminal recorder. `-m "not e2e"` skips recording with Chromium and ffmpeg. |
-| Web | `cd web && npm test` | The API client, the session and workspace handling, components, the sign-in and Settings pages. |
+| Web | `cd web && npm test` | The API client, session and workspace handling, library search, draft history, sign-in, settings and shared components. |
 | Types | `cd web && npm run typecheck` | |
 | Lint | `ruff check .` | Every Python package (config in `ruff.toml`). |
 | Django | `cd server && python manage.py check && python manage.py makemigrations --check --dry-run` | With `--settings=pfa_server.test_settings` when no `.env` is set. |
@@ -102,6 +102,34 @@ PFA_HOME=<that folder> ACME_DEMO_PASSWORD=pick-one .venv/bin/python scripts/e2e_
 ```
 
 It ends with `E2E OK · film <id>`.
+
+### Local capture through publication
+
+Use a fresh local database, the Acme app on port 5199 and the installed Chromium browser.
+The Studio check changes a film, publishes it, restores the previous version, trashes it and
+restores it. It only accepts a local-mode server and a new Acme fixture. Use matching
+`ACME_DEMO_PASSWORD` values in both terminals. Pick a free port for the product server.
+
+```bash
+# Terminal 1, after starting Acme as above
+PFA_VAR_DIR="$(mktemp -d)" PFA_PORT=8015 PFA_BRAND_FONTS=false PFA_TTS=espeak scripts/local.sh
+```
+
+On macOS use `PFA_TTS=say`. On Linux install espeak-ng. The agent and the web app use the same origin.
+
+```bash
+# Terminal 2, from the checkout
+export PFA_HOME="$(mktemp -d)" PFA_API_URL=http://localhost:8015 ACME_DEMO_PASSWORD=pick-one
+.venv/bin/python scripts/e2e_mcp.py
+.venv/bin/python scripts/e2e_studio.py film_abc  # replace film_abc with the id printed above
+```
+
+The check uses a simulated microphone and intercepts the example action destination. It exercises
+script recovery, draft review, comment resolution, switching versions, exports, timed playback,
+the transcript, an embed, published step counts and narrow screens. Run it once per new fixture.
+To test the distributed renderer, use the same two checks with a disposable local-mode Compose
+stack and `PFA_API_URL` set to its public loopback origin. The authenticated deployment flow
+below uses the MCP check alone.
 
 **A runner.** `scripts/scripted_agent.py` stands in for a coding agent: it follows a runner's
 prompt through the shell route (`pfa call`) with fixed steps. Queue a job on the Runners page, then:

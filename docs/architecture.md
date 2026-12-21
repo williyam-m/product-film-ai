@@ -95,6 +95,22 @@ A re-record (`filmId`) adds a take to the same film, so its share link and embed
 the new take once it is published. A re-record made with a prompt's capture token waits for a
 person to publish it, unless it came from auto-refresh with auto-publish on.
 
+### Version and playback boundaries
+
+The signed-in editor reads both `latest_version` and `published_version`. Studio keeps a bounded
+undo history in memory and stores the current edit patch in session storage by workspace, user,
+film and base version. A submitted patch merges on the server under a film lock. The base version
+guard rejects edits against a superseded cut. Publishing changes the selected version and film
+metadata in one transaction. The public player reads the published timeline.
+
+Migration `0003_playback_events` keeps historical events and adds optional version and per-page
+keys. The player reports each reached step at most once per page. A uniqueness constraint handles
+retries, including out-of-order delivery of play and reach. Referrer aggregates use view events.
+Migration `0004_searchable_transcripts` backfills case-folded chapter, narration and caption text
+for ready versions. Budget upgrade time and storage for one pass over the existing timelines.
+The library queries the live text and loads summary data in batches, including comment counts.
+See [the API guide](api.md#find-a-film) for response compatibility and the counting rules.
+
 ### Rendering
 
 `RenderFilm` (`rendering/workflows.py`) only orchestrates; every step is an activity, retried up

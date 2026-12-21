@@ -47,7 +47,7 @@ and its JSON schema).
 
 | Web app | Terminal |
 |---|---|
-| Films | `pfa films` · `--stale` · `--trash` · `--search TEXT` |
+| Films | `pfa films` · `--stale` · `--trash` · `--review` · `--failed` · `--search TEXT` · `--kind web` · `--sort views` · `--page 1 --limit 24` |
 | Agents at work | `pfa activity` (`--all` includes finished requests) |
 | Record a film (dialog) | `pfa record [--feature ID] [--film ID] [--docs\|--missing] [--notes …] [--own-login] [--copy] [--run claude\|codex\|copilot]` |
 | Studio | `pfa films show <film>` and the commands in [The studio](#the-studio) |
@@ -74,7 +74,8 @@ pfa films edit film_k3v9q2xd \
     --caption b2=/send --callout b3="One click" --chapter b1=Invoices \
     --cut b4 --zoom b3=off --highlight b5=on \
     --style voice=en-GB-SoniaNeural --style music=focus --style frame=browser \
-    --watch                                   # renders a new cut and follows it
+    --action "Create invoice" https://app.example.com/invoices/new \
+    --draft --watch                           # review the result before publishing
 pfa films edit film_k3v9q2xd --edits edits.json   # the studio's edits format, or - for stdin
 pfa films versions film_k3v9q2xd
 pfa films publish film_k3v9q2xd v3            # without a version: the take waiting for you
@@ -87,9 +88,20 @@ pfa films rename|visibility|trash|restore …
 pfa comments film_k3v9q2xd                    # same as `comments list`; add "…" --at 0:12 · resolve <comment>
 pfa booth film_k3v9q2xd                       # teleprompter: read each line into the mic (ffmpeg)
 pfa booth film_k3v9q2xd --beat b2 --file b2.m4a   # or upload a recording
-pfa films render film_k3v9q2xd --watch        # a new cut with your voice
+pfa films render film_k3v9q2xd --draft --watch        # a new cut with your voice
 pfa styles                                    # every voice, music bed and style key
 ```
+
+Search includes published narration, captions and chapter names. `--page` or `--limit` enables
+pagination and changes the JSON response to `{items, total, page, limit}`. Sort by `updated`,
+`created`, `title` or `views`. Recording kinds are `web`, `terminal` and `electron`.
+
+Use `--draft` with `films edit` or `films render` to keep the live cut unchanged. Edits to
+a pending draft stay in review. Otherwise successful renders publish automatically.
+Use `--remove-action` to clear a button. Pin a comment to a draft with
+`pfa comments add film_k3v9q2xd "Check the total" --at 0:12 --version v3`.
+Stats include live step reach and action clicks. [The API guide](api.md#interpret-statistics)
+explains how they are counted.
 
 ## Recording
 
