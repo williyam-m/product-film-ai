@@ -89,7 +89,7 @@ export interface Version {
   edits: Edits;
   style: Partial<FilmStyle>;
   duration: number;
-  timeline: { duration?: number; segments?: Segment[]; chapters?: { start: number; end: number; title: string }[] };
+  timeline: { tour?: { step: number; x: number; y: number; frame: number }[]; duration?: number; segments?: Segment[]; chapters?: { start: number; end: number; title: string }[] };
   awaiting_publish: boolean;
   video_url: string | null;
   poster_url: string | null;

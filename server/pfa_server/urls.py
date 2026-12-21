@@ -88,6 +88,7 @@ urlpatterns = [
     path("f/<str:slug>", public.share_page, name="share"),
     path("f/<str:slug>/event", public.event),
     path("f/<str:slug>/guide", public.guide),
+    path("f/<str:slug>/tour/<int:version_id>/<int:number>.jpg", public.guide_image, {"tour": True}),
     path("f/<str:slug>/steps/<int:version_id>/<int:number>.jpg", public.guide_image),
     path("f/<str:slug>/<str:name>", public.film_asset),
     path("embed.js", public.embed_js),

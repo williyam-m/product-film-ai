@@ -35,7 +35,7 @@ def index(request, version_id):
     v = _version(request, version_id)
     return Response({
         "languages": languages.LANGUAGES, "tracks": [_status(t) for t in v.languages.order_by("code")],
-        "images": len(v.guide_images),
+        "images": sum(key.isdigit() for key in v.guide_images),
     })
 
 

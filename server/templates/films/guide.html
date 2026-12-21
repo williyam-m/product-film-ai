@@ -53,6 +53,7 @@
 <header><div>
   <b>{{ brand }}</b>
   {% if languages %}{% include "films/_language.html" %}{% endif %}
+  {% if slides %}<a href="{% if offline %}tour.html{% else %}{{ watch }}?tour=1{% if code %}&amp;lang={{ code }}{% endif %}{% endif %}">Try interactive tour</a>{% endif %}
   <button onclick="window.print()">Print or save PDF</button>
   {% if not offline %}<a class="watch" href="{{ watch }}{% if code %}?lang={{ code }}{% endif %}">Watch film ↗</a>{% endif %}
 </div></header>

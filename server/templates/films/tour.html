@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if noindex or embed %}<meta name="robots" content="noindex">{% endif %}
+  <title>{{ title }} · Interactive tour</title>
+  <style>
+    :root { --ink:#1c1d20; --line:#e3e2df; --accent:#bf420f }
+    * { box-sizing:border-box } [hidden] { display:none !important }
+    body { background:#faf9f7; color:var(--ink); margin:0; font:15px/1.5 system-ui,sans-serif; overflow-wrap:anywhere }
+    a { color:inherit; text-underline-offset:4px }
+    button,select,.action { font:600 14px system-ui; padding:10px 15px; border:1px solid var(--line); border-radius:9px; background:white; color:var(--ink); cursor:pointer; text-decoration:none }
+    button:disabled { opacity:.4; cursor:default }
+    :focus-visible { outline:3px solid #074ff5; outline-offset:2px }
+    header,.row,.steps,.buttons { display:flex; align-items:center; gap:12px }
+    header { border-bottom:1px solid var(--line); padding:17px 5%; background:white; flex-wrap:wrap; font-size:14px }
+    header b { margin-right:auto; font-size:17px }
+    main { margin:0 auto; width:min(1060px,92%,max(720px,calc((100dvh - 310px) * 16 / 9))); padding:28px 0 36px }
+    h1 { font:500 clamp(28px,3.6vw,44px)/1.16 Georgia,serif; letter-spacing:-.03em; margin:0 0 18px }
+    .card { background:white; border-radius:17px; border:1px solid var(--line); overflow:hidden; box-shadow:0 7px 22px #1c1d2006 }
+    #stage { width:100%; aspect-ratio:16/9; position:relative; background:#f2f1ef; overflow:hidden; margin:auto }
+    img { width:100%; height:100%; display:block; object-fit:contain }
+    .steps { gap:3px; background:#e2e3e6 }
+    .steps span { height:4px; flex:1; background:#dededd }
+    .steps span.done { background:var(--accent) }
+    #spot { position:absolute; width:48px; height:48px; border-radius:50%; background:transparent; border:none; transform:translate(-50%,-50%); padding:0; display:grid; place-items:center }
+    #spot:before { content:''; width:clamp(10px,1.5vw,18px); aspect-ratio:1; border-radius:50%; border:3px solid #fa591e; background:#fc622911; box-shadow:0 0 0 2px white,0 0 0 6px #ec51184a,0 2px 9px #0004 }
+    #spot:after { content:''; position:absolute; inset:10px; border-radius:50%; border:2px solid #f85823; animation:pulse 1.65s infinite }
+    #spot:hover:before { background:#ec511844; transform:scale(1.12) }
+    @keyframes pulse { from{transform:scale(.9);opacity:1} to{transform:scale(1.85);opacity:0} }
+    @media(prefers-reduced-motion:reduce) { #spot:after { animation:none } }
+    .row { padding:18px 22px; gap:18px }
+    .copy { flex:1; min-width:0 }
+    #counter { font-weight:650; color:var(--accent); font-size:13px }
+    #caption { font-size:17px; margin:4px 0 0 }
+    #next,.action { background:var(--ink); color:white; border-color:transparent }
+    .buttons { flex-wrap:wrap; gap:8px }
+    footer { color:#676665; text-align:center; padding:18px 10px; font-size:14px }
+    #failure { padding:12px; background:#fff2e7 }
+    @media(max-width:760px) {
+      .row { align-items:flex-start; flex-direction:column; padding:15px; gap:12px }
+      .copy { width:100% } #caption { font-size:15px } header b { flex-basis:100% }
+      header { gap:10px } button,select,.action { padding:9px 11px } .buttons { width:100% }
+    }
+    body.embed { background:white }
+    .embed main { width:100%; padding:0 }
+    .embed .card { border:0; box-shadow:none; border-radius:0 }
+    .embed #stage { max-width:max(140px,calc((100dvh - 82px) * 16 / 9)) }
+    .embed .row { padding:8px 12px; flex-direction:row; align-items:center; gap:8px }
+    .embed #caption { font-size:13px; max-height:40px; overflow:auto; margin:0 }
+    .embed .buttons { width:auto; flex-shrink:0; max-width:50% }
+    .embed button,.embed .action { padding:7px 9px; font-size:12px }
+    @media(max-width:500px) { .embed #counter { font-size:11px } .embed .buttons { gap:3px } }
+  </style>
+</head>
+<body{% if embed %} class="embed"{% endif %}>
+  {% if not embed %}
+  <header>
+    <b>{{ brand }}</b>
+    {% if languages %}{% include "films/_language.html" %}{% endif %}
+    <a href="{% if offline %}index.html{% else %}{{ watch }}/guide{% if code %}?lang={{ code }}{% endif %}{% endif %}">Read guide</a>
+    {% if not offline %}<a href="{{ watch }}{% if code %}?lang={{ code }}{% endif %}">Watch film ↗</a>{% endif %}
+  </header>
+  {% endif %}
+  <main>
+    {% if not embed %}<h1 dir="auto" lang="{{ code|default:'en' }}">{{ title }}</h1>{% endif %}
+    <div class="card" aria-label="Interactive walkthrough" role="region">
+      <div id="stage">
+        <img alt="Recorded product screen" id="shot" width="1280" height="720">
+        <button id="spot" hidden aria-label="Continue at the highlighted control" aria-describedby="caption"></button>
+      </div>
+      <div class="steps" id="steps" aria-hidden="true"></div>
+      <div id="failure" hidden>This image is unavailable. Continue to the next step or reload the tour.</div>
+      <div class="row">
+        <div class="copy" aria-live="polite" aria-atomic="true">
+          <span id="counter"></span>
+          <p id="caption" dir="auto" lang="{{ code|default:'en' }}"></p>
+        </div>
+        <div class="buttons">
+          <button id="previous" aria-label="Previous step">← Back</button>
+          <button id="next">Next →</button>
+          {% if action %}<a hidden id="action" class="action" href="{{ action.url }}" rel="noopener noreferrer" target="_blank">{{ action.label }} ↗</a>{% endif %}
+        </div>
+      </div>
+    </div>
+    {% if not embed %}<footer>Follow the orange rings or use the arrow keys. This tour uses screenshots. No changes are made to the app.</footer>{% endif %}
+    <noscript>JavaScript is needed for the tour. <a href="{% if offline %}index.html{% else %}{{ watch }}/guide{% endif %}">Read the guide</a></noscript>
+  </main>
+  {{ slides|json_script:"slides" }}
+  <script>
+    const slides = JSON.parse(document.getElementById("slides").textContent);
+    const shot = document.getElementById("shot"), spot = document.getElementById("spot");
+    const previous = document.getElementById("previous"), next = document.getElementById("next");
+    const failure = document.getElementById("failure"), action = document.getElementById("action");
+    const count = slides.length - 1;
+    const bars = slides.slice(0, count).map(() => document.getElementById("steps").appendChild(document.createElement("span")));
+    let index = 0;
+    {% if not offline %}
+    const sent = new Set();
+    function report(kind) {
+      if (sent.has(kind)) return;
+      sent.add(kind);
+      const url = "/f/{{ film.slug|escapejs }}/event?page={{ page_key|escapejs }}&k=" + kind;
+      if (!navigator.sendBeacon?.(url)) fetch(url, {method:"POST", keepalive:true}).catch(() => {});
+    }
+    action?.addEventListener("click", () => report("action"));
+    {% endif %}
+    function show(n) {
+      index = n;
+      const slide = slides[n], done = n === count;
+      const focused = document.activeElement === spot;
+      spot.hidden = true;
+      failure.hidden = true;
+      shot.onload = () => {
+        if (n !== index || done) return;
+        spot.style.left = slide.x + "%";
+        spot.style.top = slide.y + "%";
+        spot.hidden = false;
+        if (focused) spot.focus({preventScroll:true});
+      };
+      shot.onerror = () => { failure.hidden = false; };
+      shot.src = slide.image;
+      shot.alt = slide.text;
+      document.getElementById("caption").textContent = slide.text;
+      document.getElementById("counter").textContent = done ? "Tour complete" : "Step " + (n + 1) + " of " + count;
+      bars.forEach((bar, i) => bar.classList.toggle("done", i < n));
+      previous.disabled = n === 0;
+      next.textContent = done ? "Replay" : "Next →";
+      if (action) action.hidden = !done;
+      if (done) {
+        if (focused) next.focus({preventScroll:true});
+        {% if not offline %}report("tour_end");{% endif %}
+      } else {
+        const image = new Image();
+        image.src = slides[n + 1].image;
+      }
+    }
+    previous.onclick = () => show(Math.max(0, index - 1));
+    next.onclick = spot.onclick = () => show(index === count ? 0 : index + 1);
+    document.addEventListener("keydown", event => {
+      if (event.target.tagName === "SELECT" || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "ArrowRight" && index !== count) next.click();
+      if (event.key === "ArrowLeft") previous.click();
+    });
+    show(0);
+  </script>
+</body>
+</html>

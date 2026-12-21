@@ -333,6 +333,8 @@ def film_share(request, film_id: str):
         film.save(update_fields=["visibility"])
     return Response({
         "shareUrl": film.share_url,
+        "guideUrl": f"{film.share_url}/guide" if film.published_version_id else None,
+        "tourUrl": f"{film.share_url}?tour=1" if film.published_version_id and film.published_version.timeline.get("tour") else None,
         "embedUrl": film.embed_url,
         "embedHtml": embed_html(film),
         "markdown": f"[![{film.title}]({settings.PFA_PUBLIC_URL}/f/{film.slug}/poster.jpg)]({film.share_url})",
@@ -358,6 +360,7 @@ def film_stats(request, film_id: str):
         cut = {
             "id": live.pk, "number": live.number, "views": counts.get("view", 0), "plays": counts.get("play", 0),
             "completes": counts.get("complete", 0), "actions": counts.get("action", 0), "guides": counts.get("guide", 0),
+            "tours": counts.get("tour", 0), "toursFinished": counts.get("tour_end", 0),
             "beats": [{"id": seg["beat_id"], "start": seg["out_start"], "text": seg.get("caption") or seg.get("say", ""),
                        "reached": reach.get(seg["beat_id"], 0)}
                       for seg in live.timeline.get("segments", []) if seg["kind"] == "beat"],
@@ -365,6 +368,7 @@ def film_stats(request, film_id: str):
     return Response({"views": totals.get("view", 0), "plays": plays, "completes": completes,
                      "completionRate": round(completes / plays, 3) if plays else None,
                      "embeds": views.filter(surface="embed").count(), "actions": totals.get("action", 0),
+                     "tours": totals.get("tour", 0), "toursFinished": totals.get("tour_end", 0),
                      "guides": totals.get("guide", 0), "topReferrers": list(refs), "published": cut})
 
 

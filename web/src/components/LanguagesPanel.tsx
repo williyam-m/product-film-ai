@@ -182,6 +182,7 @@ function TrackEditor({ film, cut, active, seek, preview, language, track, update
       {live && <>
         <a className="btn small" href={localized} target="_blank" rel="noreferrer">Watch <ArrowUpRight size={14} /></a>
         <button className="btn small" onClick={() => void copyText(localized)}>Copy language link</button>
+        {!!cut.timeline.tour?.length && <a className="btn small" href={localized + "&tour=1"} target="_blank" rel="noreferrer">Try tour</a>}
         <a className="btn small" href={film.share_url + "/guide?lang=" + code} target="_blank" rel="noreferrer">Read guide</a>
       </>}
       <a className="btn small" href={`/api/v1/versions/${cut.id}/guide.zip?lang=${code}`} download onClick={e => void downloadGuide(e, toast)}><FileArchive size={14} /> Guide ZIP · {code}</a>

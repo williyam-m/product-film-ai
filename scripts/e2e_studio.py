@@ -37,6 +37,7 @@ def main(origin: str, film_id: str) -> None:
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.url
 
         initial = film()
+        baseline = ctx.request.get(path + "/stats").json()
         assert ctx.request.get("/api/v1/me").json()["localMode"]
         assert initial["title"] == "Send your first invoice" and initial["latest_version"]["number"] == 1
         for url in (initial["share_url"], initial["embed_url"], initial["studio_url"]):
@@ -77,6 +78,12 @@ def main(origin: str, film_id: str) -> None:
         for change in ("Live v1 → v2", "Acme walkthrough", "Track invoices", "https://acme.test/new"):
             expect(comparison).to_contain_text(change)
         print("Draft rendered and compared. The live film is unchanged.")
+        source = initial["latest_version"]["id"]
+        if ctx.request.get(f"/api/v1/versions/{source}/languages/es").json()["published"]:
+            click("Languages")
+            page.get_by_text("Reuse 3 matching steps from v1").click()
+            expect(field("Translate step 1")).to_have_value("")
+            expect(field("Translate step 2")).to_have_value("Crea una factura para Northwind.")
         click("Comments")
         page.locator(".timeline").press("Home")
         page.locator(".timeline").press("ArrowRight")
@@ -127,7 +134,7 @@ def main(origin: str, film_id: str) -> None:
         click("Stats")
         page.locator(".reach").first.wait_for()
         stats = ctx.request.get(path + "/stats").json()
-        assert stats["actions"] == 1 and stats["embeds"] == 1, stats
+        assert stats["actions"] == baseline["actions"] + 1 and stats["embeds"] == baseline["embeds"] + 1, stats
         assert stats["published"]["plays"] == 2 and stats["published"]["completes"] == 2, stats
         assert all(b["reached"] == 2 for b in stats["published"]["beats"]), stats
         page.locator(".reach").last.click()

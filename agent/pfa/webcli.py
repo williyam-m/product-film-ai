@@ -551,8 +551,10 @@ def cmd_films_share(ctx: Ctx, a) -> int:
         return 0
     who = {"private": "Only my workspace", "unlisted": "Anyone with the link", "public": "Public"}
     t.header("Share", "Studio", f"Who can watch: {who.get(out['visibility'], out['visibility'])}")
-    for label, value in (("Share link", share), ("Embed (HTML)", out["embedHtml"]), ("Markdown (README, PRs)", out["markdown"]),
-                         ("oEmbed", oembed)):
+    for label, value in (("Share link", share), ("Guide", out.get("guideUrl")), ("Interactive tour", out.get("tourUrl")),
+                         ("Embed (HTML)", out["embedHtml"]), ("Markdown (README, PRs)", out["markdown"]), ("oEmbed", oembed)):
+        if not value:
+            continue
         print(t.strong(label))
         t.code(value)
         print()
@@ -646,7 +648,8 @@ def cmd_films_stats(ctx: Ctx, a) -> int:
     t.header("Stats", "Studio", a.film)
     rate = s.get("completionRate")
     t.kv([("Views", s["views"]), ("Plays", s["plays"]), ("Watched to the end", s["completes"]), ("Embed views", s["embeds"]),
-          ("Guide views", s.get("guides", 0)), ("Action clicks", s.get("actions", 0)), ("Completion rate", "–" if rate is None else f"{round(rate * 100)}%")])
+          ("Guide views", s.get("guides", 0)), ("Tour views", s.get("tours", 0)), ("Tours finished", s.get("toursFinished", 0)),
+          ("Action clicks", s.get("actions", 0)), ("Completion rate", "–" if rate is None else f"{round(rate * 100)}%")])
     if cut := s.get("published"):
         t.section(f"Published v{cut['number']} · {cut['plays']} plays · {cut['actions']} action clicks")
         t.table(["Time", "Reached", "Line"], [

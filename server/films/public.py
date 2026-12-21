@@ -118,10 +118,17 @@ def _context(film: Film, embed: bool, request) -> dict:
     color = (film.brand.colors or {}).get("primary", "#fb651e")
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         color = "#fb651e"
+    surface = "embed" if embed else "share"
+    page_key = _view(request, film, surface)
+    slides = guides.slides(film, v, steps) if v else []
+    interactive = bool(slides and request.GET.get("tour") == "1")
+    if interactive:
+        ViewEvent.objects.create(film=film, version=v, kind="tour", surface=surface, page_key=page_key)
     return {
         "film": film,
         "version": v,
-        "page_key": _view(request, film, "embed" if embed else "share"),
+        "page_key": page_key,
+        "slides": slides, "interactive": interactive, "watch": film.share_url, "brand": film.brand.name,
         "lines": steps, "languages": available, "code": code,
         "title": content["title"] if content else film.title,
         "rtl": code in {"ar", "fa", "he", "ur"},
@@ -165,7 +172,8 @@ def share_page(request, slug: str):
         film = _film(request, slug)
     except PrivateFilm as p:
         return _private_page(request, p.film, embed=False)
-    resp = render(request, "films/share.html", _context(film, False, request))
+    data = _context(film, False, request)
+    resp = render(request, "films/tour.html" if data["interactive"] else "films/share.html", data)
     resp["Cache-Control"] = "private, no-store"
     if film.visibility != Film.PUBLIC:
         resp["X-Robots-Tag"] = "noindex"
@@ -182,7 +190,8 @@ def embed_page(request, slug: str):
         return _private_page(request, p.film, embed=True)
     if film.visibility == Film.PRIVATE:
         return _private_page(request, film, embed=True)
-    resp = render(request, "films/embed.html", _context(film, True, request))
+    data = _context(film, True, request)
+    resp = render(request, "films/tour.html" if data["interactive"] else "films/embed.html", data)
     resp["Cache-Control"] = "private, no-store"
     resp["Content-Security-Policy"] = "frame-ancestors *"
     resp["X-Robots-Tag"] = "noindex"
@@ -283,7 +292,7 @@ def event(request, slug: str):
         raise Http404() from None
     kind = request.GET.get("k")
     key = request.GET.get("page", "")
-    if not film.published_version_id or kind not in ("play", "complete", "reach", "action"):
+    if not film.published_version_id or kind not in ("play", "complete", "reach", "action", "tour_end"):
         return HttpResponse(status=204)
     if not key and kind in ("play", "complete"):
         # Older players can still report lifetime totals, without cut attribution.
@@ -296,6 +305,8 @@ def event(request, slug: str):
         return HttpResponse(status=204)
     beat_id = request.GET.get("beat", "") if kind == "reach" else ""
     if kind == "reach" and beat_id not in {line["id"] for line in languages.lines(film.published_version)}:
+        return HttpResponse(status=204)
+    if kind == "tour_end" and not ViewEvent.objects.filter(page_key=key, kind="tour", film=film, version_id=page.version_id).exists():
         return HttpResponse(status=204)
     if kind == "action" and not film.published_version.edits.get("cta"):
         return HttpResponse(status=204)
@@ -382,15 +393,16 @@ def guide(request, slug: str):
 
 
 @require_GET
-def guide_image(request, slug: str, version_id: int, number: int):
+def guide_image(request, slug: str, version_id: int, number: int, tour=False):
     try:
         film = _film(request, slug)
     except PrivateFilm:
         raise Http404() from None
     v = film.published_version
-    if not v or v.pk != version_id or str(number) not in v.guide_images:
+    key = f"tour-{number}" if tour else str(number)
+    if not v or v.pk != version_id or key not in v.guide_images:
         raise Http404()
-    return _serve(request, v.video.storage.path(v.guide_images[str(number)]), "image/jpeg")
+    return _serve(request, v.video.storage.path(v.guide_images[key]), "image/jpeg")
 
 
 @require_GET

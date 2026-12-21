@@ -1,5 +1,7 @@
 """Localized playback, editor permissions and illustrated documentation exports."""
 
+import json
+import re
 from copy import deepcopy
 from io import BytesIO
 from zipfile import ZipFile
@@ -10,7 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import ApiToken
-from films.models import Film, Version
+from films.models import Film, Version, ViewEvent
 
 from .conftest import TIMELINE, fake, film_with_take
 
@@ -142,3 +144,39 @@ def test_cut_switch_excludes_old_assets_and_suggests_only_exact_matches(owner, c
     assert b"Elige" not in anon.get(share + "/guide?lang=es").content
     Film.objects.filter(pk=film.pk).update(published_version=cut)
     assert b"Elige" in anon.get(share + "/guide?lang=es").content
+
+
+def test_tour_uses_composed_images_and_counts_completion_once_per_tour(owner, cut):
+    c, anon = owner.client(), APIClient()
+    film = cut.film
+    share = f"/f/{film.slug}"
+    still = f"{share}/tour/{cut.pk}/1.jpg"
+    assert save(c, cut).status_code == 200
+    # Older recordings without action coordinates still have a working player.
+    assert b"<video" in anon.get(share + "?tour=1").content
+    regular = ViewEvent.objects.get(kind="view", version=cut)
+    cut.guide_images.update({"2": cut.guide_images["1"], "tour-1": cut.guide_images["1"]})
+    cut.timeline["tour"] = [{"step": 1, "frame": 90, "x": 25, "y": 60}]
+    cut.save()
+    html = anon.get(share + "?tour=1&lang=es").content.decode()
+    assert "Internal narration" not in html and "/hidden" not in html
+    slides = json.loads(re.search(r'<script id="slides" type="application/json">(.*?)</script>', html)[1])
+    assert len(slides) == 2 and slides[0]["text"] == SPANISH["lines"]["b1"]
+    assert slides[0]["x"] == 25 and slides[0]["y"] == 60 and slides[0]["image"] == still
+    assert b"".join(anon.get(still).streaming_content) == b"step image"
+    tour = ViewEvent.objects.get(kind="tour", version=cut)
+    for key in (regular.page_key, tour.page_key, tour.page_key):
+        assert anon.post(f"{share}/event?k=tour_end&page={key}").status_code == 204
+    stats = c.get(f"/api/v1/films/{film.public_id}/stats").json()
+    assert stats["tours"] == stats["toursFinished"] == stats["published"]["toursFinished"] == 1
+    assert stats["views"] == 2 and stats["plays"] == 0
+    resp = c.get(f"/api/v1/versions/{cut.pk}/guide.zip?lang=es")
+    with ZipFile(BytesIO(b"".join(resp.streaming_content))) as bundle:
+        offline = bundle.read("tour.html")
+        assert b"steps/tour-1.jpg" in offline and b"sendBeacon" not in offline and b"http://" not in offline
+        assert bundle.read("steps/tour-1.jpg") == b"step image"
+    Film.objects.filter(pk=film.pk).update(visibility="private")
+    assert anon.get(share + "?tour=1").status_code == 403
+    assert anon.get(still).status_code in (403, 404)
+    Film.objects.filter(pk=film.pk).update(deleted_at=timezone.now())
+    assert anon.get(still).status_code == 404

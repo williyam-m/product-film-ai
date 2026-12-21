@@ -290,7 +290,8 @@ class Toolbox:
 
     async def film_share(self, film_id: str, publish: bool = False) -> Result:
         out = await asyncio.to_thread(self._call, self.api.post, f"films/{film_id}/share", {"publish": publish})
-        return (f"Share link: {out['shareUrl']}\nEmbed: {out['embedUrl']}\nHTML:\n{out['embedHtml']}\nMarkdown:\n{out['markdown']}\n"
+        extras = "".join(f"{label}: {out[key]}\n" for label, key in (("Guide", "guideUrl"), ("Tour", "tourUrl")) if out.get(key))
+        return (f"{extras}Share link: {out['shareUrl']}\nEmbed: {out['embedUrl']}\nHTML:\n{out['embedHtml']}\nMarkdown:\n{out['markdown']}\n"
                 f"Visibility: {out['visibility']}"), None
 
     # ------------------------------------------------------------------ recording
