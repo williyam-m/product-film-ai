@@ -106,3 +106,26 @@ def test_job_refuses_a_repo_the_runner_does_not_have(tmp_path: Path):
     with pytest.raises(RuntimeError, match="does not have the repo"):
         run.repo()
     assert JobRun(_runner(tmp_path, "agent"), {"id": "j", "agent": "custom", "repo": str(tmp_path)}, None).repo() == tmp_path.resolve()
+
+
+def test_local_status_follows_this_recording_only(tmp_path, monkeypatch):
+    import asyncio
+
+    from pfa.tools import Toolbox
+
+    monkeypatch.delenv("PFA_REQUEST_ID", raising=False)
+    api = Api(Config(token=None))
+    bodies = []
+
+    def status(path, body):
+        bodies.append(body)
+        return {"state": "continuing", "id": "req_abc"}
+
+    monkeypatch.setattr(api, "post", status)
+    box = Toolbox(api)
+    for _ in range(2):
+        asyncio.run(box.film_status("continuing", repo_dir=str(tmp_path)))
+    assert [b["requestId"] for b in bodies] == [None, "req_abc"]
+    assert box._request_id(str(tmp_path.parent)) is None
+    monkeypatch.setenv("PFA_REQUEST_ID", "req_runner")
+    assert box._request_id(str(tmp_path)) == "req_runner"

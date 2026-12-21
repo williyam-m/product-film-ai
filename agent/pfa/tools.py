@@ -48,6 +48,10 @@ class Toolbox:
         self.api = api or Api()
         self.sm = SessionManager()
         self.uploaded: dict[str, dict] = {}
+        self.activity: dict[Path, str] = {}
+
+    def _request_id(self, repo_dir: str | None):
+        return os.environ.get("PFA_REQUEST_ID") or self.activity.get(Path(repo_dir or os.getcwd()).expanduser().resolve())
 
     # ------------------------------------------------------------------ helpers
     def _call(self, fn, *a, **kw):
@@ -112,8 +116,12 @@ class Toolbox:
         if self.api.configured and not offline:
             summary = {r["name"]: r["status"] for r in result["rows"]}
             try:
-                await asyncio.to_thread(self.api.post, "agent/status", {"state": "continuing", "check": summary,
-                                                                       **self._brand_params(None, repo_dir)})
+                out = await asyncio.to_thread(self.api.post, "agent/status", {
+                    "state": "continuing", "check": summary, "requestId": self._request_id(repo_dir),
+                    **self._brand_params(None, repo_dir),
+                })
+                if out.get("id"):
+                    self.activity[repo] = out["id"]
             except ApiError:
                 pass
         return check_mod.format_check(result), None
@@ -141,9 +149,11 @@ class Toolbox:
     async def film_status(self, state: str, reason: str | None = None, note: str | None = None,
                           request_id: str | None = None, agent: str | None = None, repo_dir: str | None = None) -> Result:
         body = {"state": state, "reason": reason or "", "note": note or "",
-                "requestId": request_id or os.environ.get("PFA_REQUEST_ID"), "agent": agent or "",
+                "requestId": request_id or self._request_id(repo_dir), "agent": agent or "",
                 **self._brand_params(None, repo_dir)}
         out = await asyncio.to_thread(self._call, self.api.post, "agent/status", body)
+        if out.get("id"):
+            self.activity[Path(repo_dir or os.getcwd()).expanduser().resolve()] = out["id"]
         return f"Status sent: {out['state']}{' (' + out['reason'] + ')' if out.get('reason') else ''}. Your person sees it on the Films page.", None
 
     async def film_features(self, without: str | None = None, search: str | None = None, limit: int = 10,
@@ -273,8 +283,9 @@ class Toolbox:
     # ------------------------------------------------------------------ recording
     async def film_start(self, args: dict) -> Result:
         args = dict(args)
-        if not args.get("requestId") and os.environ.get("PFA_REQUEST_ID"):
-            args["requestId"] = os.environ["PFA_REQUEST_ID"]  # set by `pfa runner` for the job it runs
+        # A tokenless local session must carry the check's request through to upload.
+        if not args.get("requestId") and (rid := self._request_id(args.get("repoDir"))):
+            args["requestId"] = rid
         try:
             sess, warnings = await self.sm.start(args)
         except SessionError as exc:
@@ -379,6 +390,8 @@ class Toolbox:
             raise ToolFailure("That is not the confirmation code of the last clean film_review. Run film_review again.")
         d = Path(r["dir"])
         out = await asyncio.to_thread(self._call, self.api.upload_take, d / "manifest.json", d / "footage.mp4", d / "poster.jpg")
+        rid = json.loads((d / "manifest.json").read_text()).get("request_id")
+        self.activity = {k: v for k, v in self.activity.items() if v != rid}
         self.uploaded[confirm] = out
         return await self._upload_status(confirm, wait_seconds, first=True)
 
