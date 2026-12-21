@@ -5,21 +5,28 @@ export function useLoad<T>(path: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const generation = useRef(0);
   const reload = useCallback(async () => {
+    const current = ++generation.current;
     if (!path) return;
     try {
-      setData(await api<T>(path));
+      const result = await api<T>(path);
+      if (current !== generation.current) return;
+      setData(result);
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      if (current === generation.current) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (current === generation.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ...deps]);
   useEffect(() => {
-    setLoading(true);
+    setLoading(!!path);
+    setError(null);
+    setData(null);
     void reload();
+    return () => { ++generation.current; };
   }, [reload]);
   return { data, error, loading, reload, setData };
 }
@@ -61,8 +68,6 @@ export async function copy(text: string): Promise<boolean> {
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    const ok = document.execCommand("copy");
-    ta.remove();
-    return ok;
+    try { return document.execCommand("copy"); } catch { return false; } finally { ta.remove(); }
   }
 }

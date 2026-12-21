@@ -1,17 +1,18 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { BookOpen, CalendarDays, Clapperboard, Layers, Menu, Palette, Plug, Settings, Terminal, X } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { api, chooseWorkspace } from "../api";
 import { useSession } from "../hooks";
 
 const NAV = [
-  { to: "/films", label: "Films" },
-  { to: "/features", label: "Features" },
-  { to: "/docs", label: "Docs" },
-  { to: "/planner", label: "Launch planner" },
-  { to: "/runners", label: "Runners" },
-  { to: "/brand", label: "Brand & look" },
-  { to: "/connect", label: "Connect your agent" },
-  { to: "/settings", label: "Settings" },
+  { to: "/films", label: "Films", icon: Clapperboard },
+  { to: "/features", label: "Features", icon: Layers },
+  { to: "/docs", label: "Docs", icon: BookOpen },
+  { to: "/planner", label: "Launch planner", icon: CalendarDays },
+  { to: "/runners", label: "Runners", icon: Terminal },
+  { to: "/brand", label: "Brand & look", icon: Palette },
+  { to: "/connect", label: "Connect your agent", icon: Plug },
+  { to: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function Brandmark() {
@@ -26,6 +27,7 @@ export function Brandmark() {
 export default function Shell({ children }: { children: ReactNode }) {
   const { me, brand, setBrandId, refresh } = useSession();
   const nav = useNavigate();
+  const [open, setOpen] = useState(false);
   const logout = async () => {
     await api("auth/logout", { method: "POST" });
     chooseWorkspace(null);
@@ -34,12 +36,17 @@ export default function Shell({ children }: { children: ReactNode }) {
   };
   return (
     <div className="shell">
-      <aside className="side">
-        <Brandmark />
+      <aside className={open ? "side expanded" : "side"}>
+        <div className="row between">
+          <Brandmark />
+          <button className="btn small mobile-nav" aria-label="Toggle navigation" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
         <nav aria-label="Main">
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? "active" : "")}>
-              {n.label}
+              <n.icon size={17} aria-hidden="true" /> {n.label}
             </NavLink>
           ))}
         </nav>
@@ -64,9 +71,9 @@ export default function Shell({ children }: { children: ReactNode }) {
               </select>
             </label>
           )}
-          {brand && <div>Brand: <b style={{ color: "var(--ink)" }}>{brand.name}</b></div>}
-          <div title={me?.email}>{me?.email}</div>
-                    {!me?.localMode && <button className="btn small" onClick={logout}>Sign out</button>}
+          {brand && <strong>{brand.name}</strong>}
+          <div title={me?.email}>{me?.localMode ? "Local workspace" : me?.email}</div>
+          {!me?.localMode && <button className="btn small" onClick={logout}>Sign out</button>}
         </div>
       </aside>
       {/* Keyed by workspace: switching remounts the page, so it loads the other workspace's data. */}

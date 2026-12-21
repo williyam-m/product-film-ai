@@ -8,6 +8,7 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+COPY docs/film/ /src/docs/film/
 RUN npm run build
 
 # ---- 2. The `pfa` agent wheel: install.sh hands it to coding agents' machines (and the server

@@ -121,6 +121,8 @@ export interface FilmSummary {
   brand: number;
   visibility: "private" | "unlisted" | "public";
   status: Status;
+  published: boolean;
+  comments_open?: number;
   progress: { status: string; progress: number; stage: string; error: string } | null;
   stale: boolean;
   poster_url: string | null;
