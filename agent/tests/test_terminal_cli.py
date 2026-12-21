@@ -411,3 +411,20 @@ def test_impact_can_pin_publication_to_a_reviewed_cut(fake, capsys):
     assert "https://example.org" in capsys.readouterr().out
     assert run("films", "publish", "film_abc", "v3", "--review", review) == 0
     assert api.calls[-1][2] == {"review": review}
+
+
+def test_record_brief_and_non_rendering_edit_check(fake, capsys):
+    report = {"duration": 18, "social": {"format": "9:16", "seconds": 12}, "payoff": "b2", "beats": [], "notes": []}
+    api = fake({("POST", "record/prompt"): {"prompt": "Record", "requestId": "req_1"},
+                ("POST", "films/film_abc/plan"): report})
+    assert run("record", "--profile", "launch", "--audience", "designers", "--seconds", "15", "--hook", "story",
+               "--format", "9:16", "--outcome", "review designs") == 0
+    assert api.calls[-1][2]["brief"] == {"profile": "launch", "audience": "designers", "seconds": 15, "hook": "story",
+                                         "format": "9:16", "outcome": "review designs"}
+    capsys.readouterr()
+    assert run("films", "edit", "film_abc", "--check", "--style", "progress=off", "--style", "social_format=9:16",
+               "--payoff", "b2", "--headline", "One review", "--json") == 0
+    assert json.loads(capsys.readouterr().out) == report
+    assert api.calls[-1][2] == {"edits": {"style": {"progress": False, "social_format": "9:16"},
+                                        "payoff": "b2", "headline": "One review"}}
+    assert not any(path.endswith("/versions") for _, path, _ in api.calls)

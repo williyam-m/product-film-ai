@@ -1,0 +1,45 @@
+.brief { padding:14px 16px; background:var(--cream); border:1px solid var(--line); border-radius:12px }
+.brief summary { cursor:pointer; font-weight:600 }
+.brief summary small { color:var(--muted); font-weight:400; margin-left:6px }
+.brief-fields { margin-top:16px }
+.brief-fields .muted { font-size:13px }
+.style-picker,.format-picker { display:grid; gap:8px; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.style-picker button,.format-picker button { display:grid; justify-items:center; align-content:center; gap:5px; padding:7px; border-radius:10px; background:white; border:1px solid var(--line-2); font-size:12px; font-weight:550; cursor:pointer }
+.style-picker button:enabled:hover,.format-picker button:enabled:hover { border-color:var(--orange) }
+.style-picker button[aria-pressed=true],.format-picker button[aria-pressed=true] { border-color:var(--orange); box-shadow:inset 0 0 0 1px var(--orange); background:var(--orange-soft); color:var(--orange-dark) }
+.style-picker span { position:relative; display:block; width:100%; aspect-ratio:1.7; border-radius:6px; background:#26232c; overflow:hidden }
+.style-picker svg { position:absolute; right:3px; bottom:3px; color:white; background:var(--orange-dark); padding:2px; border-radius:100% }
+.style-picker i { position:absolute; display:block; border-radius:3px }
+.style-picker .launch i:first-child { background:#ff8557; width:17%; height:6%; top:28%; left:10% }
+.style-picker .launch i:nth-child(2) { width:30%; height:8%; top:44%; left:10%; background:white; box-shadow:0 7px white }
+.style-picker .launch i:nth-child(3) { width:47%; height:68%; top:16%; left:46%; background:linear-gradient(135deg,#976ef6,#f0a9c5); box-shadow:inset 0 0 0 3px #ffffff40 }
+.style-picker .tutorial span { background:#e4f0eb }
+.style-picker .tutorial i:first-child { inset:12% 14% 20%; background:white; border-top:5px solid #75a997; box-shadow:0 2px 4px #1232 }
+.style-picker .tutorial i:nth-child(2) { width:22%; left:20%; top:36%; height:24%; background:#cde8da }
+.style-picker .tutorial i:nth-child(3) { width:48%; height:12%; bottom:12%; left:26%; background:#285645 }
+.style-picker .showcase span { background:linear-gradient(130deg,#ede6ff,#c2afff) }
+.style-picker .showcase i:first-child { inset:16% 20%; background:#5338a8; transform:rotate(-9deg) }
+.style-picker .showcase i:nth-child(2) { inset:19% 17% 12% 29%; background:white; transform:rotate(6deg) }
+.style-picker .showcase i:nth-child(3) { width:27%; left:41%; top:48%; height:14%; background:#9b83ec; transform:rotate(6deg) }
+.format-picker { margin:10px 0 2px }
+.format-picker i { height:24px; border:1.5px solid; border-radius:3px; background:var(--cream) }
+.format-picker small { color:var(--muted); font-variant-numeric:tabular-nums }
+.storyboard { border-top:1px solid var(--line); padding-top:18px; font-size:13px }
+.plan-summary,.plan-summary span,.storyboard button span,.social-preview h3 { display:flex; align-items:center; gap:7px }
+.plan-summary { gap:16px; font-weight:600; margin:12px 0; flex-wrap:wrap }
+.storyboard > div:not(.plan-summary) { border-left:3px solid var(--line); padding:6px 10px; margin-bottom:9px; background:var(--cream); border-radius:0 8px 8px 0 }
+.storyboard > div.in-clip:not(.plan-summary) { border-left-color:var(--orange) }
+.storyboard button { width:100%; background:transparent; border:0; display:block; text-align:left; cursor:pointer; padding:5px 0; overflow-wrap:anywhere }
+.storyboard button:hover { color:var(--orange-dark) }
+.storyboard button span { color:var(--muted); margin-bottom:3px; font-size:12px }
+.storyboard button svg:last-child { margin-left:auto }
+.storyboard div p { margin:6px 0; color:var(--amber) }
+.social-preview { width:min(520px,96vw); background:white; border:0; border-radius:16px; padding:18px; font-size:13px }
+.social-preview::backdrop { background:#0f1016b8 }
+.social-preview video { display:block; max-height:65dvh; width:auto; max-width:100%; margin:12px auto; border-radius:10px; background:#121318 }
+.social-preview h3 { margin:0 }
+@media(max-width:800px) {
+  .shell .editor .studio-tabs:has(button:nth-child(9)) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .shell .editor .studio-tabs:has(button:nth-child(9)) button { flex-direction:row }
+}
+@media(max-width:480px) { .brief .grid2 { grid-template-columns:minmax(0,1fr) } }

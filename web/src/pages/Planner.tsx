@@ -48,7 +48,7 @@ export default function Planner() {
       <div className="page-head">
         <div>
           <h1>Launch planner</h1>
-          <p>Your agent writes the posts (it knows the feature from the code). Each post carries the film's 4:5 social clip and goes out through your post webhook (Zapier, Make, n8n, Buffer…).</p>
+          <p>Your agent writes the posts (it knows the feature from the code). Each post carries the film's social clip and goes out through your post webhook (Zapier, Make, n8n, Buffer…).</p>
         </div>
         <button className="btn primary" onClick={scheduleAll}>Schedule all drafts with a time</button>
       </div>

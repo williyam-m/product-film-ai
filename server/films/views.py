@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes
@@ -287,6 +287,15 @@ def take_upload(request):
     )
 
 
+@api_view(["POST"])
+def film_plan(request, film_id: str):
+    from .planning import storyboard
+
+    _deny_capture(request)
+    require_publisher(request)
+    return Response(storyboard(_film(request, film_id), request.data.get("edits", {}), request.data.get("baseVersion")))
+
+
 @api_view(["GET", "POST"])
 def versions(request, film_id: str):
     film = _film(request, film_id)
@@ -374,7 +383,13 @@ def film_stats(request, film_id: str):
                        "reached": reach.get(seg["beat_id"], 0)}
                       for seg in live.timeline.get("segments", []) if seg["kind"] == "beat"],
         }
-    return Response({"views": totals.get("view", 0), "plays": plays, "completes": completes,
+    # Only compare cuts with recorded playback. No raw take data or draft-only cuts.
+    recent = (ev.filter(kind="play", version__isnull=False).order_by("-version_id")
+              .values_list("version_id", flat=True).distinct()[:8])
+    comparison = list(ev.filter(version_id__in=recent).values("version_id", number=F("version__number"))
+                      .annotate(plays=Count("pk", filter=Q(kind="play")), finishes=Count("pk", filter=Q(kind="complete")),
+                                clicks=Count("pk", filter=Q(kind="action"))).order_by("-version_id"))
+    return Response({"views": totals.get("view", 0), "plays": plays, "completes": completes, "comparison": comparison,
                      "completionRate": round(completes / plays, 3) if plays else None,
                      "embeds": views.filter(surface="embed").count(), "actions": totals.get("action", 0),
                      "tours": totals.get("tour", 0), "toursFinished": totals.get("tour_end", 0),
@@ -700,6 +715,13 @@ def _section_start(film: Film, section_id: str) -> float:
 
 
 # ------------------------------------------------------------------------------ prompts & status
+@api_view(["GET"])
+def direction_options(request):
+    from pfa.direction import FORMATS, HOOKS, PROFILES, TARGETS
+
+    return Response({"profiles": PROFILES, "hooks": HOOKS, "formats": FORMATS, "targets": TARGETS})
+
+
 @api_view(["POST"])
 def record_prompt(request):
     """The prompt a person pastes into their coding agent (mode: film | docs | missing)."""
@@ -714,7 +736,7 @@ def record_prompt(request):
         section_ids=services.id_list(request.data.get("docsSectionIds"), "docsSectionIds"),
         film=film,
         instructions=str(request.data.get("instructions") or ""),
-        own_login=bool(request.data.get("ownLogin")),
+        own_login=bool(request.data.get("ownLogin")), brief=request.data.get("brief"),
         mode=str(request.data.get("mode") or "film"),
     )
     return Response(out, status=201)

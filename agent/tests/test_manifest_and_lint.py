@@ -107,3 +107,20 @@ def test_a_learned_look_keeps_what_parses_and_drops_the_rest():
     assert look.heading_font == "DM Sans" and look.body_font is None
     assert look.heading_weight == 700 and look.radius == 6.2
     assert Look.model_validate({"radius": float("nan"), "heading_weight": 50}).is_empty()
+
+
+def test_review_covers_every_card_and_overlay():
+    from pfa.secrets import SecretScanner
+
+    value = "secret-from-local-env"
+    m = _manifest(title=value, kicker=value, cta={"label": value, "url": f"https://example.com/{value}"})
+    m.beats[1].callout = m.beats[0].chapter = value
+    findings = SecretScanner({"SECRET": value}).scan_many(m.review_text())
+    assert {f.where for f in findings} == {"title", "kicker", "action", "action link", "b2 callout", "b1 chapter"}
+    assert value not in str(findings)
+
+
+@pytest.mark.parametrize("extra", [{"fps": 0}, {"fps": 600}, {"viewport": {"width": 0, "height": 200}}])
+def test_invalid_render_dimensions_are_rejected(extra):
+    with pytest.raises(ValidationError):
+        _manifest(**extra)

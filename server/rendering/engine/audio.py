@@ -76,17 +76,26 @@ def music_bed(seconds: float, style: str = "calm", seed: int = 7, n: int | None 
     # Gentle low-pass (one-pole impulse response, FFT convolution) to keep it soft under a voice.
     a = 0.12
     kernel = (a * (1 - a) ** np.arange(256)).astype(np.float32)
-    size = 1 << int(np.ceil(np.log2(n + len(kernel))))
+    del left, right
+    # A single FFT of a long training film can consume gigabytes. Overlap-save retains
+    # the exact FIR history, even at the last short block.
+    size = 65536
+    history = len(kernel) - 1
     kf = np.fft.rfft(kernel, size)
     for ch in range(2):
-        bed[:, ch] = np.fft.irfft(np.fft.rfft(bed[:, ch], size) * kf, size)[:n]
+        previous = np.zeros(history, dtype=np.float32)
+        for start in range(0, n, size - history):
+            dest = bed[start:start + size - history, ch]
+            block = np.concatenate((previous, dest))
+            previous = block[-history:]
+            dest[:] = np.fft.irfft(np.fft.rfft(block, size) * kf, size)[history:history + len(dest)]
     peak = float(np.max(np.abs(bed))) or 1.0
-    bed = bed / peak * 0.125
+    bed *= 0.125 / peak
     # Fade in and out.
     fi, fo = int(1.2 * SR), int(2.0 * SR)
     bed[:fi] *= np.linspace(0, 1, min(fi, n))[:, None]
     bed[-fo:] *= np.linspace(1, 0, min(fo, n))[:, None]
-    return bed.astype(np.float32)
+    return bed
 
 
 def click_sound(seed: int = 1) -> np.ndarray:
@@ -144,7 +153,12 @@ def duck_envelope(voice: np.ndarray, depth: float = 0.28, attack: float = 0.08, 
     for i, tv in enumerate(target):
         cur += (tv - cur) * (a_k if tv < cur else r_k)
         g[i] = cur
-    return np.interp(np.arange(len(voice)), np.arange(frames) * hop, g).astype(np.float32)
+    result = np.empty_like(voice, dtype=np.float32)
+    for start in range(0, len(voice), hop * 1000):
+        dest = result[start:start + hop * 1000]
+        curve = g[start // hop:start // hop + 1001]
+        dest[:] = np.interp(np.arange(len(dest)), np.arange(len(curve)) * hop, curve)
+    return result
 
 
 def mix(
@@ -156,6 +170,7 @@ def mix(
     music_volume: float = 0.16,
     click_sounds: bool = True,
     key_sounds: bool = True,
+    accents: tuple[float, ...] = (),
 ) -> np.ndarray:
     n = int(duration * SR) + SR // 10
     voice = np.zeros(n, dtype=np.float32)
@@ -169,12 +184,22 @@ def mix(
     if key_sounds:
         for i, t in enumerate(keys):
             _add(fx, int(t * SR), key_sound(i % 12))
-    bed = music_bed(n / SR, music_style, n=n)
-    gain = duck_envelope(voice) * (music_volume / 0.16)
-    out = np.zeros((n, 2), dtype=np.float32)
-    out += bed[:n] * gain[:, None]
-    out[:, 0] += voice * 0.98 + fx * 0.8
-    out[:, 1] += voice * 0.98 + fx * 0.8
+    if music_style != "none" and music_volume:
+        # A short rising interval on the reveal, synthesized with a soft attack.
+        for at in accents:
+            ts = np.arange(int(SR * 0.55)) / SR
+            env = (1 - np.exp(-ts * 150)) * np.exp(-ts * 14)
+            for delay, note in [(0, 72), (0.09, 79)]:
+                _add(fx, int((at + delay) * SR), np.sin(2 * np.pi * _midi(note) * ts) * env, music_volume * 0.65)
+        out = music_bed(n / SR, music_style, n=n)
+        out *= (duck_envelope(voice) * (music_volume / 0.16))[:, None]
+    else:
+        out = np.zeros((n, 2), dtype=np.float32)
+    voice *= 0.98
+    fx *= 0.8
+    voice += fx
+    del fx
+    out += voice[:, None]
     peak = float(np.max(np.abs(out))) if len(out) else 0.0
     if peak > 0.98:
         out *= 0.98 / peak

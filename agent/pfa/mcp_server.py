@@ -17,6 +17,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__
+from .direction import brief_prompt
 from .recorder.base import Step, Target
 from .tools import Result, Toolbox, ToolFailure
 
@@ -406,7 +407,8 @@ async def film_whoami() -> Content:
 # Claude Code shows these as /mcp__product-film-ai__<name>, VS Code Copilot as /mcp.product-film-ai.<name>.
 @server.prompt(name="record_film", title="Record a product film",
                description="Record a narrated film of a feature (default: what you just built).")
-def record_film_prompt(feature: str = "") -> str:
+def record_film_prompt(feature: str = "", audience: str = "", outcome: str = "", hook: str = "", profile: str = "") -> str:
+    brief = {"audience": audience, "outcome": outcome, "hook": hook, "profile": profile}
     what = f"the feature: {feature}" if feature.strip() else "the feature we just built in this repo"
     return (
         f"Use product-film-ai to record a narrated product film of {what}.\n"
@@ -416,6 +418,7 @@ def record_film_prompt(feature: str = "") -> str:
         "with the feature id and watchPaths for the code it covers.\n"
         "4. One film_beat per narrated line (4 to 10 lines, outcome first, one payoff), film_review, film_upload, film_finish.\n"
         "5. film_app_note_save with how you started the app."
+        + brief_prompt({key: v for key, v in brief.items() if v})
     )
 
 

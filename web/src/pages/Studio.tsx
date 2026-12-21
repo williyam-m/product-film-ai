@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ChartNoAxesColumn, ChevronLeft, Clapperboard, FileText, History, Languages, MessageSquare, Mic, Palette, Redo2, RotateCw, Share2, Undo2 } from "lucide-react";
+import { ChartNoAxesColumn, ChevronLeft, Compass, Clapperboard, FileText, History, Languages, MessageSquare, Mic, Palette, Redo2, RotateCw, Share2, Undo2 } from "lucide-react";
+import { ClipPreview, DirectionPanel } from "../components/Direction";
 import { SharePanel, StatsPanel, VersionsPanel } from "../components/StudioInsights";
 import { useDraft } from "../useDraft";
 import { api, ApiError, downloadGuide, fmtTime, MUSIC, VOICES, type BeatEdit, type Comment, type Edits, type Film, type FilmStyle, type Segment, type Version } from "../api";
@@ -11,7 +12,7 @@ import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { useInterval, useLoad, useSession } from "../hooks";
 
-type Tab = "languages" | "script" | "look" | "comments" | "booth" | "share" | "versions" | "stats";
+type Tab = "direct" | "languages" | "script" | "look" | "comments" | "booth" | "share" | "versions" | "stats";
 
 function rel(url: string | null): string | undefined {
   if (!url) return undefined;
@@ -39,7 +40,7 @@ export default function Studio() {
 }
 
 const tabs = [
-  ["script", FileText], ["look", Palette], ["booth", Mic], ["languages", Languages], ["comments", MessageSquare],
+  ["script", FileText], ["direct", Compass], ["look", Palette], ["booth", Mic], ["languages", Languages], ["comments", MessageSquare],
   ["versions", History], ["share", Share2], ["stats", ChartNoAxesColumn],
 ] as const;
 
@@ -49,7 +50,8 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   const brand = me?.brands.find(b => b.id === f.brand);
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(tabs.find(([id]) => id === params.get("tab"))?.[0] ?? "script");
+  const canEdit = me?.role !== "viewer";
+  const [tab, setTab] = useState<Tab>(tabs.find(([id]) => (canEdit || id !== "direct" && id !== "booth") && id === params.get("tab"))?.[0] ?? "script");
   const draft = useDraft(storageKey);
   const { edits, setEdits, dirty } = draft;
   const [t, setT] = useState(0);
@@ -67,7 +69,6 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   const shown = viewing ?? (latest?.status === "ready" ? latest : live ?? latest);
   const rendering = latest?.status === "queued" || latest?.status === "rendering";
   const busy = pending || rendering;
-  const canEdit = me?.role !== "viewer";
   const older = !!viewing && viewing.id !== latest?.id;
   const locked = older || !canEdit || busy;
   const segments: Segment[] = shown?.timeline?.segments ?? [];
@@ -76,7 +77,12 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   const take = f.latest_take;
   const baseEdits = latest?.edits ?? {};
   const cta = edits.cta !== undefined ? edits.cta : baseEdits.cta;
-  const style: Partial<FilmStyle> = { ...(brand?.style ?? {}), ...(latest?.style ?? {}), ...(baseEdits.style ?? {}), ...(edits.style ?? {}) };
+  const style: Partial<FilmStyle> = { ...(brand?.style ?? latest?.style ?? {}), ...(baseEdits.style ?? {}), ...(edits.style ?? {}) };
+  const setStyle = (patch: Partial<FilmStyle>) => setEdits({ ...edits, style: { ...edits.style, ...patch } });
+  const requested = edits.payoff === undefined ? baseEdits.payoff : edits.payoff;
+  const visible = take?.beats.filter(b => !(edits.beats?.[b.id]?.hidden ?? baseEdits.beats?.[b.id]?.hidden)) ?? [];
+  const payoff = visible.find(b => b.id === requested)?.id ?? visible.find(b => b.payoff)?.id;
+  const silent = Object.entries(shown?.timeline?.voices ?? {}).filter(([, engine]) => engine === "silent").map(([id]) => id);
   const title = edits.title ?? baseEdits.title ?? take?.title ?? f.title;
 
   const seek = (s: number, play = true) => {
@@ -162,7 +168,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
         <div className="progress"><div style={{ width: latest.progress * 100 + "%" }} /></div>
       </div>}
       <div className="tabs studio-tabs" aria-label="Studio tools">
-        {tabs.filter(([key]) => canEdit || key !== "booth").map(([key, Icon]) => (
+        {tabs.filter(([key]) => canEdit || (key !== "booth" && key !== "direct")).map(([key, Icon]) => (
           <button key={key} aria-pressed={tab === key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
             <Icon size={16} />{key[0].toUpperCase() + key.slice(1)}
           </button>
@@ -239,7 +245,10 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
             <span className="muted mono">{fmtTime(t)} / {fmtTime(duration)}</span>
             {older && <button className="btn small" onClick={() => watch(null)}>Back to latest</button>}
           </div>
+          {silent.length > 0 && shown?.style.voice !== "none" &&
+            <div className="notice" role="status">No narrator audio for {silent.join(", ")}. Check the voice engine or record in Booth.</div>}
           <div className="row wrap downloads">
+            {shown?.social_url && <ClipPreview cut={shown} src={rel(shown.social_url)!} pause={() => video.current?.pause()} />}
             {downloads.map(([label, url]) => url && <a key={label} className="btn small" href={rel(url)} download
               onClick={label === "Guide ZIP" ? e => void downloadGuide(e, toast) : undefined}>{label}</a>)}
           </div>
@@ -260,9 +269,14 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
         </div>
 
         <div className="inspector">
-          {older && (tab === "script" || tab === "look" || tab === "booth") && <div className="notice">
+          {older && (tab === "script" || tab === "direct" || tab === "look" || tab === "booth") && <div className="notice">
             Editing is paused. The settings below belong to the latest take.
           </div>}
+          {tab === "direct" && take && canEdit && <DirectionPanel film={f} edits={edits} setEdits={setEdits}
+            style={style} title={title} onChange={setStyle} locked={locked} onEdit={id => {
+              setTab("script");
+              requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="Line ${id}"]`)?.focus());
+            }} />}
           {tab === "script" && take && (
             <fieldset className="stack" disabled={locked}>
               <h3>Script · Take {take.number}</h3>
@@ -291,7 +305,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                     <div className="meta">
                       <span className="mono">{b.id}</span>
                       {seg && <button className="btn small ghost" onClick={() => seek(seg.out_start)}>{fmtTime(seg.out_start)}</button>}
-                      {b.payoff && <span className="pill rendering">payoff</span>}
+                      {payoff === b.id && <span className="pill rendering">payoff</span>}
                       <span>{b.steps.map((s) => s.intent || s.action).join(" → ") || "hold"}</span>
                     </div>
                     <textarea className="textarea" maxLength={400} aria-label={`Line ${b.id}`} value={be.say ?? b.say} onChange={(e) => setBeat(b.id, { say: e.target.value })} />
@@ -302,7 +316,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                     <div className="row wrap" style={{ gap: 14 }}>
                       <input className="input" style={{ maxWidth: 170 }} aria-label={`Chapter ${b.id}`} maxLength={120} placeholder="Chapter" value={be.chapter ?? b.chapter ?? ""} onChange={(e) => setBeat(b.id, { chapter: e.target.value })} />
                       <label className="check"><input type="checkbox" checked={(be.zoom ?? style.zoom ?? "auto") === "auto"} onChange={(e) => setBeat(b.id, { zoom: e.target.checked ? "auto" : "off" })} />Zoom</label>
-                      <label className="check"><input type="checkbox" checked={be.highlight ?? b.payoff} onChange={(e) => setBeat(b.id, { highlight: e.target.checked })} />Highlight</label>
+                      <label className="check"><input type="checkbox" checked={be.highlight ?? (payoff === b.id)} onChange={(e) => setBeat(b.id, { highlight: e.target.checked })} />Highlight</label>
                       <label className="check"><input type="checkbox" checked={!!be.hidden} onChange={(e) => setBeat(b.id, { hidden: e.target.checked })} />Cut</label>
                     </div>
                   </div>
@@ -310,7 +324,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
               })}
             </fieldset>
           )}
-          {tab === "look" && <fieldset disabled={locked}><LookPanel style={style} kind={take?.kind ?? f.kind} onChange={(patch) => setEdits({ ...edits, style: { ...(edits.style ?? {}), ...patch } })} /></fieldset>}
+          {tab === "look" && <fieldset disabled={locked}><LookPanel style={style} kind={take?.kind ?? f.kind} onChange={setStyle} /></fieldset>}
           {tab === "languages" && (shown?.status === "ready" ?
             <LanguagesPanel key={shown.id} film={f} cut={shown} seek={seek} active={activeSeg?.beat_id} preview={captionPreview} /> :
             <p>Finish rendering a cut to translate it.</p>)}
@@ -331,7 +345,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
           setReview(null);
           void refresh();
         }} />}
-      {rerecord && <RecordDialog film={f.id} featureIds={f.features.map((x) => x.id)} docsSectionIds={f.docs_sections.map((s) => s.id)} title={f.title} onClose={() => setRerecord(false)} />}
+      {rerecord && <RecordDialog film={f.id} brandId={f.brand} featureIds={f.features.map((x) => x.id)} docsSectionIds={f.docs_sections.map((s) => s.id)} title={f.title} onClose={() => setRerecord(false)} />}
       {canEdit && <div style={{ marginTop: 40 }}>
         <button className="btn small danger" onClick={async () => { if (confirm("Move this film to Trash? Its share link and embeds stop playing.")) { await api(`films/${filmId}`, { method: "DELETE" }); nav("/films"); } }}>
           Move to Trash

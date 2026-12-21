@@ -14,30 +14,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from .fonts import font, key_text
+from .graphics import Reveal, fit, progress
 from .motion import Layout, Plan
 from .style import RGB, BrandLook, mix, on_color
-from .timeline import TITLE_SECONDS, Timeline
+from .timeline import Timeline
 
 BILINEAR = Image.Resampling.BILINEAR
 LANCZOS = Image.Resampling.LANCZOS
-
-
-def _wrap(text: str, f, max_w: float, max_lines: int = 3) -> list[str]:
-    words = text.split()
-    lines: list[str] = []
-    cur = ""
-    for w in words:
-        cand = (cur + " " + w).strip()
-        if f.getlength(cand) <= max_w or not cur:
-            cur = cand
-        else:
-            lines.append(cur)
-            cur = w
-    if cur:
-        lines.append(cur)
-    if len(lines) > max_lines:
-        lines = lines[: max_lines - 1] + [" ".join(lines[max_lines - 1 :])]
-    return lines
 
 
 def _ease_out(x: float) -> float:
@@ -117,7 +100,7 @@ def _lock_icon(d: ImageDraw.ImageDraw, x: float, y: float, s: float, color: RGB)
 
 
 def build_static(A: Assets, url_path: str | None) -> Image.Image:
-    key = url_path or ""
+    key = "window:" + (url_path or "")
     if key in A.statics:
         return A.statics[key]
     L = A.layout
@@ -179,15 +162,26 @@ def build_static(A: Assets, url_path: str | None) -> Image.Image:
             host = A.display_host or "localhost"
             path = url_path if url_path and url_path != "/" else ""
             text = host + path
-            while f.getlength(text) > pill_w - ph * 1.6 and len(text) > 8:
-                text = text[:-2]
+            limit = pill_w - ph * 1.6
+            if f.getlength(text) > limit:
+                lo, hi = 0, len(text)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if f.getlength(text[:mid] + "…") <= limit:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                text = text[:lo] + "…"
             tw = f.getlength(text) + fsize * 1.2
             tx = L.win_x + L.win_w / 2 - tw / 2
             _lock_icon(d, tx, cy - fsize * 0.5, fsize * 0.85, (120, 116, 104))
             hx = tx + fsize * 1.2
-            d.text((hx, cy - fsize * 0.62), host, font=f, fill=(40, 38, 32))
+            d.text((hx, cy - fsize * 0.62), text[:len(host)], font=f, fill=(40, 38, 32))
             if path:
                 d.text((hx + f.getlength(host), cy - fsize * 0.62), text[len(host):], font=f, fill=(138, 133, 117))
+    # Keep the background and the current window, even on long multi-page recordings.
+    if len(A.statics) > 1:
+        A.statics = {"__bg__": base}
     A.statics[key] = img
     return img
 
@@ -233,8 +227,9 @@ def caption_image(A: Assets, text: str) -> Image.Image:
     if text in A.caption_cache:
         return A.caption_cache[text]
     u = A.u
-    f = font("sans-semibold", int(38 * u))
-    lines = _wrap(text, f, A.out[0] * 0.66, 2)
+    phrase = A.look.style.get("caption_mode") == "phrase"
+    f, lines, _ = fit(text, "sans-bold" if phrase else "sans-semibold", (48 if phrase else 38) * u,
+                      A.out[0] * 0.72, 144 * u, 2)
     asc, desc = f.getmetrics()
     lh = (asc + desc) * 1.12
     w = int(max(f.getlength(ln) for ln in lines) + 56 * u)
@@ -286,8 +281,8 @@ def callout_image(A: Assets, text: str) -> Image.Image:
     if text in A.callout_cache:
         return A.callout_cache[text]
     u = A.u
-    f = font("sans-semibold", int(30 * u))
-    img = _pill(text, f, A.look.primary, on_color(A.look.primary), 22 * u, 12 * u, radius=_corner(A.look, f, 12 * u, u))
+    f, lines, _ = fit(text, "sans-semibold", 30 * u, A.out[0] - 108 * u, 50 * u, 1)
+    img = _pill(lines[0], f, A.look.primary, on_color(A.look.primary), 22 * u, 12 * u, radius=_corner(A.look, f, 12 * u, u))
     A.callout_cache[text] = img
     return img
 
@@ -296,8 +291,8 @@ def chapter_image(A: Assets, text: str) -> Image.Image:
     if text in A.chapter_cache:
         return A.chapter_cache[text]
     u = A.u
-    f = font("sans-semibold", int(24 * u))
-    label = text.upper()
+    f, lines, _ = fit(text.upper(), "sans-semibold", 24 * u, A.out[0] * 0.75, 48 * u, 1)
+    label = lines[0]
     img = _pill(label, f, A.look.overlay, (255, 255, 255), 18 * u, 9 * u, alpha=225)
     d = ImageDraw.Draw(img)
     d.ellipse([7 * u, img.height / 2 - 4 * u, 15 * u, img.height / 2 + 4 * u], fill=A.look.primary)
@@ -339,12 +334,13 @@ def build_cards(A: Assets) -> None:
     if logo:
         layers.append((logo, (int((W - logo.width) / 2), int(y - logo.height - 40 * u)), 0.0))
     elif A.app_name:
-        f = font("sans-bold", int(34 * u))
-        im = _pill(A.app_name, f, look.primary, on_color(look.primary), 20 * u, 10 * u, radius=_corner(look, f, 10 * u, u))
+        f, lines, _ = fit(A.app_name, "sans-bold", 34 * u, W * 0.8, 58 * u, 1)
+        im = _pill(lines[0], f, look.primary, on_color(look.primary), 20 * u, 10 * u, radius=_corner(look, f, 10 * u, u))
         layers.append((im, (int((W - im.width) / 2), int(y - im.height - 40 * u)), 0.0))
     if A.kicker:
-        f = font("sans-bold", int(26 * u))
         txt = A.kicker.upper()
+        f, lines, _ = fit(txt, "sans-bold", 26 * u, W * 0.88 - len(txt) * 2.5 * u, 40 * u, 1)
+        txt = lines[0]
         tw = f.getlength(txt) + len(txt) * 2.5 * u
         im = Image.new("RGBA", (int(tw + 4), int(40 * u)), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
@@ -354,8 +350,7 @@ def build_cards(A: Assets) -> None:
             x += f.getlength(ch) + 2.5 * u
         layers.append((im, (int((W - im.width) / 2), int(y)), 0.12))
         y += 58 * u
-    f = font("serif", int(92 * u))
-    lines = _wrap(A.title, f, W * 0.78, 3)
+    f, lines, _ = fit(A.title, "serif", 92 * u, W * 0.78, H * 0.345, 3)
     asc, desc = f.getmetrics()
     lh = (asc + desc) * 1.02
     im = Image.new("RGBA", (W, int(lh * len(lines) + 20 * u)), (0, 0, 0, 0))
@@ -365,8 +360,7 @@ def build_cards(A: Assets) -> None:
     layers.append((im, (0, int(y)), 0.22))
     y += im.height + 18 * u
     if A.subtitle:
-        f2 = font("sans", int(36 * u))
-        sl = _wrap(A.subtitle, f2, W * 0.62, 2)
+        f2, sl, _ = fit(A.subtitle, "sans", 36 * u, W * 0.75, H * 0.155, 3)
         a2, d2 = f2.getmetrics()
         im = Image.new("RGBA", (W, int((a2 + d2) * 1.25 * len(sl) + 10)), (0, 0, 0, 0))
         dd = ImageDraw.Draw(im)
@@ -382,19 +376,21 @@ def build_cards(A: Assets) -> None:
         end.append((logo, (int((W - logo.width) / 2), int(y)), 0.0))
         y += logo.height + 44 * u
     name = A.app_name or look.name
-    f = font("serif", int(76 * u))
+    f, lines, _ = fit(name, "serif", 76 * u, W * 0.9, 110 * u, 1)
+    name = lines[0]
     im = Image.new("RGBA", (W, int(110 * u)), (0, 0, 0, 0))
     ImageDraw.Draw(im).text(((W - f.getlength(name)) / 2, 0), name, font=f, fill=fg)
     end.append((im, (0, int(y)), 0.08))
     y += 128 * u
     if A.cta_label:
-        fb = font("sans-semibold", int(36 * u))
-        btn = _pill(A.cta_label, fb, look.primary, on_color(look.primary), 40 * u, 20 * u, radius=_corner(look, fb, 20 * u, u))
+        fb, lines, _ = fit(A.cta_label, "sans-semibold", 36 * u, W * 0.82, 60 * u, 1)
+        btn = _pill(lines[0], fb, look.primary, on_color(look.primary), 40 * u, 20 * u, radius=_corner(look, fb, 20 * u, u))
         end.append((btn, (int((W - btn.width) / 2), int(y)), 0.2))
         y += btn.height + 26 * u
     if A.cta_url:
-        fu = font("sans", int(30 * u))
         disp = A.cta_url.removeprefix("https://").rstrip("/")
+        fu, lines, _ = fit(disp, "sans", 30 * u, W * 0.8, 50 * u, 1)
+        disp = lines[0]
         im = Image.new("RGBA", (W, int(50 * u)), (0, 0, 0, 0))
         ImageDraw.Draw(im).text(((W - fu.getlength(disp)) / 2, 0), disp, font=fu, fill=muted)
         end.append((im, (0, int(y)), 0.3))
@@ -439,6 +435,11 @@ class Compositor:
             ImageDraw.Draw(m).ellipse([0, 0, bubble_size * 4 - 1, bubble_size * 4 - 1], fill=255)
             self._bubble_mask = m.resize((bubble_size, bubble_size), LANCZOS)
         self.cursor = cursor_image(int(34 * A.u))
+        beats = tl.beats()
+        self.start = beats[0].out_start
+        self.span = beats[-1].out_end - self.start
+        self.boundaries = [(b.out_start - self.start) / self.span for b in beats[1:]]
+        self.reveal: Reveal | None = None
         build_cards(A)
 
     def _to_out(self, cam: tuple[float, float, float], x_css: float, y_css: float) -> tuple[float, float]:
@@ -447,7 +448,7 @@ class Compositor:
         px, py = self.A.layout.css_to_canvas(x_css, y_css)
         return ((px - (cx - W / (2 * s))) * s, (py - (cy - H / (2 * s))) * s)
 
-    def beat_frame(self, i: int, footage: Image.Image, seg, *, still=None) -> Image.Image:
+    def beat_frame(self, i: int, footage: Image.Image, seg, *, still=None, social=None) -> Image.Image:
         A = self.A
         L = A.layout
         W, H = A.out
@@ -484,9 +485,9 @@ class Compositor:
         # and translated text outside the image, so avoid baking video overlays into it.
         if still is not None:
             still(frame)
-        return self._overlays(frame, i, cam, seg)
+        return self._overlays(frame, i, cam, seg, social)
 
-    def _overlays(self, frame: Image.Image, i: int, cam, seg) -> Image.Image:
+    def _overlays(self, frame: Image.Image, i: int, cam, seg, social) -> Image.Image:
         A = self.A
         u = A.u
         t = i / self.fps
@@ -502,6 +503,9 @@ class Compositor:
                 x0, y0 = self._to_out(cam, box["x"] - 6, box["y"] - 6)
                 x1, y1 = self._to_out(cam, box["x"] + box["w"] + 6, box["y"] + box["h"] + 6)
                 col = A.look.primary
+                if A.look.style.get("spotlight") and x1 > 0 and y1 > 0 and x0 < W and y0 < H:
+                    d.rectangle((0, 0, W, H), fill=(*A.look.overlay, round(120 * k)))
+                    d.rounded_rectangle((x0, y0, x1, y1), radius=10 * u, fill=(0, 0, 0, 0))
                 for g in range(3):
                     pad = (3 - g) * 4 * u
                     d.rounded_rectangle([x0 - pad, y0 - pad, x1 + pad, y1 + pad], radius=12 * u + pad,
@@ -553,15 +557,9 @@ class Compositor:
                 im = chapter_image(A, seg.chapter)
                 canvas.alpha_composite(_alpha(im, k), (int(36 * u), int(26 * u)))
 
-        cap_y = H - 40 * u
-        if self.burn:
-            for c in self.tl.captions:
-                if c.start <= t < c.end:
-                    im = caption_image(A, c.text)
-                    k = min(1.0, (t - c.start) / 0.12)
-                    cap_y = H - im.height - 34 * u
-                    canvas.alpha_composite(_alpha(im, k), (int((W - im.width) / 2), int(cap_y)))
-                    break
+        cue = next((c for c in self.tl.captions if c.start <= t < c.end), None) if self.burn else None
+        caption = caption_image(A, cue.text) if cue else None
+        cap_y = H - caption.height - 34 * u if caption else H - 40 * u
         for t0, t1, text in self.plan.keycaps:
             if t0 <= t <= t1:
                 k = _ease_out((t - t0) / 0.15) * min(1.0, (t1 - t) / 0.2)
@@ -580,16 +578,25 @@ class Compositor:
                 bx, by = int(W - n - 40 * u), int(H - n - 40 * u)
                 canvas.alpha_composite(ring, (bx - int(5 * u), by - int(5 * u)))
                 canvas.paste(im, (bx, by), self._bubble_mask)
+        # The social canvas sets captions at its own scale, outside the product image.
+        if social:
+            social(canvas.convert("RGB"))
+        if caption and cue:
+            k = _ease_out((t - cue.start) / 0.12)
+            lift = (1 - k) * 18 * u if A.look.style.get("caption_mode") == "phrase" else 0
+            canvas.alpha_composite(_alpha(caption, 0.7 + 0.3 * k), (int((W - caption.width) / 2), round(cap_y + lift)))
+        if A.look.style.get("progress"):
+            progress(canvas, (t + 1 / self.fps - self.start) / self.span, self.boundaries, A.look.primary, H - 1, round(7 * u))
         return canvas.convert("RGB")
 
     def card_frame(self, i: int, seg, neighbour: Image.Image | None) -> Image.Image:
         t = i / self.fps
         local = t - seg.out_start
         if seg.kind == "title":
-            img = render_card(self.A, self.A.title_layers, local)
+            img = self.reveal.frame(local / seg.duration) if self.reveal else render_card(self.A, self.A.title_layers, local)
             fade = 0.4
-            if neighbour is not None and local > TITLE_SECONDS - fade:
-                k = (local - (TITLE_SECONDS - fade)) / fade
+            if neighbour is not None and local > seg.duration - fade:
+                k = (local - (seg.duration - fade)) / fade
                 img = Image.blend(img, neighbour, _ease_out(k))
             return img
         img = render_card(self.A, self.A.end_layers, local - 0.25)

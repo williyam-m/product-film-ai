@@ -305,6 +305,7 @@ class RecordRequest(models.Model):
     docs_sections = models.ManyToManyField(DocsSection, blank=True)
     token = models.ForeignKey(ApiToken, null=True, blank=True, on_delete=models.SET_NULL)
     instructions = models.TextField(blank=True)
+    brief = models.JSONField(default=dict, blank=True)
     PROMPT, RUNNER, AUTO, GITHUB = "prompt", "runner", "auto", "github"
     source = models.CharField(max_length=10, default=PROMPT, help_text="prompt | runner | auto (auto-refresh) | github")
     pull_request = models.JSONField(default=dict, blank=True, help_text="{number, title, url, mergeCommit, repo, body}")

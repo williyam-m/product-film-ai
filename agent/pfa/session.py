@@ -334,23 +334,12 @@ class SessionManager:
         payoff = next((b for b in beats if b.payoff), beats[-1])
         await asyncio.to_thread(_extract_frame, footage, max(0.0, payoff.footage_end - 0.1), poster)
 
-        # Secret scan: every line, caption, step value and the text on screen.
-        items: list[tuple[str, str]] = []
-        for b in beats:
-            items.append((f"{b.id} narration", b.say + "\n" + (b.caption or "")))
-            items.append((f"{b.id} screen", b.screen_text))
-            for s in b.steps:
-                items.append((f"{b.id} step {s.index}", s.intent or ""))
-        findings = [f.as_dict() for f in sess.scanner.scan_many(items)]
-
         # Repo unchanged? (The .pfa folder is ours: review pages and notes.)
         now = gitutil.status_lines(sess.repo_dir)
         changed = sorted(line for line in now - sess.git_start if ".pfa/" not in line)
 
         blocked, hosts = sess.recorder.guard_stats
         checks = [
-            Check(name="Secret scan", status="fail" if findings else "ok",
-                  detail=f"{len(findings)} finding(s)" if findings else "No secrets or env values on screen or in the lines."),
             Check(name="Safety check", status="ok" if sess.check_ran else "warn",
                   detail="film_check ran before the take." if sess.check_ran else "film_check did not run first."),
             Check(name="Outbound guard", status="ok",
@@ -400,6 +389,9 @@ class SessionManager:
         except Exception as exc:
             raise SessionError(f"The take does not form a valid manifest: {exc}")
 
+        findings = [f.as_dict() for f in sess.scanner.scan_many(manifest.review_text())]
+        manifest.checks.insert(0, Check(name="Secret scan", status="fail" if findings else "ok",
+                                        detail=f"{len(findings)} finding(s)" if findings else "No secrets found in the reviewed text."))
         blocking: list[str] = []
         if findings:
             blocking.append("the secret scan found something that looks like a secret")

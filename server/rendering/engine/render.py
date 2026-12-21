@@ -16,6 +16,8 @@ import json
 import math
 import subprocess
 import sys
+import tempfile
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +28,8 @@ from pfa.manifest import Manifest
 from . import audio as audio_mod
 from . import motion, timeline
 from .compositor import Assets, Compositor
-from .fonts import font_path, use_brand_fonts
+from .fonts import use_brand_fonts
+from .graphics import Reveal, Social
 from .media import SR, FrameReader, MediaError, ffmpeg, has_video_stream, read_small_frames, write_wav
 from .style import BrandLook
 from .tts import Narrator, booth_line
@@ -134,6 +137,8 @@ def make_plan(work: Path, parallelism: int = 4) -> dict:
         "out_size": list(out_size),
         "chunks": chunks,
     }
+    plan["timeline"]["social"] = tl.social(fps, style)
+    plan["timeline"]["voices"] = voices.get("engines", {})
     plan["timeline"]["tour"] = motion.tour_stops(m, tl, layout, mp)
     (work / "plan.json").write_text(json.dumps(plan))
     (work / "out").mkdir(exist_ok=True)
@@ -175,7 +180,7 @@ def _assets(spec: dict, m: Manifest, L: motion.Layout, out_size: tuple[int, int]
         out=out_size,
         frame=effective_frame(m, style),
         display_host=_display_host(m, look.name),
-        title=((spec.get("edits") or {}).get("title") or m.title),
+        title=((spec.get("edits") or {}).get("headline") or "").strip() or (spec.get("edits") or {}).get("title") or m.title,
         kicker=((spec.get("edits") or {}).get("kicker", m.kicker) or ""),
         subtitle=((spec.get("edits") or {}).get("subtitle", m.subtitle) or ""),
         cta_label=cta["label"] if cta else "",
@@ -189,20 +194,65 @@ def _assets(spec: dict, m: Manifest, L: motion.Layout, out_size: tuple[int, int]
 def _probe_footage(path: Path) -> tuple[int, int]:
     from .media import probe_video_size
 
-    return probe_video_size(path)
+    width, height = probe_video_size(path)
+    # Keep high-density captures usable while bounding each decoded RGB buffer.
+    scale = min(1, (4096 * 2304 / (width * height)) ** 0.5)
+    return max(1, round(width * scale)), max(1, round(height * scale))
 
 
-def _bubbles(spec: dict, tl: timeline.Timeline, fps: int, size: int) -> dict[str, list[bytes]]:
+def _bubbles(spec: dict, tl: timeline.Timeline, fps: int, size: int, a: int, b: int) -> dict[str, list[bytes]]:
     out: dict[str, list[bytes]] = {}
     for seg in tl.beats():
+        if seg.out_end * fps <= a or seg.out_start * fps >= b:
+            continue
         take = (spec.get("booth") or {}).get(seg.beat_id)
         if take and take.get("camera") and Path(take["path"]).exists() and has_video_stream(Path(take["path"])):
             frames = read_small_frames(Path(take["path"]), fps, size, seg.duration)
             if frames:
                 # line up with the voice lead-in
-                lead = int(timeline.VOICE_LEAD * fps)
+                lead = round((seg.voice_start - seg.out_start) * fps)
                 out[seg.beat_id] = [frames[0]] * lead + frames
     return out
+
+
+@contextmanager
+def _encoder(path: Path, size: tuple[int, int], fps: int, *, social=False):
+    """Stream frames to a bounded x264 encoder. Never leave a partial chunk on failure."""
+    tmp = path.with_suffix(".part.mp4")
+    with tempfile.TemporaryFile() as errors:
+        enc = subprocess.Popen(
+            [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+             "-s", f"{size[0]}x{size[1]}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
+             "-preset", "veryfast" if social else "medium", "-crf", "19" if social else "18",
+             "-threads", "2" if social else "4", "-pix_fmt", "yuv420p", "-g", str(fps * 2),
+             "-vf", "scale=out_color_matrix=bt709", "-colorspace", "bt709", "-color_primaries", "bt709",
+             "-color_trc", "bt709", str(tmp)],
+            stdin=subprocess.PIPE, stderr=errors,
+        )
+        try:
+            try:
+                yield enc.stdin
+                enc.stdin.close()
+            except BrokenPipeError:
+                enc.wait()
+                errors.seek(0)
+                raise RenderError(f"Encoding {path.name} stopped: {errors.read()[-400:].decode(errors='replace')}")
+            if enc.wait():
+                errors.seek(0)
+                raise RenderError(f"Encoding {path.name} failed: {errors.read()[-400:].decode(errors='replace')}")
+            tmp.replace(path)
+        finally:
+            if enc.poll() is None:
+                enc.kill()
+                enc.wait()
+            if not enc.stdin.closed:
+                with suppress(BrokenPipeError):
+                    enc.stdin.close()
+            tmp.unlink(missing_ok=True)
+
+
+def _clip_overlaps(clip, a, b):
+    return clip["first"] < b and a < clip["end"]
 
 
 def render_chunk(work: Path, k: int) -> Path:
@@ -216,34 +266,24 @@ def render_chunk(work: Path, k: int) -> Path:
     A = _assets(spec, m, L, out_size, fsize)
     style = _style(spec)
     bubble = int(230 * out_size[0] / 1920)
-    comp = Compositor(A, tl, mp, fps, bool(style.get("burn_captions", True)), _bubbles(spec, tl, fps, bubble), bubble)
-
-    def footage_index(seg, t: float) -> int:
-        return max(0, int(round(seg.footage_time(t) * fps)))
+    comp = Compositor(A, tl, mp, fps, bool(style.get("burn_captions", True)), _bubbles(spec, tl, fps, bubble, a, b), bubble)
+    if style.get("opening") == "result" and tl.segments[0].kind == "title" and a < tl.segments[0].out_end * fps:
+        result = tl.payoff()
+        idx = result.source_frame(result.out_end, fps)
+        raw = _single_frame(footage, _seek_time(idx, fps), fsize)
+        comp.reveal = Reveal(A, Image.frombytes("RGB", fsize, raw))
 
     # Footage indexes in this chunk are non-decreasing: seek once, read forward.
     first_idx = None
     for i in range(a, b):
         seg = tl.at(i / fps)
         if seg.kind == "beat":
-            first_idx = footage_index(seg, i / fps)
+            first_idx = seg.source_frame(i / fps, fps)
             break
-    reader = None
-    if first_idx is not None:
-        reader = _SeekReader(footage, fps, fsize, first_idx)
-
     chunk_dir = work / "chunks"
     chunk_dir.mkdir(exist_ok=True)
     out = chunk_dir / f"{k:04d}.mp4"
-    tmp = chunk_dir / f"{k:04d}.part.mp4"
-    W, H = out_size
-    enc = subprocess.Popen(
-        [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-         "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "19",
-         "-pix_fmt", "yuv420p", "-r", str(fps), "-movflags", "+faststart", str(tmp)],
-        stdin=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    clip = plan["timeline"]["social"]
     edge_cache: dict[str, Image.Image] = {}
     # Capture outcomes for guides and controls for tours without a second decode.
     guide_frames = {
@@ -260,26 +300,39 @@ def render_chunk(work: Path, k: int) -> Path:
         if i in tour_frames:
             shot.save(chunk_dir / f"tour-{tour_frames[i]}.jpg", "JPEG", quality=88)
 
-    try:
+    with ExitStack() as stack:
+        if first_idx is not None:
+            reader = _SeekReader(footage, fps, fsize, first_idx)
+            stack.callback(reader.close)
+        master = stack.enter_context(_encoder(out, out_size, fps))
+        if _clip_overlaps(clip, a, b):
+            social = Social(A, tl, clip)
+            feed = stack.enter_context(_encoder(chunk_dir / f"social-{k:04d}.mp4", (clip["width"], clip["height"]), fps, social=True))
+
+        by_id = {beat.id: beat for beat in m.beats}
+
+        def feed_frame(frame):
+            feed.write(social.frame(i, frame, source, seg, by_id[seg.beat_id], L).tobytes())
+
         for i in range(a, b):
             t = i / fps
             seg = tl.at(t)
             if seg.kind == "beat":
-                fr = reader.get(footage_index(seg, t))
+                fr = reader.get(seg.source_frame(t, fps))
                 still = save_still if i in guide_frames or i in tour_frames else None
-                img = comp.beat_frame(i, Image.frombytes("RGB", fsize, fr), seg, still=still)
+                send = feed_frame if clip["first"] <= i < clip["end"] else None
+                source = Image.frombytes("RGB", fsize, fr)
+                img = comp.beat_frame(i, source, seg, still=still, social=send)
             else:
                 img = comp.card_frame(i, seg, _edge_frame(work, spec, tl, comp, seg, fps, fsize, edge_cache))
-            enc.stdin.write(img.tobytes())
-        enc.stdin.close()
-    finally:
-        if reader:
-            reader.close()
-    err = enc.stderr.read().decode(errors="ignore")
-    if enc.wait() != 0:
-        raise RenderError(f"Encoding chunk {k} failed: {err[-300:]}")
-    tmp.replace(out)
+            master.write(img.tobytes())
     return out
+
+
+def _seek_time(index: int, fps: int) -> float:
+    # Seek between the previous and desired presentation timestamps. Rounding 2/30 up
+    # to .0667 otherwise drops frame 2 and can show a hidden step on the hold.
+    return max(0.0, (index - 0.125) / fps)
 
 
 class _SeekReader:
@@ -291,7 +344,7 @@ class _SeekReader:
         self.reader.fps = fps
         self.reader.frame_bytes = size[0] * size[1] * 3
         self.reader.proc = subprocess.Popen(
-            [ffmpeg(), "-hide_banner", "-loglevel", "error", "-ss", f"{start / fps:.4f}", "-i", str(path),
+            [ffmpeg(), "-hide_banner", "-loglevel", "error", "-ss", f"{_seek_time(start, fps):.6f}", "-i", str(path),
              "-vf", f"fps={fps},scale={size[0]}:{size[1]}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
             stdout=subprocess.PIPE,
         )
@@ -315,15 +368,18 @@ class _SeekReader:
 def _last_frame(path: Path, size: tuple[int, int]) -> bytes:
     """The footage's last frame, read from its final seconds (``-sseof``), whatever its length."""
     need = size[0] * size[1] * 3
+    # Retain at most two RGB frames even with 4K sources.
     for tail in (1.0, 3.0):
-        res = subprocess.run(
+        with subprocess.Popen(
             [ffmpeg(), "-hide_banner", "-loglevel", "error", "-sseof", f"-{tail}", "-i", str(path),
              "-vf", f"scale={size[0]}:{size[1]}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-            capture_output=True,
-        )
-        if res.returncode == 0 and len(res.stdout) >= need:
-            n = len(res.stdout) // need
-            return res.stdout[(n - 1) * need : n * need]
+            stdout=subprocess.PIPE,
+        ) as proc:
+            last = None
+            while len(frame := proc.stdout.read(need)) == need:
+                last = frame
+            if proc.wait() == 0 and last:
+                return last
     return _single_frame(path, 0.0, size)
 
 
@@ -354,7 +410,7 @@ def _edge_frame(work, spec, tl, comp: Compositor, seg, fps, fsize, cache) -> Ima
         i = max(0, int(nb.out_end * fps) - 1)
     key = f"{seg.kind}:{i}"
     if key not in cache:
-        ft = nb.footage_time(i / fps)
+        ft = _seek_time(nb.source_frame(i / fps, fps), fps)
         raw = _single_frame(Path(spec["footage"]), ft, fsize)
         cache[key] = comp.beat_frame(min(i, len(comp.plan.camera) - 1), Image.frombytes("RGB", fsize, raw), nb)
     return cache[key]
@@ -380,6 +436,7 @@ def build_audio(work: Path) -> Path:
         music_volume=float(style.get("music_volume", 0.16)),
         click_sounds=bool(style.get("click_sounds", True)),
         key_sounds=bool(style.get("key_sounds", True)),
+        accents=(0.05, tl.payoff().out_start) if style.get("opening") == "result" and style.get("title_card", True) else (),
     )
     out = work / "soundtrack.wav"
     write_wav(out, mixed, SR)
@@ -392,29 +449,21 @@ def finalize(work: Path) -> dict:
     out_dir = work / "out"
     out_dir.mkdir(exist_ok=True)
     chunks = [work / "chunks" / f"{k:04d}.mp4" for k in range(len(plan["chunks"]))]
-    missing = [c.name for c in chunks if not c.exists()]
-    if missing:
-        raise RenderError(f"Missing chunks: {', '.join(missing)}")
-    lst = work / "chunks.txt"
-    lst.write_text("".join(f"file '{c.resolve().as_posix()}'\n" for c in chunks))
-    silent = work / "video.mp4"
-    _run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
-          "-c", "copy", str(silent)], "concat")
     wav = build_audio(work)
     film = out_dir / "film.mp4"
-    _run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(silent), "-i", str(wav),
-          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
-          "-movflags", "+faststart", str(film)], "mux")
+    _mux(work, chunks, wav, film)
 
     # Poster: the payoff moment.
     beats = tl.beats()
-    payoff = next((b for b in beats if b.payoff), beats[-1])
+    payoff = tl.payoff()
     poster = out_dir / "poster.jpg"
     _run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, payoff.out_end - 0.3):.3f}",
           "-i", str(film), "-frames:v", "1", "-q:v", "2", str(poster)], "poster")
 
     social = out_dir / "social.mp4"
-    _social_clip(film, social, tl, spec)
+    clip = plan["timeline"]["social"]
+    parts = [work / "chunks" / f"social-{k:04d}.mp4" for k, (a, b) in enumerate(plan["chunks"]) if _clip_overlaps(clip, a, b)]
+    _mux(work, parts, wav, social, clip=clip)
     gif = out_dir / "preview.gif"
     _preview_gif(film, gif, tl)
     return {
@@ -437,36 +486,23 @@ def _run(cmd: list[str], what: str) -> None:
         raise RenderError(f"ffmpeg {what} failed: {res.stderr[-400:]}")
 
 
-def _social_clip(film: Path, out: Path, tl: timeline.Timeline, spec: dict) -> None:
-    """A 4:5 clip of at most 30 s: the walkthrough up to the payoff, with the title on top."""
-    beats = tl.beats()
-    start = beats[0].out_start
-    payoff = next((b for b in beats if b.payoff), beats[-1])
-    end = min(payoff.out_end + 0.4, start + 30.0, tl.duration)
-    if end - start < 3:
-        end = min(tl.duration, start + 30.0)
-    look = BrandLook.from_dict({**(spec.get("brand") or {}), "style": _style(spec)})
-    bg = "0x{:02x}{:02x}{:02x}".format(*look.card_bg)
-    fg = "0x{:02x}{:02x}{:02x}".format(*look.card_text)
-    use_brand_fonts((spec.get("brand") or {}).get("font_files"))
-
-    title = ((spec.get("edits") or {}).get("title") or spec["manifest"]["title"])[:60]
-    title = title.replace("\\", "").replace(":", "\\:").replace("'", "\u2019").replace("%", "\\%")
-    fontfile = font_path("serif").replace("\\", "/").replace(":", "\\:").replace("'", "")
-    dur = end - start
-    vf = (
-        f"scale=1080:-2,pad=1080:1350:0:(oh-ih)/2+60:color={bg},"
-        f"drawtext=fontfile='{fontfile}':text='{title}':fontcolor={fg}:fontsize=54:x=(w-text_w)/2:y=150,"
-        f"fade=t=out:st={max(0.0, dur - 0.5):.2f}:d=0.5"
-    )
-    res = subprocess.run(
-        [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(film),
-         "-vf", vf, "-af", f"afade=t=out:st={max(0.0, dur - 0.6):.2f}:d=0.6", "-c:v", "libx264", "-preset", "veryfast",
-         "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)],
-        capture_output=True, text=True,
-    )
-    if res.returncode != 0:
-        out.unlink(missing_ok=True)
+def _mux(work, chunks, wav, out, *, clip=None):
+    """Join closed GOP chunks losslessly and encode the original PCM mix only once."""
+    missing = [c.name for c in chunks if not c.is_file() or not c.stat().st_size]
+    if not chunks or missing:
+        raise RenderError(f"Missing {out.stem} chunks: {', '.join(missing)}")
+    lst = work / f"{out.stem}.txt"
+    # Relative names are worker-generated and independent of spaces/quotes in the storage path.
+    lst.write_text("".join(f"file 'chunks/{c.name}'\n" for c in chunks))
+    audio = []
+    if clip:
+        start = clip["first"] / clip["fps"]
+        duration = (clip["end"] - clip["first"]) / clip["fps"]
+        audio = ["-af", f"atrim=start={start}:duration={duration},asetpts=PTS-STARTPTS,"
+                 f"afade=t=in:d=0.045,afade=t=out:st={max(0, duration - 0.18)}:d=0.18"]
+    _run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-i", str(lst), "-i", str(wav),
+          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", *audio, "-c:a", "aac", "-b:a", "192k",
+          "-shortest", "-movflags", "+faststart", str(out)], out.stem)
 
 
 def _preview_gif(film: Path, out: Path, tl: timeline.Timeline) -> None:

@@ -100,7 +100,7 @@ def released(version: Version, code: str):
     return version.languages.filter(code=code).values_list("published", flat=True).first()
 
 
-def subtitle_text(version, content=None, *, srt=False, player=False):
+def subtitle_text(version, content=None, *, srt=False, player=False, social=False):
     """Write timed plain text. Keep markup out of the cue parser, including strings like <Enter>."""
     def stamp(seconds):
         total, millis = divmod(round(seconds * 1000), 1000)
@@ -114,6 +114,8 @@ def subtitle_text(version, content=None, *, srt=False, player=False):
                 yield cue["start"], cue["end"], cue["text"]
             return
         for row in lines(version, content):
+            if clip and row["id"] not in clip["beats"]:
+                continue  # Rounding to the next frame can otherwise include a sliver of the next step.
             # Split long translated captions, weighting their time by character count.
             text = " ".join(row["text"].split())
             start, duration = row["start"], row["end"] - row["start"]
@@ -130,6 +132,15 @@ def subtitle_text(version, content=None, *, srt=False, player=False):
     # Keep switchable subtitles clear of the original captions baked into the lower edge.
     position = " line:8%" if player and not srt and version.style.get("burn_captions", True) else ""
     parts = [] if srt else ["WEBVTT", ""]
-    for n, (start, end, text) in enumerate(cues(), 1):
+    clip = version.timeline["social"] if social else None
+    n = 0
+    for start, end, text in cues():
+        if clip:
+            origin = clip["first"] / clip["fps"]
+            start = max(0, start - origin)
+            end = min(end, clip["end"] / clip["fps"]) - origin
+            if round(end * 1000) <= round(start * 1000):
+                continue
+        n += 1
         parts.extend((str(n), f"{stamp(start)} --> {stamp(end)}{position}", escape(" ".join(text.split()), quote=False), ""))
     return "\n".join(parts) + "\n"

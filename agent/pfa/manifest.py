@@ -57,7 +57,7 @@ class StepEvent(_Model):
     t_act: float | None = Field(None, description="When the click/keypress itself happened.")
     box: Box | None = None
     point: tuple[float, float] | None = None
-    key_display: str | None = Field(None, description="Key cap text for press steps, e.g. '⌘ K'.")
+    key_display: str | None = Field(None, max_length=100, description="Key cap text for press steps, e.g. '⌘ K'.")
     keystrokes: list[float] = Field(default_factory=list, description="Times of key presses.")
 
 
@@ -70,11 +70,11 @@ class Beat(_Model):
     say: str = Field(max_length=MAX_LINE_CHARS)
     caption: str | None = Field(None, max_length=MAX_LINE_CHARS)
     payoff: bool = False
-    chapter: str | None = None
+    chapter: str | None = Field(None, max_length=240)
     docs_section: str | None = None
     callout: str | None = Field(None, max_length=120)
     focus: Box | None = None
-    url_path: str | None = None
+    url_path: str | None = Field(None, max_length=4096)
     footage_start: float = Field(ge=0)
     footage_end: float = Field(ge=0)
     steps: list[StepEvent] = Field(default_factory=list, max_length=MAX_STEPS_PER_BEAT)
@@ -161,8 +161,8 @@ class Look(_Model):
 
 
 class Viewport(_Model):
-    width: int = 1440
-    height: int = 900
+    width: int = Field(1440, ge=1, le=16384)
+    height: int = Field(900, ge=1, le=16384)
 
 
 class Check(_Model):
@@ -191,11 +191,11 @@ class Manifest(_Model):
     kicker: str | None = Field(None, max_length=60)
     subtitle: str | None = Field(None, max_length=160)
     cta: Cta | None = None
-    app_name: str | None = None
-    display_host: str | None = Field(None, description="Host shown in the browser frame's address bar.")
+    app_name: str | None = Field(None, max_length=200)
+    display_host: str | None = Field(None, max_length=500, description="Host shown in the browser frame's address bar.")
     viewport: Viewport = Field(default_factory=Viewport)
     look: Look | None = Field(None, description="The product's look, read from the live app.")
-    fps: int = 30
+    fps: int = Field(30, ge=1, le=60)
     beats: list[Beat] = Field(min_length=1, max_length=MAX_BEATS)
 
     @field_validator("beats")
@@ -224,6 +224,24 @@ class Manifest(_Model):
     @property
     def footage_duration(self) -> float:
         return sum(b.footage_duration for b in self.beats)
+
+    def review_text(self) -> list[tuple[str, str]]:
+        """All text shown or spoken, including card and overlay copy."""
+        items = [
+            ("title", self.title), ("subtitle", self.subtitle), ("kicker", self.kicker),
+            ("app name", self.app_name), ("display host", self.display_host),
+        ]
+        if self.cta:
+            items.extend([("action", self.cta.label), ("action link", self.cta.url)])
+        for beat in self.beats:
+            items.extend([
+                (f"{beat.id} narration", beat.say), (f"{beat.id} caption", beat.caption),
+                (f"{beat.id} chapter", beat.chapter), (f"{beat.id} callout", beat.callout),
+                (f"{beat.id} screen", beat.screen_text), (f"{beat.id} address", beat.url_path),
+            ])
+            for step in beat.steps:
+                items.extend([(f"{beat.id} step {step.index}", step.intent), (f"{beat.id} key", step.key_display)])
+        return [(where, text) for where, text in items if text]
 
     def canonical_json(self) -> str:
         """JSON used for the confirmation code: everything except the code itself.

@@ -18,6 +18,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, Val
 
 from accounts.models import ApiToken, Brand, Membership
 from accounts.services import brand_for, brands_for, normalize_remote
+from pfa.direction import FORMATS, brief_prompt, brief_style, validate_brief
 from pfa.manifest import MAX_DURATION_S, Manifest
 from pfa.secrets import SecretScanner
 from pfa_server import parsers
@@ -27,12 +28,17 @@ from . import impact
 from .models import DocsSection, Feature, Film, RecordRequest, Runner, RunnerJob, Take, Version
 
 EDITABLE_BEAT_KEYS = {"say", "caption", "hidden", "callout", "zoom", "highlight", "chapter"}
-EDITABLE_TOP_KEYS = {"title", "kicker", "subtitle", "cta", "beats", "style", "unbooth"}
+EDITABLE_TOP_KEYS = {"title", "kicker", "subtitle", "headline", "payoff", "cta", "beats", "style", "unbooth"}
 STYLE_KEYS = {
+    "opening", "pace", "progress", "spotlight", "caption_mode", "social_format",
     "voice", "music", "music_volume", "burn_captions", "zoom", "zoom_strength", "cursor",
     "click_sounds", "key_sounds", "title_card", "end_card", "background", "frame", "quality",
 }
 STYLE_CHOICES = {
+    "opening": {"title", "result"},
+    "pace": {"standard", "brisk", "guided"},
+    "caption_mode": {"classic", "phrase"},
+    "social_format": set(FORMATS),
     "music": {"calm", "upbeat", "focus", "none"},
     "zoom": {"auto", "off"},
     "background": {"brand", "light", "dark"},
@@ -110,12 +116,18 @@ def ingest_take(request, manifest_file, footage, poster, brand_hint=None) -> tup
         raise ValidationError({"footage": "The footage does not match the reviewed take."})
     if manifest.footage_duration > MAX_DURATION_S + 1:
         raise ValidationError({"manifest": "A take is at most 10 minutes."})
+    last = 0
+    for beat in manifest.beats:
+        if max(beat.footage_start, beat.footage_end) > MAX_DURATION_S + 1:
+            raise ValidationError({"manifest": "Beat is outside the ten-minute take.", "code": "invalid_footage_range"})
+        start, end = round(beat.footage_start * manifest.fps), round(beat.footage_end * manifest.fps)
+        if start < last or start >= end:
+            raise ValidationError({"manifest": "Each beat must contain at least one frame in order within the take.",
+                                   "code": "invalid_footage_range"})
+        last = end
     # Defence in depth: scan the lines and screen text again on the server.
     scanner = SecretScanner()
-    items = []
-    for b in manifest.beats:
-        items += [(f"{b.id} narration", b.say + "\n" + (b.caption or "")), (f"{b.id} screen", b.screen_text)]
-    findings = scanner.scan_many(items)
+    findings = scanner.scan_many(manifest.review_text())
     if findings:
         raise ValidationError(
             {"manifest": "The take contains something that looks like a secret: "
@@ -191,7 +203,8 @@ def ingest_take(request, manifest_file, footage, poster, brand_hint=None) -> tup
         and not (req and req.auto_publish)
     )
     number = Version.objects.filter(take__film=film).count() + 1
-    version = Version.objects.create(take=take, number=number, edits={}, awaiting_publish=awaiting, created_by=request.user)
+    direction = brief_style(req.brief) if req and req.brief else {}
+    version = Version.objects.create(take=take, number=number, edits={"style": direction} if direction else {}, awaiting_publish=awaiting, created_by=request.user)
     if req:
         if req.film_id is None:
             req.film = film
@@ -230,7 +243,7 @@ def validate_style_values(style: dict, field: str = "style") -> None:
                 raise ValidationError({field: f"style.{key} is a number"})
             if not lo <= v <= hi:
                 raise ValidationError({field: f"style.{key} is between {lo} and {hi}"})
-    for key in ("burn_captions", "cursor", "click_sounds", "key_sounds", "title_card", "end_card"):
+    for key in ("progress", "spotlight", "burn_captions", "cursor", "click_sounds", "key_sounds", "title_card", "end_card"):
         if key in style and not isinstance(style[key], bool):
             raise ValidationError({field: f"style.{key} is true or false"})
     if "voice" in style and not (isinstance(style["voice"], str) and 0 < len(style["voice"]) <= 60):
@@ -244,6 +257,9 @@ def validate_edits(edits: dict, take: Take) -> dict:
     if unknown:
         raise ValidationError({"edits": f"Unknown keys: {', '.join(sorted(unknown))}"})
     beat_ids = {b["id"] for b in take.manifest["beats"]}
+    payoff = edits.get("payoff")
+    if payoff is not None and (not isinstance(payoff, str) or payoff not in beat_ids):
+        raise ValidationError({"edits": "Choose a payoff beat from this take or null to reset."})
     beats = edits.get("beats", {})
     if not isinstance(beats, dict):
         raise ValidationError({"edits": "beats must be an object keyed by beat id"})
@@ -272,7 +288,7 @@ def validate_edits(edits: dict, take: Take) -> dict:
     validate_style_values(style, "edits")
     if "title" in edits and (not isinstance(edits["title"], str) or not edits["title"].strip() or len(edits["title"]) > 120):
         raise ValidationError({"edits": "title must be 1-120 characters"})
-    for key, limit in (("kicker", 60), ("subtitle", 160)):
+    for key, limit in (("kicker", 60), ("subtitle", 160), ("headline", 90)):
         if key in edits and (not isinstance(edits[key], str) or len(edits[key]) > limit):
             raise ValidationError({"edits": f"{key} must be text up to {limit} characters"})
     unbooth = edits.get("unbooth", [])
@@ -298,9 +314,7 @@ def validate_edits(edits: dict, take: Take) -> dict:
     return edits
 
 
-@transaction.atomic
-def new_version(request, film: Film, edits: dict, *, draft: bool = False, base_version: int | None = None) -> Version:
-    film = Film.objects.select_for_update().get(pk=film.pk)
+def prepare_edits(film: Film, edits: dict, base_version: int | None) -> tuple[Take, Version | None, dict]:
     if film.deleted_at:
         raise NotFound("Film not found.")
     take = film.latest_take
@@ -311,9 +325,7 @@ def new_version(request, film: Film, edits: dict, *, draft: bool = False, base_v
         raise ValidationError({"detail": "The last version is still rendering.", "code": "still_rendering"})
     if base_version is not None and (type(base_version) is not int or not latest or base_version != latest.id):
         raise ValidationError({"detail": "Another cut was created. Reload the film before editing.", "code": "version_changed"})
-    if not isinstance(draft, bool):
-        raise ValidationError({"draft": "must be true or false"})
-    base = Version.objects.filter(take=take).order_by("-id").first()
+    base = latest if latest and latest.take_id == take.id else None
     merged = dict(base.edits) if base else {}
     validate_edits(edits, take)
     if edits:
@@ -329,6 +341,16 @@ def new_version(request, film: Film, edits: dict, *, draft: bool = False, base_v
                 merged[k] = v
     # A patch can hide the last remaining beat of a previous edit.
     validate_edits(merged, take)
+    return take, base, merged
+
+
+@transaction.atomic
+def new_version(request, film: Film, edits: dict, *, draft: bool = False, base_version: int | None = None) -> Version:
+    film = Film.objects.select_for_update().get(pk=film.pk)
+    if not isinstance(draft, bool):
+        raise ValidationError({"draft": "must be true or false"})
+    take, base, merged = prepare_edits(film, edits, base_version)
+    latest = base or film.latest_version
     waiting = draft or bool(base and base.awaiting_publish)
     v = Version.objects.create(take=take, number=(latest.number if latest else 0) + 1, edits=merged,
                                awaiting_publish=waiting, created_by=request.user)
@@ -383,13 +405,13 @@ def id_list(value, field: str, limit: int = 100) -> list[str]:
 
 def create_request(request, brand: Brand, *, feature_ids=None, section_ids=None, film: Film | None = None,
                    instructions: str = "", source: str = RecordRequest.PROMPT, pull_request: dict | None = None,
-                   auto_publish: bool = False) -> RecordRequest:
+                   auto_publish: bool = False, brief=None) -> RecordRequest:
     """A Record request: what to film, for which brand, and how the take should be published."""
     feature_ids = id_list(feature_ids, "featureIds")
     section_ids = id_list(section_ids, "docsSectionIds")
     req = RecordRequest.objects.create(
         brand=brand, film=film, instructions=(instructions or "")[:2000], created_by=request.user if request else None,
-        source=source, pull_request=pull_request or {}, auto_publish=auto_publish,
+        source=source, pull_request=pull_request or {}, auto_publish=auto_publish, brief=brief or {},
     )
     if feature_ids:
         req.features.set(Feature.objects.filter(brand=brand, public_id__in=feature_ids))
@@ -500,6 +522,7 @@ def prompt_text(req: RecordRequest, raw_token: str | None, mode: str = "film", u
     if unattended:
         body += "\nYou are running unattended on a runner machine. Keep going without asking; stop only when blocked.\n"
     body += f"\nRequest id: {req.public_id} (pass requestId to film_start and film_status)."
+    body += brief_prompt(req.brief)
     if req.instructions.strip():
         body += f"\n\nNotes from the team: {req.instructions.strip()}"
     return body
@@ -525,12 +548,18 @@ def issue_prompt(req: RecordRequest, *, own_login: bool = False, mode: str = "fi
 
 
 def record_prompt(request, brand: Brand, *, feature_ids=None, section_ids=None, film: Film | None = None,
-                  instructions: str = "", own_login: bool = False, mode: str = "film") -> dict:
+                  instructions: str = "", own_login: bool = False, mode: str = "film", brief=None) -> dict:
     """The prompt a person pastes into their coding agent. It carries a capture token scoped to the brand."""
     if mode not in PROMPT_MODES:
         raise ValidationError({"mode": ", ".join(PROMPT_MODES)})
+    try:
+        direction = validate_brief({} if brief is None else brief)
+    except ValueError as exc:
+        raise ValidationError({"brief": str(exc), "code": "invalid_brief"})
+    if film and film.brand_id != brand.id:
+        raise ValidationError({"film": "Choose the brand this film belongs to."})
     req = create_request(request, brand, feature_ids=feature_ids, section_ids=section_ids, film=film,
-                         instructions=instructions)
+                         instructions=instructions, brief=direction)
     return issue_prompt(req, own_login=own_login, mode=mode, user=request.user)
 
 

@@ -6,6 +6,7 @@ the renderer and the tests all agree on the same plan.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import asdict, dataclass, field
 
@@ -16,6 +17,9 @@ TITLE_SECONDS = 3.0
 END_SECONDS = 3.6
 VOICE_LEAD = 0.35
 VOICE_TAIL = 0.5
+# Lead, tail, minimum beat duration. Never shorten speech or discard an interaction.
+PACING = {"standard": (VOICE_LEAD, VOICE_TAIL, 1.2), "brisk": (0.15, 0.25, 1.0), "guided": (0.45, 0.95, 1.8)}
+SOCIAL_HEIGHTS = {"4:5": 1350, "9:16": 1920, "1:1": 1080}
 CAPTION_MAX_CHARS = 64
 
 
@@ -50,6 +54,12 @@ class Segment:
     def duration(self) -> float:
         return self.out_end - self.out_start
 
+    def source_frame(self, t_out: float, fps: int) -> int:
+        """Beat endpoints are exclusive and rounded to milliseconds in the take."""
+        first = round(self.footage_start * fps)
+        last = max(first, round(self.footage_end * fps) - 1)
+        return min(last, max(first, round(self.footage_time(t_out) * fps)))
+
     def footage_time(self, t_out: float) -> float:
         """Footage time shown at output time ``t_out`` (holds the last frame when the line runs long)."""
         local = t_out - self.out_start
@@ -65,6 +75,26 @@ class Timeline:
 
     def beats(self) -> list[Segment]:
         return [s for s in self.segments if s.kind == "beat"]
+
+    def payoff(self) -> Segment:
+        beats = self.beats()
+        return next((b for b in beats if b.payoff), beats[-1])
+
+    def social(self, fps: int, style: dict) -> dict:
+        """Contiguous, whole beats ending at the result. Only split an oversized result itself."""
+        result = self.payoff()
+        end = math.ceil(result.out_end * fps)
+        floor = end - 30 * fps
+        beats = self.beats()
+        start = next((math.ceil(b.out_start * fps) for b in beats
+                      if b.out_start <= result.out_start and math.ceil(b.out_start * fps) >= floor), floor)
+        shape = style.get("social_format", "4:5")
+        return {
+            "format": shape, "width": 1080, "height": SOCIAL_HEIGHTS[shape],
+            "first": start, "end": end, "fps": fps, "seconds": round((end - start) / fps, 3),
+            "partial": start > math.ceil(result.out_start * fps),
+            "beats": [b.beat_id for b in beats if math.ceil(b.out_end * fps) > start and b.out_start <= result.out_start],
+        }
 
     def at(self, t: float) -> Segment:
         for s in self.segments:
@@ -114,11 +144,12 @@ def chunk_caption(text: str, max_chars: int = CAPTION_MAX_CHARS) -> list[str]:
     text = re.sub(r"\s+", " ", text.strip())
     if len(text) <= max_chars:
         return [text] if text else []
+    # Bound long identifiers too. Each cue must fit the same canvas as ordinary words.
     parts = re.split(r"(?<=[.!?;:,])\s+", text)
     chunks: list[str] = []
     cur = ""
     for part in parts:
-        words = part.split(" ")
+        words = [word[i:i + max_chars] for word in part.split(" ") for i in range(0, len(word), max_chars)]
         for w in words:
             cand = (cur + " " + w).strip()
             if len(cand) > max_chars and cur:
@@ -146,6 +177,36 @@ def chunk_caption(text: str, max_chars: int = CAPTION_MAX_CHARS) -> list[str]:
     return chunks
 
 
+def phrase_caption(text: str) -> list[str]:
+    """Balance adjacent phrases, favoring punctuation and keeping articles with their nouns."""
+    width = 30
+    words = [word[i:i + width] for word in text.split() for i in range(0, len(word), width)]
+    # For each start, keep the lowest-cost suffix. At most 15 words can fit in a cue.
+    cost = [0] * (len(words) + 1)
+    ends = [0] * len(words)
+    for i in reversed(range(len(words))):
+        length = -1
+        for j in range(i, len(words)):
+            word = words[j]
+            length += 1 + len(word)
+            if length > width:
+                break
+            penalty = (width - length) ** 2
+            if word.endswith((".", "?", "!", ",", ";", ":")):
+                penalty -= 100
+            elif word.lower() in {"a", "an", "the", "to", "your", "our", "and", "or", "of", "for", "with", "from"}:
+                penalty += 160
+            score = penalty + cost[j + 1]
+            if not ends[i] or score < cost[i]:
+                cost[i], ends[i] = score, j + 1
+    result = []
+    i = 0
+    while i < len(words):
+        result.append(" ".join(words[i:ends[i]]))
+        i = ends[i]
+    return result
+
+
 def plan(
     manifest: Manifest,
     voice_durations: dict[str, float],
@@ -156,18 +217,23 @@ def plan(
     style = style or {}
     tl = Timeline()
     t = 0.0
+    lead, tail, minimum = PACING.get(style.get("pace"), PACING["standard"])
     if style.get("title_card", True):
-        tl.segments.append(Segment(kind="title", out_start=0.0, out_end=TITLE_SECONDS))
-        t = TITLE_SECONDS
+        t = 2.4 if style.get("opening") == "result" else TITLE_SECONDS
+        tl.segments.append(Segment(kind="title", out_start=0.0, out_end=t))
     chapter: str | None = None
-    for beat, e in effective_beats(manifest, edits):
+    visible = effective_beats(manifest, edits)
+    chosen = edits.get("payoff")
+    if chosen not in {beat.id for beat, _ in visible}:
+        chosen = next((beat.id for beat, _ in visible if beat.payoff), None)
+    for beat, e in visible:
         say = line_text(beat, e)
-        caption = (e.get("caption") or beat.caption or say).strip()
+        caption = (e.get("caption", beat.caption) or "").strip() or say
         voice = voice_durations.get(beat.id)
         if voice is None:
             voice = speech_seconds(say)
         footage = beat.footage_duration
-        dur = max(footage, VOICE_LEAD + voice + VOICE_TAIL, 1.2)
+        dur = max(footage, lead + voice + tail, minimum)
         if "chapter" in e:
             chapter = e.get("chapter") or None
         elif beat.chapter:
@@ -179,26 +245,29 @@ def plan(
             beat_id=beat.id,
             footage_start=beat.footage_start,
             footage_end=beat.footage_end,
-            voice_start=t + VOICE_LEAD,
+            voice_start=t + lead,
             voice_duration=voice,
             say=say,
             caption=caption,
             chapter=chapter,
             callout=e.get("callout", beat.callout),
             zoom=e.get("zoom") or ("off" if style.get("zoom") == "off" else "auto"),
-            highlight=bool(e.get("highlight", beat.payoff)),
-            payoff=beat.payoff,
+            highlight=bool(e.get("highlight", beat.id == chosen)),
+            payoff=beat.id == chosen,
             url_path=beat.url_path,
             docs_section=beat.docs_section,
         )
         tl.segments.append(seg)
         # Caption cues, timed across the voice by character share.
-        chunks = chunk_caption(caption)
+        short = style.get("caption_mode") == "phrase"
+        chunks = phrase_caption(caption) if short else chunk_caption(caption)
         total = sum(len(c) for c in chunks) or 1
         cs = seg.voice_start
-        span = max(voice, 0.8)
+        span = min(max(voice, 0.8), dur - lead)
+        # Give short words a reading floor when there is time, within the voice window.
+        floor = min(0.5, span / max(1, len(chunks))) if short else 0
         for c in chunks:
-            d = span * len(c) / total
+            d = floor + (span - floor * len(chunks)) * len(c) / total
             tl.captions.append(CaptionCue(start=cs, end=min(cs + d, seg.out_end), text=c))
             cs += d
         t += dur
@@ -212,21 +281,25 @@ def plan(
 
 
 def _ts(t: float) -> str:
-    h = int(t // 3600)
-    m = int(t % 3600 // 60)
-    s = t % 60
-    return f"{h:02d}:{m:02d}:{s:06.3f}"
+    minutes, ms = divmod(round(t * 1000), 60000)
+    return f"{minutes // 60:02d}:{minutes % 60:02d}:{ms // 1000:02d}.{ms % 1000:03d}"
+
+
+def _vtt_text(text: str) -> str:
+    from html import escape
+
+    return escape(" ".join(text.split()), quote=False)
 
 
 def captions_vtt(tl: Timeline) -> str:
     lines = ["WEBVTT", ""]
     for i, c in enumerate(tl.captions, 1):
-        lines += [str(i), f"{_ts(c.start)} --> {_ts(c.end)}", c.text, ""]
+        lines += [str(i), f"{_ts(c.start)} --> {_ts(c.end)}", _vtt_text(c.text), ""]
     return "\n".join(lines)
 
 
 def chapters_vtt(tl: Timeline) -> str:
     lines = ["WEBVTT", ""]
     for i, (a, b, title) in enumerate(tl.chapters(), 1):
-        lines += [f"chapter-{i}", f"{_ts(a)} --> {_ts(b)}", title, ""]
+        lines += [f"chapter-{i}", f"{_ts(a)} --> {_ts(b)}", _vtt_text(title), ""]
     return "\n".join(lines)

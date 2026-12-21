@@ -36,12 +36,13 @@ def decode_audio(path: Path, sr: int = SR) -> np.ndarray:
 
 def write_wav(path: Path, stereo: np.ndarray, sr: int = SR) -> None:
     """``stereo`` is float32 (n, 2) in [-1, 1]."""
-    data = (np.clip(stereo, -1.0, 1.0) * 32767).astype("<i2")
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(sr)
-        w.writeframes(data.tobytes())
+        for start in range(0, len(stereo), sr):
+            data = (np.clip(stereo[start:start + sr], -1.0, 1.0) * 32767).astype("<i2")
+            w.writeframesraw(data.tobytes())
 
 
 def probe_video_size(path: Path) -> tuple[int, int]:
@@ -81,11 +82,8 @@ class FrameReader:
         return self.current
 
     def close(self) -> None:
-        try:
-            self.proc.stdout.close()
-        except Exception:
-            pass
         self.proc.kill()
+        self.proc.stdout.close()
         self.proc.wait()
 
 

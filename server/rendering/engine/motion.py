@@ -103,7 +103,7 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
     vw, vh = layout.vw, layout.vh
     zoom_on = (style.get("zoom") or "auto") != "off"
     strength = float(style.get("zoom_strength", 1.0))
-    show_cursor = bool(style.get("cursor", True)) and manifest.kind == "web"
+    show_cursor = bool(style.get("cursor", True)) and manifest.kind in {"web", "electron"}
 
     # ---- targets: (t_out_start, scale, x_css, y_css) step function
     targets: list[tuple[float, float, float, float]] = [(0.0, 1.0, vw / 2, vh / 2)]
@@ -154,7 +154,9 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
                 firsts = [(s.t_act or s.t_start) for s in nb.steps if s.box]
                 next_early = bool(firsts) and firsts[0] < 1.4
             if not next_early:
-                targets.append((base + max(local_end - 0.75, interests[-1][0] + 0.6), 1.0, vw / 2, vh / 2))
+                # A late release must never override the next beat's first focus.
+                release = max(local_end - 0.75, interests[-1][0] + 0.6)
+                targets.append((min(base + release, seg.out_end), 1.0, vw / 2, vh / 2))
         elif mode == "off":
             targets.append((base, 1.0, vw / 2, vh / 2))
         anchor = focus or (interests[-1][1] if interests else None)
@@ -170,24 +172,19 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
     targets.sort(key=lambda x: x[0])
 
     # ---- camera: spring towards the target at each frame
-    def target_at(t: float) -> tuple[float, float, float]:
-        cur = targets[0]
-        for tg in targets:
-            if tg[0] <= t:
-                cur = tg
-            else:
-                break
-        return cur[1], cur[2], cur[3]
+    target_index = 0
 
     camera: list[tuple[float, float, float]] = []
     s, x, y = 1.0, vw / 2, vh / 2
     vs = vx = vy = 0.0
     w_s, w_p = 5.2, 5.8
-    dt = 1 / fps
+    substeps = max(2, math.ceil(16 / fps))  # stable spring integration at low capture rates
+    h = 1 / (fps * substeps)
     for i in range(n):
-        ts, tx, ty = target_at(i / fps)
-        for _ in range(2):  # two sub-steps for stability
-            h = dt / 2
+        while target_index + 1 < len(targets) and targets[target_index + 1][0] <= i / fps:
+            target_index += 1
+        _, ts, tx, ty = targets[target_index]
+        for _ in range(substeps):
             vs += (w_s * w_s * (ts - s) - 2 * w_s * vs) * h
             s += vs * h
             vx += (w_p * w_p * (tx - x) - 2 * w_p * vx) * h
@@ -209,7 +206,7 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
         for i in range(n):
             t = i / fps
             seg = tl.at(t)
-            while wp_i < len(waypoints) and waypoints[wp_i][0] - 0.9 <= t:
+            while wp_i < len(waypoints) and waypoints[wp_i][0] - 0.9 <= t and (wp_i == 0 or t >= m_t1):
                 ta, wx, wy = waypoints[wp_i]
                 cur = _lerp_path(move_from, move_to, m_t0, m_t1, t)
                 dist = math.hypot(wx - cur[0], wy - cur[1])

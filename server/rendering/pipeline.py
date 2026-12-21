@@ -64,7 +64,7 @@ def prepare(version_id: int) -> str:
         booth[vt.beat_id] = {"path": vt.media.path, "camera": vt.has_camera}
     for bid in (v.edits or {}).get("unbooth", []):
         booth.pop(bid, None)
-    style = {**brand.resolved_style, **(v.style or {})}
+    style = {**brand.resolved_style, **(v.style or {}), **(v.edits or {}).get("style", {})}
     look = brand.resolved_look((take.manifest or {}).get("look"))
     spec = {
         "manifest": take.manifest,
@@ -121,7 +121,7 @@ def chunk(version_id: int, work: str, k: int, total: int) -> str:
     res = subprocess.run(engine.chunk_command(Path(work), k), env=env, capture_output=True, text=True)
     if res.returncode != 0:
         raise engine.RenderError(f"Chunk {k} failed: {res.stderr[-800:]}")
-    done = len(list((Path(work) / "chunks").glob("[0-9]*.mp4")))
+    done = len(list((Path(work) / "chunks").glob("[0-9][0-9][0-9][0-9].mp4")))
     lo, _ = STAGES["chunks"]
     hi, _ = STAGES["finalize"]
     set_stage(version_id, "chunks", lo + (hi - lo) * done / max(total, 1))

@@ -14,6 +14,7 @@ interface Stats {
   tours: number;
   toursFinished: number;
   topReferrers: [string, number][];
+  comparison?: { version_id: number; number: number; plays: number; finishes: number; clicks: number }[];
   published: {
     id: number;
     number: number;
@@ -58,6 +59,17 @@ export function StatsPanel({ filmId, onSeek }: { filmId: string; onSeek: (versio
       })}
       <p className="muted">Choose a step to watch it. Reach counts plays that entered the step at least once. Viewers can skip ahead or start at a link.</p>
     </section>}
+    {data.comparison && data.comparison.length > 1 && <section className="stack">
+      <h3>Compare published cuts</h3>
+      <table className="t">
+        <thead><tr><th>Cut</th><th>Plays</th><th>Finished</th><th>Clicks</th></tr></thead>
+        <tbody>{data.comparison.map(v => <tr key={v.version_id}>
+          <td>v{v.number}</td><td>{v.plays}</td>
+          <td>{v.finishes} · {Math.round(100 * v.finishes / v.plays)}%</td><td>{v.clicks}</td>
+        </tr>)}</tbody>
+      </table>
+      <p className="muted">Up to eight cuts with plays. Audiences and dates can differ. These counts include replays on new page loads.</p>
+    </section>}
     {!!data.topReferrers.length && <section><h3>Top referrers</h3>
       <table className="t"><tbody>{data.topReferrers.map(([h, n]) => <tr key={h}><td>{h}</td><td>{n} views</td></tr>)}</tbody></table>
     </section>}
@@ -73,11 +85,13 @@ function CompareCuts({ live, cut }: { live: Version; cut: Version }) {
     if (a !== b) changes.push([label, String(a ?? "–"), String(b ?? "–")]);
   };
   compare("Title", live.title, cut.title);
+  compare("Headline", live.edits.headline, cut.edits.headline);
+  compare("Payoff", before.find(s => s.payoff)?.beat_id, after.find(s => s.payoff)?.beat_id);
   compare("Duration", fmtTime(live.duration), fmtTime(cut.duration));
   compare("Action", live.edits.cta?.label, cut.edits.cta?.label);
   compare("Destination", live.edits.cta?.url, cut.edits.cta?.url);
   for (const key of Object.keys({ ...live.style, ...cut.style }) as (keyof Version["style"])[]) {
-    compare(key.replaceAll("_", " "), live.style[key], cut.style[key]);
+    compare(key.replaceAll("_", " "), live.edits.style?.[key] ?? live.style[key], cut.edits.style?.[key] ?? cut.style[key]);
   }
   if (sameTake) {
     const old = new Map(before.map(s => [s.beat_id, s]));

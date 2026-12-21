@@ -180,3 +180,35 @@ def test_tour_uses_composed_images_and_counts_completion_once_per_tour(owner, cu
     assert anon.get(still).status_code in (403, 404)
     Film.objects.filter(pk=film.pk).update(deleted_at=timezone.now())
     assert anon.get(still).status_code == 404
+
+
+def test_social_subtitles_follow_clip_boundaries_language_and_visibility(owner, stranger, cut):
+    c, public = owner.client(), APIClient()
+    api = f"/api/v1/versions/{cut.pk}/social.vtt"
+    share = f"/f/{cut.film.slug}/social.srt"
+    assert c.get(api).status_code == public.get(share).status_code == 404
+    cut.social_clip = "social.mp4"
+    cut.timeline["social"] = {"first": 120, "end": 196, "fps": 30, "beats": ["b1"]}
+    cut.timeline["captions"] = [
+        {"start": 2.5, "end": 4.0, "text": "Omitted"},
+        {"start": 3.5, "end": 4.5, "text": "Begin <here>"},
+        {"start": 5.0, "end": 7.0, "text": "Done"},
+        {"start": 7.0, "end": 8.0, "text": "After"},
+    ]
+    cut.save()
+    assert stranger.client().get(api).status_code == 404
+    vtt = c.get(api).content
+    assert b"1\n00:00:00.000 --> 00:00:00.500\nBegin &lt;here&gt;" in vtt
+    assert b"2\n00:00:01.000 --> 00:00:02.533\nDone" in vtt
+    assert b"Omitted" not in vtt and b"After" not in vtt
+    assert save(c, cut, action="save").status_code == 200
+    assert public.get(share + "?lang=es").status_code == 404
+    assert save(c, cut, 1).status_code == 200
+    srt = public.get(share + "?lang=es")
+    assert srt.content.startswith(b"1\n00:00:00,000 --> 00:00:02,500\nElige &lt;una&gt;")
+    assert b"factura" not in srt.content
+    assert srt["Cache-Control"] == "private, no-store"
+    assert c.get(api.replace(".vtt", ".srt") + "?lang=es").content == srt.content
+    cut.film.visibility = Film.PRIVATE
+    cut.film.save()
+    assert public.get(share).status_code == 404

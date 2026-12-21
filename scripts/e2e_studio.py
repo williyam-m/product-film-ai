@@ -57,6 +57,15 @@ def main(origin: str, film_id: str) -> None:
         field("Destination URL").fill("https://acme.test/new")
         page.reload()
         expect(field("Title")).to_have_value("Acme walkthrough")
+        click("Direct")
+        click("Launch")
+        page.get_by_role("button", name="Shorts").click()
+        field("Opening and social headline").fill("From draft to payment link")
+        page.get_by_role("combobox", name="Payoff shot").select_option("b5")
+        page.locator(".plan-summary").wait_for()
+        expect(page.locator(".storyboard .in-clip")).to_have_count(4)
+        page.get_by_role("button", name="Edit line b1").click()
+        expect(field("Line b1")).to_be_focused()
         click("Look")
         page.get_by_role("combobox", name="Quality").select_option("720p")
         click("Booth")
@@ -73,6 +82,18 @@ def main(origin: str, film_id: str) -> None:
         expect(page.get_by_role("button", name="Publish v2")).to_be_visible(timeout=300000)
         assert film()["published_version"]["number"] == 1
         assert "Try invoicing" not in ctx.request.get(share).text()
+        cut = film()["latest_version"]
+        assert cut["timeline"]["social"]["format"] == "9:16"
+        assert cut["timeline"]["segments"][0]["out_end"] == 2.4
+        click("Preview 9:16")
+        preview = page.get_by_role("dialog", name="Social cut · v2")
+        expect(preview).to_be_visible()
+        page.wait_for_function("document.querySelector('dialog video').videoHeight === 1920")
+        for label in ("SRT", "VTT"):
+            response = ctx.request.get(preview.get_by_role("link", name=label).get_attribute("href"))
+            assert response.ok and "Track invoices" in response.text()
+        page.keyboard.press("Escape")
+        expect(preview).not_to_be_visible()
         click("Versions")
         comparison = page.locator(".comparison")
         for change in ("Live v1 → v2", "Acme walkthrough", "Track invoices", "https://acme.test/new"):
@@ -143,7 +164,7 @@ def main(origin: str, film_id: str) -> None:
         page.wait_for_function("document.querySelector('video').currentTime > 6")
         print("Comments, publishing, timed links, exports, embeds, actions and step counts verified.")
         page.set_viewport_size({"width": 375, "height": 812})
-        for tab in ["Share", "Stats", "Script", "Look", "Booth", "Languages", "Comments", "Versions"]:
+        for tab in ["Direct", "Share", "Stats", "Script", "Look", "Booth", "Languages", "Comments", "Versions"]:
             click(tab)
             check_width()
         click("Watch")

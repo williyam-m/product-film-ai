@@ -38,6 +38,7 @@ from zipfile import BadZipFile, ZipFile
 from . import term as t
 from .api import Api, ApiError
 from .config import load_config, save_config
+from .direction import FORMATS, HOOKS, PROFILES, TARGETS
 
 # web/src/api.ts
 VOICES = [
@@ -48,6 +49,12 @@ VOICES = [
 ]
 MUSIC = [("calm", "Calm"), ("upbeat", "Upbeat"), ("focus", "Focus"), ("none", "No music")]
 STYLE_OPTIONS = {
+    "pace": "standard | brisk | guided",
+    "progress": "true | false",
+    "spotlight": "true | false",
+    "opening": "title | result (with title_card on)",
+    "caption_mode": "classic | phrase",
+    "social_format": "4:5 | 9:16 | 1:1",
     "voice": "a voice id (pfa styles)",
     "music": "calm | upbeat | focus | none",
     "music_volume": "0 to 0.4 in the studio (0 to 1 allowed)",
@@ -516,7 +523,7 @@ def cmd_films_show(ctx: Ctx, a) -> int:
     if shown.get("video_url"):
         t.section("Downloads")
         t.kv([(k.capitalize(), "yes" if shown.get(field) else "–") for k, (field, _) in DOWNLOADS.items()])
-        print(t.muted(f"`pfa films download {f['id']} --what video|social|gif|poster|captions|chapters|guide`"))
+        print(t.muted(f"`pfa films download {f['id']} --what video|social|social-vtt|social-srt|gif|poster|captions|chapters|guide`"))
     return 0
 
 
@@ -568,7 +575,7 @@ def _edits_from_args(a) -> dict:
             raise CliError(f"--edits is not valid JSON: {exc}") from None
         if not isinstance(edits, dict):
             raise CliError("--edits must be a JSON object.")
-    for k in ("title", "kicker", "subtitle"):
+    for k in ("title", "kicker", "subtitle", "headline", "payoff"):
         if getattr(a, k) is not None:
             edits[k] = getattr(a, k)
     if a.action:
@@ -608,6 +615,20 @@ def _edits_from_args(a) -> dict:
 def cmd_films_edit(ctx: Ctx, a) -> int:
     """The studio's Script and Look tabs: render a new cut with these changes."""
     edits = _edits_from_args(a)
+    if a.check:
+        report = ctx.api.post(f"films/{quote(a.film)}/plan", {"edits": edits})
+        if t.is_json():
+            t.out_json(report)
+        else:
+            social = report["social"]
+            print(f"Estimated film {report['duration']}s · {social['format']} clip {social['seconds']}s · payoff {report['payoff']}")
+            for beat in report["beats"]:
+                print(f"{beat['id']} · {beat['seconds']}s · {beat['say']}")
+                for note in beat["notes"]:
+                    print("  " + note)
+            for note in report["notes"]:
+                print(note)
+        return 0
     if not edits:
         raise CliError("Nothing to change. Pass --title, --say b1=…, --cut b2, --style voice=…, or --edits file.json.")
     v = ctx.api.post(f"films/{quote(a.film)}/versions", {"edits": edits, **({"draft": True} if a.draft else {})})
@@ -825,6 +846,11 @@ def cmd_films_stats(ctx: Ctx, a) -> int:
         t.table(["Time", "Reached", "Line"], [
             [t.fmt_time(b["start"]), str(b["reached"]), b["text"]] for b in cut["beats"]
         ])
+    if len(s.get("comparison", [])) > 1:
+        t.section("Played versions · audiences may differ")
+        t.table(["Version", "Plays", "Finishes", "Action clicks"], [
+            [f"v{row['number']}", row["plays"], row["finishes"], row["clicks"]] for row in s["comparison"]
+        ])
     if s.get("topReferrers"):
         t.section("Top referrers")
         t.table(["Site", "Views"], [[h, n] for h, n in s["topReferrers"]])
@@ -838,16 +864,17 @@ def cmd_films_download(ctx: Ctx, a) -> int:
         v = ctx.api.get(f"versions/{vid}")
     else:
         v = _shown_version(f) or {}
-    if a.lang and a.what != "guide":
-        raise CliError("Use --lang with --what guide for localized guides and subtitles.")
-    if a.what == "guide":
-        url = _q(f"/api/v1/versions/{v['id']}/guide.zip", lang=a.lang) if v.get("status") == "ready" else None
-        ext = f"v{v.get('number')}.guide.zip"
+    if a.what in ("guide", "social-srt", "social-vtt"):
+        asset = "guide.zip" if a.what == "guide" else a.what.replace("-", ".")
+        url = _q(f"/api/v1/versions/{v['id']}/{asset}", lang=a.lang) if v.get("status") == "ready" else None
+        ext = f"v{v.get('number')}.{asset}"
         if a.lang:
             if not re.fullmatch(r"[a-z]{2}(-[a-zA-Z]{2,4})?", a.lang):
                 raise CliError("Choose a language code such as es or pt-BR.")
             ext = f"{a.lang}.{ext}"
     else:
+        if a.lang:
+            raise CliError("Use --lang with --what guide, social-vtt or social-srt for localized guides and subtitles.")
         field, ext = DOWNLOADS[a.what]
         url = v.get(field)
     if not url:
@@ -1028,6 +1055,9 @@ def cmd_record(ctx: Ctx, a) -> int:
     mode = "docs" if a.docs else "missing" if a.missing else "film"
     body = {"brand": brand["id"], "featureIds": a.feature or [], "docsSectionIds": a.section or [], "film": a.film,
             "instructions": a.notes or "", "ownLogin": bool(a.own_login), "mode": mode}
+    brief = {k: getattr(a, k) for k in ("audience", "outcome", "profile", "hook", "seconds", "format") if getattr(a, k, None)}
+    if brief:
+        body["brief"] = brief
     out = ctx.api.post("record/prompt", body)
     if t.is_json():
         t.out_json(out)
@@ -1332,7 +1362,7 @@ def cmd_posts_list(ctx: Ctx, a) -> int:
     if t.is_json():
         t.out_json(posts)
         return 0
-    t.header("Launch planner", ctx.brand()["name"], "Each post carries the film's 4:5 social clip and goes out through your post "
+    t.header("Launch planner", ctx.brand()["name"], "Each post carries the film's social clip and goes out through your post "
                                                    "webhook (Zapier, Make, n8n, Buffer…).")
     postable = ctx.api.get(_q("posts/postable", brandId=ctx.brand()["id"]))
     if not postable.get("postWebhookConfigured"):
@@ -2056,6 +2086,9 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("--title")
     s.add_argument("--kicker")
     s.add_argument("--subtitle")
+    s.add_argument("--headline", help="Opening and social headline, up to 90 characters. Empty uses the title.")
+    s.add_argument("--payoff", metavar="BEAT", help="Result for the opening, poster and social cut.")
+    s.add_argument("--check", action="store_true", help="Preview timing and script notes without rendering or saving.")
     s.add_argument("--say", action="append", metavar="BEAT=TEXT", help="Rewrite a line, e.g. b2=\"Send it in one click.\"")
     s.add_argument("--caption", action="append", metavar="BEAT=TEXT")
     s.add_argument("--callout", action="append", metavar="BEAT=TEXT")
@@ -2111,8 +2144,8 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("film")
     s = _p(fs, "download", common, "Download the MP4, social clip, GIF, poster or captions.", cmd_films_download)
     s.add_argument("film")
-    s.add_argument("--what", choices=[*DOWNLOADS, "guide"], default="video")
-    s.add_argument("--lang", help="Published language code for the guide, e.g. es or pt-BR.")
+    s.add_argument("--what", choices=[*DOWNLOADS, "guide", "social-srt", "social-vtt"], default="video")
+    s.add_argument("--lang", help="Published language code for the guide or social subtitles, e.g. es or pt-BR.")
     s.add_argument("--version", help="v3 or 3 (default: what the studio shows)")
     s.add_argument("-o", "--out", "--to", dest="out", help="File or folder.")
 
@@ -2148,6 +2181,12 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("--docs", action="store_true", help="The films your docs need.")
     s.add_argument("--missing", action="store_true", help="Films of every feature without one.")
     s.add_argument("--notes", help="Notes for the agent.")
+    s.add_argument("--profile", choices=list(PROFILES))
+    s.add_argument("--hook", choices=list(HOOKS))
+    s.add_argument("--audience", help="Who should watch?")
+    s.add_argument("--outcome", help="What should viewers be able to do?")
+    s.add_argument("--seconds", type=int, choices=TARGETS)
+    s.add_argument("--format", choices=list(FORMATS), help="Social cut aspect ratio.")
     s.add_argument("--own-login", action="store_true", help="No prompt token; re-records publish straight away.")
     s.add_argument("--copy", action="store_true", help="Copy the prompt.")
     s.add_argument("--run", choices=["claude", "codex", "copilot"], help="Start this coding agent with the prompt.")

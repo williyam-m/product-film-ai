@@ -40,14 +40,16 @@ PAPER: RGB = (245, 245, 238)
 
 def on_color(c: RGB) -> RGB:
     """Readable text colour on ``c``."""
-    return INK if luminance(c) > 0.45 else (255, 255, 255)
+    if contrast(INK, c) >= 4.5:
+        return INK
+    return max(((0, 0, 0), (255, 255, 255)), key=lambda color: contrast(c, color))
 
 
 def readable(fg: RGB, bg: RGB, minimum: float = 4.5) -> RGB:
     """``fg``, or the nearest shade of it toward black or white that reads on ``bg``."""
     if contrast(fg, bg) >= minimum:
         return fg
-    toward = INK if luminance(bg) > 0.18 else (255, 255, 255)
+    toward = on_color(bg)
     for i in range(1, 11):
         c = mix(fg, toward, i / 10)
         if contrast(c, bg) >= minimum:

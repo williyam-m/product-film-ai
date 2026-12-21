@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { CreativeBrief, type Brief } from "./Direction";
 import { copy, useSession } from "../hooks";
 
 interface PromptOut { prompt: string; requestId: string; token: string | null; install: string }
@@ -24,6 +25,7 @@ function shq(s: string): string {
 
 export default function RecordDialog({
   onClose,
+  brandId,
   featureIds = [],
   docsSectionIds = [],
   film,
@@ -31,6 +33,7 @@ export default function RecordDialog({
   mode = "film",
 }: {
   onClose: () => void;
+  brandId?: number;
   featureIds?: string[];
   docsSectionIds?: string[];
   film?: string;
@@ -39,6 +42,8 @@ export default function RecordDialog({
 }) {
   const { brand, toast, me } = useSession();
   const [out, setOut] = useState<PromptOut | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [brief, setBrief] = useState<Brief>({});
   const [notes, setNotes] = useState("");
   const [ownLogin, setOwnLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +53,10 @@ export default function RecordDialog({
     setBusy(true);
     setError(null);
     try {
-      setOut(await api<PromptOut>("record/prompt", { body: { brand: brand?.id, featureIds, docsSectionIds, film, instructions: notes, ownLogin, mode } }));
+      setOut(await api<PromptOut>("record/prompt", { body: {
+        brand: brandId ?? brand?.id, featureIds, docsSectionIds, film, instructions: notes, ownLogin, mode,
+        ...(Object.keys(brief).length && { brief }),
+      } }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -75,9 +83,13 @@ export default function RecordDialog({
         </p>
         {!out ? (
           <div className="stack">
+            <details className="brief" onToggle={e => setPlanning(e.currentTarget.open)}>
+              <summary>Creative brief <small>{Object.values(brief).some(Boolean) ? "Included" : "Optional"}</small></summary>
+              {planning && <CreativeBrief value={brief} change={setBrief} />}
+            </details>
             <label className="field">
               Notes for the agent (optional)
-              <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sign in as demo@acme.test. Start it with npm run dev:demo. Keep it under 45 seconds." />
+              <textarea className="textarea" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sign in as demo@acme.test. Start it with npm run dev:demo. Keep it under 45 seconds." />
             </label>
             {!me?.localMode && <label className="check">
               <input type="checkbox" checked={ownLogin} onChange={(e) => setOwnLogin(e.target.checked)} />

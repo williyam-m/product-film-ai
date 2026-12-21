@@ -26,7 +26,7 @@ from django.views.decorators.http import require_GET, require_POST
 from accounts.models import Membership
 
 from . import guides, languages
-from .models import Film, LearningPath, ViewEvent
+from .models import Film, LearningPath, Version, ViewEvent
 
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 
@@ -416,6 +416,25 @@ def guide_image(request, slug: str, version_id: int, number: int, tour=False):
     return _serve(request, v.video.storage.path(v.guide_images[key]), "image/jpeg")
 
 
+def social_subtitles(request, version: Version, *, srt: bool, public=False):
+    """Build subtitles from this cut's actual frame range, including clipped edge cues."""
+    if not version.social_clip or not version.timeline.get("social"):
+        raise Http404()
+    code = request.GET.get("lang", "")
+    content = languages.released(version, code)
+    if code and not content:
+        raise Http404()
+    response = HttpResponse(languages.subtitle_text(version, content, srt=srt, social=True),
+                            content_type="application/x-subrip; charset=utf-8" if srt else "text/vtt; charset=utf-8")
+    response["Cache-Control"] = "private, no-store"
+    if public:
+        response["Access-Control-Allow-Origin"] = "*"
+    if srt or request.GET.get("download"):
+        filename = f"v{version.number}-{code or 'original'}.social.{'srt' if srt else 'vtt'}"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
 @require_GET
 def film_asset(request, slug: str, name: str):
     field = {"film.mp4": "video", "captions.vtt": "captions", "chapters.vtt": "chapters", "social.mp4": "social_clip",
@@ -433,6 +452,8 @@ def film_asset(request, slug: str, name: str):
         return _serve(request, t.poster.path if t and t.poster else "", "image/jpeg")
     if not v:
         raise Http404()
+    if name in {"social.vtt", "social.srt"}:
+        return social_subtitles(request, v, srt=name == "social.srt", public=film.visibility != Film.PRIVATE)
     code = request.GET.get("lang", "")
     if name in {"transcript.txt", "captions.vtt", "captions.srt"}:
         content = languages.released(v, code)

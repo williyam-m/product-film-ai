@@ -15,6 +15,7 @@ import hashlib
 import logging
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,7 +101,7 @@ def _espeak(text: str, voice: str, out: Path) -> None:
     exe = shutil.which("espeak-ng") or shutil.which("espeak")
     if not exe:
         raise TTSError("espeak is not available.")
-    res = subprocess.run([exe, "-v", "en-us", "-s", "165", "-w", str(out), text], capture_output=True)
+    res = subprocess.run([exe, "-v", "en-us", "-s", "165", "-w", str(out), "--stdin"], input=text.encode(), capture_output=True)
     if res.returncode != 0:
         raise TTSError("espeak failed")
 
@@ -133,7 +134,9 @@ class Narrator:
             cached = self.cache_dir / f"{key}.f32"
             if cached.exists():
                 return Line(np.fromfile(cached, dtype=np.float32), engine)
-            raw = self.cache_dir / f"{key}.{'mp3' if engine == 'edge' else ('aiff' if engine == 'say' else 'wav')}"
+            # Concurrent workers can voice the same line. Publish a complete cache entry atomically.
+            temp = tempfile.TemporaryDirectory(dir=self.cache_dir)
+            raw = Path(temp.name) / {"edge": "speech.mp3", "say": "speech.aiff"}.get(engine, "speech.wav")
             try:
                 if engine == "edge":
                     asyncio.run(_edge(text, voice, raw))
@@ -144,15 +147,17 @@ class Narrator:
                 audio = _normalize(_trim(decode_audio(raw)))
                 if len(audio) < SR * 0.2:
                     raise TTSError("The voice came back empty.")
-                audio.astype(np.float32).tofile(cached)
-                raw.unlink(missing_ok=True)
+                entry = raw.with_suffix(".f32")
+                audio.astype(np.float32).tofile(entry)
+                entry.replace(cached)
                 return Line(audio, engine)
             except (TTSError, MediaError, OSError) as exc:
                 errors.append(f"{engine}: {exc}")
                 log.warning("TTS engine %s failed: %s", engine, exc)
                 if engine != "edge":
                     self._dead.add(engine)
-                raw.unlink(missing_ok=True)
+            finally:
+                temp.cleanup()
         raise TTSError("No voice engine worked: " + "; ".join(errors))
 
 

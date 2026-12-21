@@ -25,6 +25,13 @@ def _version(request, pk):
     )
 
 
+@api_view(["GET"])
+def social_subtitles(request, version_id, srt=False):
+    from .public import social_subtitles as response
+
+    return response(request, _version(request, version_id), srt=srt)
+
+
 def _status(track):
     return {"code": track.code, "revision": track.revision, "published": track.published is not None,
             "changed": track.published != track.draft}

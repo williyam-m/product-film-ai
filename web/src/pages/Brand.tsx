@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, MUSIC, VOICES, type Brand as BrandT, type FilmStyle, type LookSource, type Runner } from "../api";
+import { DirectionControls } from "../components/Direction";
 import FrameSelect from "../components/FrameSelect";
 import { copy, useInterval, useLoad, useSession } from "../hooks";
 
@@ -116,7 +117,8 @@ export default function Brand() {
             <label className="field">Background<select className="select" value={st.background} onChange={(e) => setStyle({ background: e.target.value })}><option value="brand">Brand gradient</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
           </div>
           <FrameSelect value={st.frame} onChange={(frame) => setStyle({ frame })} />
-          {([["burn_captions", "Burned-in captions"], ["cursor", "Smooth cursor"], ["click_sounds", "Click sounds"], ["key_sounds", "Key sounds"], ["title_card", "Title card"], ["end_card", "End card"]] as [keyof FilmStyle, string][]).map(([k, l]) => (
+          <DirectionControls style={st} onChange={setStyle} />
+          {([["cursor", "Smooth cursor"], ["click_sounds", "Click sounds"], ["key_sounds", "Key sounds"], ["end_card", "End card"]] as [keyof FilmStyle, string][]).map(([k, l]) => (
             <label key={k} className="check"><input type="checkbox" checked={!!st[k]} onChange={(e) => setStyle({ [k]: e.target.checked } as Partial<FilmStyle>)} />{l}</label>
           ))}
           <label className="check"><input type="checkbox" checked={st.zoom !== "off"} onChange={(e) => setStyle({ zoom: e.target.checked ? "auto" : "off" })} />Auto zoom</label>

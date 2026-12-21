@@ -36,7 +36,22 @@ export interface Brand {
   github_webhook_secret?: string;
 }
 
+export interface SocialCut {
+  format: "4:5" | "9:16" | "1:1";
+  width: number;
+  height: number;
+  seconds: number;
+  beats: string[];
+  partial: boolean;
+}
+
 export interface FilmStyle {
+  opening?: "title" | "result";
+  pace?: "standard" | "brisk" | "guided";
+  caption_mode?: "classic" | "phrase";
+  progress?: boolean;
+  spotlight?: boolean;
+  social_format?: SocialCut["format"];
   voice: string;
   music: string;
   music_volume: number;
@@ -89,7 +104,7 @@ export interface Version {
   edits: Edits;
   style: Partial<FilmStyle>;
   duration: number;
-  timeline: { tour?: { step: number; x: number; y: number; frame: number }[]; duration?: number; segments?: Segment[]; chapters?: { start: number; end: number; title: string }[] };
+  timeline: { social?: SocialCut; voices?: Record<string, string>; tour?: { step: number; x: number; y: number; frame: number }[]; duration?: number; segments?: Segment[]; chapters?: { start: number; end: number; title: string }[] };
   awaiting_publish: boolean;
   video_url: string | null;
   poster_url: string | null;
@@ -102,7 +117,7 @@ export interface Version {
 
 export interface BeatEdit { say?: string; caption?: string; hidden?: boolean; callout?: string; zoom?: "auto" | "off"; highlight?: boolean; chapter?: string }
 export interface Action { label: string; url: string }
-export interface Edits { cta?: Action | null; title?: string; kicker?: string; subtitle?: string; beats?: Record<string, BeatEdit>; style?: Partial<FilmStyle>; unbooth?: string[] }
+export interface Edits { headline?: string; payoff?: string | null; cta?: Action | null; title?: string; kicker?: string; subtitle?: string; beats?: Record<string, BeatEdit>; style?: Partial<FilmStyle>; unbooth?: string[] }
 
 export interface TakeBeat {
   id: string;
@@ -306,7 +321,7 @@ function message(body: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal } = {}): Promise<T> {
   const method = opts.method ?? (opts.body || opts.form ? "POST" : "GET");
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET") headers["X-CSRFToken"] = await ensureCsrf();
@@ -318,7 +333,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
-  const res = await fetch(`/api/v1/${path}`, { method, headers, body, credentials: "same-origin" });
+  const res = await fetch(`/api/v1/${path}`, { method, headers, body, credentials: "same-origin", ...(opts.signal && { signal: opts.signal }) });
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data;

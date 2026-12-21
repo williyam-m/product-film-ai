@@ -51,6 +51,12 @@ def default_style() -> dict:
         "background": "brand",
         "frame": "auto",  # auto (what was recorded) | browser | window | none
         "quality": "1080p",
+        "opening": "title",
+        "pace": "standard",
+        "progress": False,
+        "spotlight": False,
+        "caption_mode": "classic",
+        "social_format": "4:5",
     }
 
 
