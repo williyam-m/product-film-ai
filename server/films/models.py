@@ -405,7 +405,26 @@ class Post(models.Model):
         super().save(*args, **kwargs)
 
 
+def path_public_id() -> str:
+    return "path_" + random_id(20)
+
+
+class LearningPath(models.Model):
+    """Two ordered snapshots of title, description and film IDs. Never copy film content or permissions."""
+
+    public_id = models.CharField(max_length=28, unique=True, default=path_public_id)
+    brand = models.ForeignKey(Brand, on_delete=models.CASCADE, related_name="learning_paths")
+    revision = models.PositiveIntegerField(default=1)
+    draft = models.JSONField()
+    published = models.JSONField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["brand", "-updated_at", "-id"], name="brand_recent_paths")]
+
+
 class ViewEvent(models.Model):
+    learning_path = models.ForeignKey(LearningPath, null=True, on_delete=models.SET_NULL, related_name="events")
     film = models.ForeignKey(Film, on_delete=models.CASCADE, related_name="view_events")
     version = models.ForeignKey(Version, null=True, on_delete=models.SET_NULL, related_name="view_events")
     # Random per page load. No viewer identity or cross-page tracking.

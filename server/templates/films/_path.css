@@ -1,0 +1,89 @@
+:root { --ink:#202123; --muted:#626467; --accent:#b83e0c; --line:#e1dfdb; --green:#16704d; --warm:#fff3eb }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; font:15px/1.5 system-ui,sans-serif; color:var(--ink); background:#faf9f6; overflow-wrap:anywhere }
+a { color:inherit; text-underline-offset:4px; cursor:pointer }
+button,select,input { color:inherit; font:600 14px system-ui; padding:10px 14px; background:white; border:1px solid var(--line); border-radius:9px }
+button,select { cursor:pointer }
+button:hover,select:hover { border-color:#8d8c88 }
+button:disabled { opacity:.5; cursor:default }
+:focus-visible { outline:3px solid #185aca; outline-offset:2px }
+svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round }
+header,.brand,#copy,.toolbar,.actions,.heading,footer,.modes { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+header { padding:14px max(4%,(100% - 1280px)/2); background:white; border-bottom:1px solid var(--line) }
+.brand { margin-right:auto; font-size:17px; font-weight:670; letter-spacing:-.025em; flex-wrap:nowrap }
+.mark { display:flex; justify-content:center; align-items:end; gap:3px; background:var(--ink); width:34px; height:34px; padding-bottom:9px; border-radius:10px; flex:none }
+.mark i { width:4px; height:7px; background:white; border-radius:1px }
+.mark i+i { height:12px }
+.mark i:last-child { height:17px; background:#ff7841 }
+#copy { gap:7px; flex-wrap:nowrap }
+main { width:min(92%,1280px); margin:0 auto; padding:clamp(26px,4vh,52px) 0 44px }
+.eyebrow { font-size:12px; letter-spacing:.1em; text-transform:uppercase; font-weight:680; color:var(--accent) }
+.eyebrow span { font-weight:550; color:var(--muted); margin-left:5px; letter-spacing:.025em; text-transform:none; font-size:13px }
+h1 { margin:7px 0 0; font:500 clamp(30px,3.8vw,50px)/1.12 Georgia,serif; letter-spacing:-.035em }
+.intro { margin-bottom:26px }
+.intro p { margin:10px 0 0; max-width:78ch; font-size:16px; color:var(--muted); white-space:pre-line }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(332px,30%); gap:clamp(18px,2vw,30px); align-items:start }
+.stage,aside { border-radius:17px; overflow:hidden; box-shadow:0 3px 15px #29251606,0 1px 3px #2925160a }
+.stage { position:relative; background:#181818; aspect-ratio:16/9 }
+.stage.interactive { aspect-ratio:auto; border:1px solid var(--line) }
+iframe { display:block; width:100%; height:100%; border:0 }
+.interactive iframe { aspect-ratio:16/9; height:auto; min-height:300px }
+#error { position:absolute; inset:0; background:#222; color:white; padding:12% 8%; text-align:center }
+.toolbar { margin-top:14px; gap:18px; font:550 14px system-ui }
+.toolbar a { text-decoration:none; color:#48494b }
+.toolbar a:hover { text-decoration:underline }
+.modes { border:1px solid var(--line); background:#ededea; border-radius:10px; gap:0; padding:3px }
+.modes button { padding:7px 14px; color:var(--muted); border:none; border-radius:7px; background:none }
+.modes button[aria-pressed=true] { color:var(--ink); background:white; box-shadow:0 1px 4px #18181820 }
+.now { margin:22px 0 16px }
+h2 { font-size:19px; font-weight:640; line-height:1.25; letter-spacing:-.03em; margin:0 }
+.now h2 { margin-top:6px; font-size:clamp(21px,2.1vw,28px) }
+.primary { background:var(--ink); color:white; border-color:transparent; margin-left:auto }
+.primary:hover { background:#383a3d }
+#done[aria-pressed=true] { background:#e8f5ec; border-color:#c6e6d3; color:var(--green) }
+aside { background:white; border:1px solid var(--line); min-width:0 }
+.overview { padding:21px 20px 14px }
+.heading,footer { justify-content:space-between }
+#count { font-size:13px; color:var(--green); font-weight:600 }
+progress,progress::-webkit-progress-bar { border-radius:6px; background:#eeeee9 }
+progress { display:block; border:none; width:100%; height:6px; margin:13px 0 20px; overflow:hidden; accent-color:var(--green) }
+progress::-webkit-progress-value { background:var(--green); border-radius:6px }
+label { display:block; position:relative }
+label svg { position:absolute; top:12px; left:13px; color:var(--muted) }
+input { display:block; width:100%; font-weight:400; background:#fafafa; padding-left:38px }
+#results { padding:0 20px 10px; color:var(--muted); font-size:13px }
+nav { padding:0 10px 10px; max-height:min(52vh,580px); overflow:auto; overscroll-behavior:contain }
+nav button { border-color:transparent; display:grid; grid-template-columns:28px minmax(0,1fr); gap:12px; text-align:start; width:100%; padding:16px 11px; line-height:1.4; margin:2px 0; border-radius:11px }
+nav button:hover { background:#f6f6f4; border-color:transparent }
+nav [aria-current] { background:var(--warm); border-color:#f6d9c6 }
+.num { background:#f2f2f1; border-radius:50%; font-size:13px; font-weight:600; height:28px; display:grid; place-items:center }
+[aria-current] .num { background:var(--accent); color:white }
+.num.checked { background:var(--green); color:white }
+small { display:block; font-size:12.5px; font-weight:450; color:var(--muted); margin-top:5px }
+.match { grid-template-columns:40px minmax(0,1fr); font-weight:400; font-size:13px; padding-block:8px }
+time { font-variant-numeric:tabular-nums; color:var(--accent); font-weight:600 }
+footer { padding:12px 20px; border-top:1px solid var(--line); gap:4px; color:var(--muted); font-size:12px }
+#reset { border:none; padding:6px; text-decoration:underline; text-underline-offset:3px; font-size:13px }
+.embed main { width:95%; padding:15px 0 20px }
+.embed header { padding:9px 2.5% }
+.embed .intro { margin-bottom:15px }
+.embed h1 { font-size:26px }
+.embed .intro p { display:none }
+@media(max-width:900px) {
+  .layout { grid-template-columns:minmax(0,1fr); gap:24px }
+  nav { max-height:none }
+}
+@media(max-width:600px) {
+  .brand { flex-basis:100% }
+  header { gap:12px }
+  #copy,select,.toolbar,.modes button,.actions button { font-size:13px; padding:9px 10px }
+  #copy { margin-left:auto }
+  select { max-width:44% }
+  .toolbar { padding:0; gap:12px }
+  input { font-size:16px }
+  .intro { margin-bottom:18px }
+  .intro p { font-size:15px }
+  .now { margin:18px 0 14px }
+  .stage { border-radius:11px }
+}

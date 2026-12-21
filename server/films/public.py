@@ -26,7 +26,7 @@ from django.views.decorators.http import require_GET, require_POST
 from accounts.models import Membership
 
 from . import guides, languages
-from .models import Film, ViewEvent
+from .models import Film, LearningPath, ViewEvent
 
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 
@@ -64,7 +64,7 @@ def _film(request, slug: str, *, asset: str = "") -> Film:
     if asset:
         # Seeking makes many requests. Don't deserialize the timeline, transcript and brand settings
         # for every range or still image. Only use caller-selected model fields, never a URL segment.
-        qs = qs.only("deleted_at", "visibility", "slug", "brand__workspace_id", f"published_version__{asset}")
+        qs = qs.only("deleted_at", "visibility", "slug", "brand__workspace_id", "published_version__video", f"published_version__{asset}")
     film = get_object_or_404(qs, slug=slug)
     if film.deleted_at:
         raise Http404("Not found")
@@ -124,11 +124,17 @@ def _context(film: Film, embed: bool, request) -> dict:
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         color = "#fb651e"
     surface = "embed" if embed else "share"
-    page_key = _view(request, film, surface)
+    path_id = None
+    if embed and request.GET.get("pfa_path"):
+        path = LearningPath.objects.filter(brand_id=film.brand_id, public_id=request.GET["pfa_path"]).only("published").first()
+        if not path or not path.published or film.public_id not in path.published["films"] or not v or str(v.pk) != request.GET.get("cut"):
+            raise Http404()
+        path_id = path.pk
+    page_key = _view(request, film, surface, path_id)
     slides = guides.slides(film, v, steps) if v else []
     interactive = bool(slides and request.GET.get("tour") == "1")
     if interactive:
-        ViewEvent.objects.create(film=film, version=v, kind="tour", surface=surface, page_key=page_key)
+        ViewEvent.objects.create(film=film, version=v, kind="tour", surface=surface, page_key=page_key, learning_path_id=path_id)
     return {
         "film": film,
         "version": v,
@@ -163,10 +169,10 @@ def _referrer_host(request) -> str:
     return host[:200] if host.isprintable() else ""
 
 
-def _view(request, film: Film, surface: str) -> str:
+def _view(request, film: Film, surface: str, path_id=None) -> str:
     key = secrets.token_hex(16)
     ViewEvent.objects.create(film=film, version_id=film.published_version_id, kind="view", surface=surface,
-                             page_key=key, referrer_host=_referrer_host(request))
+                             page_key=key, referrer_host=_referrer_host(request), learning_path_id=path_id)
     Film.objects.filter(pk=film.pk).update(views=F("views") + 1)
     return key
 
@@ -315,7 +321,7 @@ def event(request, slug: str):
         return HttpResponse(status=204)
     if kind == "action" and not film.published_version.edits.get("cta"):
         return HttpResponse(status=204)
-    attrs = dict(film=film, version_id=page.version_id, page_key=key, surface=page.surface)
+    attrs = dict(film=film, version_id=page.version_id, page_key=key, surface=page.surface, learning_path_id=page.learning_path_id)
     # A reach can arrive before the play beacon, especially on short films.
     if kind in ("reach", "complete"):
         ViewEvent.objects.get_or_create(**attrs, kind="play")

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{ path.published.title }} · {{ path.brand.name }}</title>
+  <meta property="og:title" content="{{ path.published.title }}">
+  <meta property="og:description" content="{{ path.published.description }}">
+  <meta property="og:site_name" content="{{ path.brand.name }}">
+  <style>{% include "films/_path.css" %}</style>
+</head>
+<body{% if embed %} class="embed"{% endif %}>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><bdi>{{ path.brand.name }}</bdi></div>
+    {% if languages %}
+    <select id="language" aria-label="Language">
+      <option value="">Original</option>
+      {% for key, label in languages.items %}<option value="{{ key }}" lang="{{ key }}"{% if key == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button id="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 1 0-7-7L12 5m2 6a5 5 0 0 0-7.5-.5l-3 3a5 5 0 1 0 7 7L12 19"/></svg><span>Copy lesson link</span></button>
+  </header>
+  <main data-path="{{ path.public_id }}">
+    <section class="intro">
+      <div class="eyebrow">Learning path <span>· &nbsp; {{ playlist|length }} lesson{{ playlist|length|pluralize }} &nbsp; · &nbsp; {{ duration }}</span></div>
+      <h1 dir="auto">{{ path.published.title }}</h1>
+      {% if path.published.description %}<p dir="auto">{{ path.published.description }}</p>{% endif %}
+    </section>
+    <noscript>{% for film in playlist %}<p><a href="/f/{{ film.slug }}?lang={{ film.lang }}">{{ film.title }}</a></p>{% endfor %}</noscript>
+    <div class="layout" hidden>
+      <section id="lesson" aria-labelledby="title">
+        <div class="stage">
+          <iframe id="player" title="Lesson player" allowfullscreen></iframe>
+          <div id="error" role="alert" hidden>This lesson has changed or is unavailable. <a href="">Reload path</a></div>
+        </div>
+        <div class="toolbar">
+          <div class="modes" role="group" aria-label="Lesson format">
+            <button id="watch">Watch</button><button id="tour">Try tour</button>
+          </div>
+          <a id="guide" target="_blank" rel="noopener noreferrer">Read guide ↗</a>
+          <a id="full" target="_blank" rel="noopener noreferrer">Open film ↗</a>
+        </div>
+        <div class="now" aria-live="polite">
+          <div class="eyebrow" id="number"></div>
+          <h2 id="title" dir="auto" tabindex="-1"></h2>
+        </div>
+        <div class="actions">
+          <button id="done" aria-pressed="false">Mark complete</button>
+          <button id="next" class="primary">Next lesson →</button>
+        </div>
+      </section>
+      <aside aria-label="Path contents">
+        <div class="overview">
+          <div class="heading"><h2>Lessons</h2><span id="count" role="status"></span></div>
+          <progress id="progress" aria-label="Completed lessons" max="{{ playlist|length }}" value="0"></progress>
+          <label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input type="search" id="find" placeholder="Find a lesson or step" aria-label="Search lessons and steps" maxlength="120">
+          </label>
+        </div>
+        <div id="results" role="status" hidden></div>
+        <nav id="contents" aria-label="Lessons"></nav>
+        <footer><span id="saved">Progress saved on this device</span><button id="reset">Reset</button></footer>
+      </aside>
+    </div>
+  </main>
+  {{ playlist|json_script:"playlist" }}
+  <script>{% include "films/_path.js" %}</script>
+</body>
+</html>

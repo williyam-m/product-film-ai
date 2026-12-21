@@ -34,6 +34,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Install the server and the agent
         run: pip install -r server/requirements-dev.txt -e "./agent[agent,dev]"
+      - name: Install Chromium for the recorder and public player tests
+        if: matrix.python == '3.13'
+        run: python -m playwright install --with-deps chromium
       - name: Lint
         run: ruff check .
       - name: Django checks
@@ -48,8 +51,7 @@ jobs:
         run: pytest -q
       - name: Agent tests
         working-directory: agent
-        # The web recorder's end-to-end test needs Chromium and skips without it; the terminal ones
-        # record real takes with ffmpeg.
+        # Chromium runs on Python 3.13. Both jobs record terminal takes with ffmpeg.
         run: pytest -q
 
   postgres:

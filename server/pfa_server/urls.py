@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 
 from accounts import views as acc
-from films import editions, public
+from films import editions, paths, public
 from films import views as fv
 from integrations.views import github_webhook
 
@@ -47,6 +47,9 @@ api = [
     # films
     path("takes", fv.take_upload),
     path("films", fv.films),
+    path("paths", paths.index),
+    path("paths/<str:path_id>", paths.detail),
+    path("paths/<str:path_id>/check", paths.check),
     path("films/<str:film_id>", fv.film_detail),
     path("films/<str:film_id>/restore", fv.film_restore),
     path("films/<str:film_id>/versions", fv.versions),
@@ -85,6 +88,9 @@ api = [
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include(api)),
+    path("example/<path:name>", site.example),
+    path("learn/<str:path_id>", paths.page),
+    path("learn/<str:path_id>/embed", paths.embed),
     path("f/<str:slug>", public.share_page, name="share"),
     path("f/<str:slug>/event", public.event),
     path("f/<str:slug>/guide", public.guide),

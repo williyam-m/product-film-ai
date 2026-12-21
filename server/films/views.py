@@ -180,6 +180,8 @@ def films(request):
         if mapped:
             qs = qs.filter(brand=mapped)
     params = request.query_params
+    if params.get("shareable") == "1":
+        qs = qs.filter(deleted_at__isnull=True, published_version__status=Version.READY).exclude(visibility=Film.PRIVATE)
     latest = Version.objects.filter(take__film_id=OuterRef("pk")).order_by("-id")
     take = Take.objects.filter(film_id=OuterRef("pk")).order_by("-number")
     qs = qs.annotate(last_cut=Subquery(latest.values("id")[:1]), last_take=Subquery(take.values("id")[:1]))
@@ -234,6 +236,8 @@ def film_detail(request, film_id: str):
         t = str(request.data["title"]).strip()
         if not t or len(t) > 120:
             raise ValidationError({"title": "1-120 characters"})
+        if SecretScanner().scan(t, "title"):
+            raise ValidationError({"title": "The title appears to contain a secret."})
         film.title = t
     if "watch_paths" in request.data:
         wp = request.data["watch_paths"]

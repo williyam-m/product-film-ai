@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 from django.conf import settings
 from django.db import connection
@@ -10,6 +12,34 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_GET
 
 DOCS_DIR = Path(settings.BASE_DIR).parent / "docs"
+
+
+@require_GET
+def example(request, name):
+    """Show the exact bundled Acme export, without creating a film or tracking visitors."""
+    archive = DOCS_DIR / "film" / "acme-guide.zip"
+    if not archive.is_file():
+        raise Http404()
+    if name == archive.name:
+        return FileResponse(archive.open("rb"), as_attachment=True, filename=name)
+    if name in {"index.html", "tour.html"}:
+        mime = "text/html; charset=utf-8"
+    elif re.fullmatch(r"steps/(tour-)?[0-9]{1,2}\.jpg", name):
+        mime = "image/jpeg"
+    else:
+        raise Http404()
+    try:
+        with ZipFile(archive) as bundle:
+            response = HttpResponse(bundle.read(name), content_type=mime)
+    except (BadZipFile, OSError, KeyError) as exc:
+        raise Http404() from exc
+    response["Content-Security-Policy"] = (
+        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+    response["Cache-Control"] = "public, max-age=3600"
+    response["X-Robots-Tag"] = "noindex"
+    return response
 
 
 @require_GET

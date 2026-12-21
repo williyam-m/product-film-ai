@@ -1,0 +1,241 @@
+"""Ordered, shareable learning paths. Membership follows the current public cut of each film."""
+
+from __future__ import annotations
+
+from html import escape
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Count
+from django.http import Http404
+from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_exempt
+from django.views.decorators.http import require_GET
+from rest_framework.decorators import api_view
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+
+from accounts.services import brand_for, brands_for, require_publisher
+from pfa.secrets import SecretScanner
+
+from . import guides, languages
+from .models import Film, LanguageTrack, LearningPath, Version
+from .views import _deny_capture, _int
+
+MAX_FILMS = 24
+PAGE_SIZE = 12
+
+
+def _available(brand_id, ids):
+    return Film.objects.filter(brand_id=brand_id, public_id__in=ids, deleted_at__isnull=True,
+                               visibility__in=(Film.UNLISTED, Film.PUBLIC), published_version__status=Version.READY)
+
+
+def _content(data, brand_id):
+    title = data.get("title")
+    description = data.get("description", "")
+    ids = data.get("films")
+    if not isinstance(title, str) or not title.strip() or len(title) > 120:
+        raise ValidationError({"title": "Give the path a title of 1–120 characters."})
+    if not isinstance(description, str) or len(description) > 600:
+        raise ValidationError({"description": "Use up to 600 characters."})
+    if not isinstance(ids, list) or not 1 <= len(ids) <= MAX_FILMS or not all(isinstance(i, str) and 1 <= len(i) <= 24 for i in ids):
+        raise ValidationError({"films": f"Choose 1–{MAX_FILMS} film IDs in playback order."})
+    if len(set(ids)) != len(ids):
+        raise ValidationError({"films": "Choose each film only once."})
+    if _available(brand_id, ids).count() != len(ids):
+        raise ValidationError({"detail": "Choose published, public or unlisted films from this brand. Check for removed films.",
+                               "code": "film_unavailable"})
+    title, description = " ".join(title.split()), description.strip()
+    if SecretScanner().scan(f"{title}\n{description}", "path"):
+        raise ValidationError({"detail": "The title or description appears to contain a secret.", "code": "secret"})
+    return {"title": title, "description": description, "films": ids}
+
+
+def _summary(path, films):
+    data = path.draft
+    url = f"{settings.PFA_PUBLIC_URL}/learn/{path.public_id}"
+    live = path.published
+    html = (f'<iframe src="{escape(url)}/embed" title="{escape(live["title"])}" loading="lazy" allowfullscreen '
+            'style="width:100%;height:750px;border:0"></iframe>') if live else None
+    return {
+        "id": path.public_id, "brand": path.brand_id, "revision": path.revision, "updated_at": path.updated_at,
+        "title": data["title"], "description": data["description"],
+        "films": [films.get(i, {"id": i, "unavailable": True}) for i in data["films"]],
+        "published": live, "changed": live != data, "url": url if live else None, "embed_html": html,
+        "hidden": sum(i not in films for i in live["films"]) if live else 0,
+    }
+
+
+def _summaries(paths, brand_id):
+    # One lightweight lookup for a page of ordered lists. Never serialize a raw take or load a timeline.
+    ids = {i for path in paths for snapshot in (path.draft, path.published) if snapshot for i in snapshot["films"]}
+    films = {
+        f.public_id: {"id": f.public_id, "title": f.title, "visibility": f.visibility, "stale": f.stale,
+                      "duration": f.published_version.duration, "poster_url": f"/f/{f.slug}/poster.jpg"}
+        for f in _available(brand_id, ids).select_related("published_version").only(
+            "public_id", "slug", "title", "visibility", "stale", "published_version__duration")
+    }
+    return [_summary(path, films) for path in paths]
+
+
+def _detail(path):
+    data = _summaries([path], path.brand_id)[0]
+    # Real player events only. A manual check mark is private to the viewer's browser.
+    data["stats"] = dict(path.events.exclude(kind="reach").values_list("kind").annotate(n=Count("id")))
+    return data
+
+
+@api_view(["GET"])
+def check(request, path_id):
+    """Check the exact release about to ship. Never include private film metadata in a report."""
+    _deny_capture(request)
+    path = get_object_or_404(LearningPath, public_id=path_id, brand__in=brands_for(request))
+    draft = request.query_params.get("draft") == "1"
+    snapshot = path.draft if draft else path.published
+    code = request.query_params.get("lang", "")
+    if code and code not in languages.LANGUAGES:
+        raise ValidationError({"lang": "Choose a supported language code, such as es or pt-BR."})
+    report = {"id": path.public_id, "revision": path.revision, "draft": draft, "lang": code,
+              "languages": languages.LANGUAGES, "lessons": [], "ready": bool(snapshot)}
+    if not snapshot:
+        return Response({**report, "code": "unpublished"})
+    ids = snapshot["films"]
+    films = _available(path.brand_id, ids).select_related("published_version").only(
+        "public_id", "title", "stale", "published_version__video").in_bulk(field_name="public_id")
+    translated = set()
+    if code:
+        translated = set(LanguageTrack.objects.filter(
+            version_id__in=[f.published_version_id for f in films.values()], code=code, published__isnull=False
+        ).values_list("version_id", flat=True))
+    for key in ids:
+        film = films.get(key)
+        row = {"id": key, "issues": []}
+        if not film:
+            row["issues"].append("unavailable")
+        else:
+            row.update(title=film.title, version=film.published_version_id)
+            if film.stale:
+                row["issues"].append("stale")
+            if code and film.published_version_id not in translated:
+                row["issues"].append("translation_missing")
+            video = film.published_version.video
+            try:
+                if not video or not video.storage.exists(video.name):
+                    row["issues"].append("video_missing")
+            except OSError:
+                row["issues"].append("storage_unavailable")
+        if row["issues"]:
+            report["ready"] = False
+        report["lessons"].append(row)
+    return Response(report, headers={"Cache-Control": "private, no-store"})
+
+
+@api_view(["GET", "POST"])
+def index(request):
+    _deny_capture(request)
+    if request.method == "POST":
+        require_publisher(request)
+        brand = brand_for(request, request.data.get("brand"), request.data.get("repoRemote"))
+        if request.data.get("action", "save") != "save":
+            raise ValidationError({"action": "Create a draft before publishing."})
+        path = LearningPath.objects.create(brand=brand, draft=_content(request.data, brand.id))
+        return Response(_detail(path), status=201)
+
+    params = request.query_params
+    brand = brand_for(request, params.get("brand") or params.get("brandId"), params.get("repoRemote"))
+    page = _int(request.query_params.get("page"), 1, 1, 1_000_000)
+    qs = LearningPath.objects.filter(brand=brand).order_by("-updated_at", "-pk")
+    if q := request.query_params.get("search", "").strip():
+        qs = qs.filter(draft__title__icontains=q[:120])
+    offset = (page - 1) * PAGE_SIZE
+    rows = list(qs[offset:offset + PAGE_SIZE])
+    return Response({"items": _summaries(rows, brand.id), "total": qs.count(), "page": page, "limit": PAGE_SIZE})
+
+
+@api_view(["GET", "POST", "DELETE"])
+def detail(request, path_id):
+    _deny_capture(request)
+    path = get_object_or_404(LearningPath, public_id=path_id, brand__in=brands_for(request))
+    if request.method == "GET":
+        return Response(_detail(path))
+    require_publisher(request)
+    revision = request.data.get("revision")
+    if type(revision) is not int or not 1 <= revision < 2**31 - 1:
+        raise ValidationError({"revision": "Use the revision from the path you opened."})
+    action = request.data.get("action", "save")
+    changes = {}
+    if request.method != "DELETE":
+        if action in ("save", "publish"):
+            changes["draft"] = _content(request.data, path.brand_id)
+            if action == "publish":
+                changes["published"] = changes["draft"]
+        elif action == "withdraw" and path.published:
+            changes["published"] = None
+        elif action == "revert" and path.published:
+            changes["draft"] = path.published
+        else:
+            raise ValidationError({"action": "Save or publish a draft. Only a live path can be withdrawn or reverted."})
+    with transaction.atomic():
+        # A conditional update also protects deletes on databases without SELECT FOR UPDATE.
+        changed = revision == path.revision and LearningPath.objects.filter(pk=path.pk, revision=revision).update(
+            **changes, revision=revision + 1, updated_at=timezone.now())
+        if not changed:
+            return Response({"code": "path_changed", "detail": "Someone edited this path. Reload it before saving."}, status=409)
+        if request.method == "DELETE":
+            path.delete()
+            return Response(status=204)
+        path.refresh_from_db()
+        return Response(_detail(path))
+
+
+def _playlist(path, code):
+    ids = path.published["films"]
+    # Even signed-in members see only what an anonymous visitor may see here.
+    films = _available(path.brand_id, ids).select_related("published_version").only(
+        "public_id", "slug", "title", "published_version__duration", "published_version__timeline", "published_version__guide_images"
+    ).in_bulk(field_name="public_id")
+    if not films:
+        raise Http404()
+    versions = [film.published_version_id for film in films.values()]
+    tracks = LanguageTrack.objects.filter(version_id__in=versions, published__isnull=False)
+    available = {c: languages.LANGUAGES[c] for c in tracks.order_by("code").values_list("code", flat=True).distinct()
+                 if c in languages.LANGUAGES}
+    translations = dict(tracks.filter(code=code).values_list("version_id", "published")) if code in available else {}
+    playlist = []
+    for key in ids:
+        film = films.get(key)
+        if not film:
+            continue
+        version = film.published_version
+        content = translations.get(version.pk)
+        lines = languages.lines(version, content)
+        playlist.append({
+            "slug": film.slug, "cut": version.pk, "duration": version.duration, "length": languages.time_label(version.duration),
+            "title": content["title"] if content else film.title, "lang": code if content else "",
+            "tour": bool(guides.slides(film, version, lines)), "lines": lines,
+        })
+    return playlist, available
+
+
+@require_GET
+def page(request, path_id, embed=False):
+    path = get_object_or_404(LearningPath.objects.select_related("brand"), public_id=path_id, published__isnull=False)
+    code = request.GET.get("lang", "")
+    playlist, available = _playlist(path, code)
+    response = render(request, "films/path.html", {
+        "path": path, "playlist": playlist, "languages": available, "code": code if code in available else "",
+        "embed": embed, "duration": languages.time_label(sum(f["duration"] for f in playlist)),
+    })
+    response["Cache-Control"] = "private, no-store"
+    response["X-Robots-Tag"] = "noindex"
+    response["Referrer-Policy"] = "same-origin"
+    if embed:
+        response["Content-Security-Policy"] = "frame-ancestors *"
+    return response
+
+
+@xframe_options_exempt
+def embed(request, path_id):
+    return page(request, path_id, embed=True)

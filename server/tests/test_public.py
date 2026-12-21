@@ -221,6 +221,23 @@ def test_health(db):
     assert as_json(anon().get("/api/v1/health")) == {"ok": True, "db": True, "cache": True, "render": "sync"}
 
 
+def test_example_uses_the_bundled_offline_export_without_creating_activity(db):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    c = anon()
+    archive = c.get("/example/acme-guide.zip")
+    assert "attachment" in archive["Content-Disposition"]
+    with ZipFile(BytesIO(b"".join(archive.streaming_content))) as bundle:
+        for name in ("tour.html", "index.html", "steps/1.jpg", "steps/tour-1.jpg"):
+            response = c.get("/example/" + name)
+            assert response.content == bundle.read(name)
+            assert "default-src 'none'" in response["Content-Security-Policy"]
+    for name in ("../api.md", "guide.md", "steps/58.jpg", "acme-guide.zip/../tour.html"):
+        assert c.get("/example/" + name).status_code == 404
+    assert not Film.objects.exists() and not ViewEvent.objects.exists()
+
+
 def test_the_agent_files_carry_this_servers_address(db):
     skill = anon().get("/skill.md").content.decode()
     assert "curl -fsSL http://testserver/install.sh | bash" in skill and "{{" not in skill
