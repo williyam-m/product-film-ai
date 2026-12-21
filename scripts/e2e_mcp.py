@@ -13,6 +13,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from mcp import Client, StdioServerParameters
 
@@ -95,10 +96,14 @@ async def main() -> int:
             raise RuntimeError(f"The film was not ready. Last upload status: {up}")
         film_id = re.search(r"/studio/(film_[a-z0-9]+)", up).group(1)
         await call("film_finish")
-        await call("film_app_note_save", {"appKey": "web", "keep": "local", "repoDir": str(ROOT),
-                                          "body": "Start: ACME_DEMO_PASSWORD=$env:ACME_DEMO_PASSWORD python examples/acme-invoices/serve.py --port <free port>\nSign in with the Password field."})
-        await call("film_app_note_save", {"appKey": "bad", "keep": "local", "repoDir": str(ROOT),
-                                          "body": "token ghp_" + "a" * 36}, expect_error=True)
+        # Never replace the developer's local web app instructions with a test fixture.
+        with TemporaryDirectory(prefix="pfa-notes-") as notes:
+            await call("film_app_note_save", {"appKey": "web", "keep": "local", "repoDir": notes,
+                                              "body": "Start the Acme demo on a free port."})
+            assert (Path(notes) / ".pfa/local/web.md").is_file()
+            await call("film_app_note_save", {"appKey": "bad", "keep": "local", "repoDir": notes,
+                                              "body": "token ghp_" + "a" * 36}, expect_error=True)
+            assert not (Path(notes) / ".pfa/local/bad.md").exists()
         await call("film_share", {"filmId": film_id})
         await call("film_comments", {"filmId": film_id})
         await call("film_changes", {"filmId": film_id})
@@ -108,7 +113,9 @@ async def main() -> int:
             {"film": film_id, "platform": "x", "text": "Invoices in Acme now take 30 seconds, start to payment link."}]})
         await call("film_whoami")
         print(f"\nE2E OK · film {film_id}")
-        Path("/tmp/pfa-e2e-film").write_text(film_id)
+        if home := os.environ.get("PFA_HOME"):
+            Path(home).mkdir(parents=True, exist_ok=True)
+            (Path(home) / "e2e-film").write_text(film_id)
     return 0
 
 

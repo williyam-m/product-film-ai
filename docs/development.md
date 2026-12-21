@@ -121,7 +121,7 @@ On macOS use `PFA_TTS=say`. On Linux install espeak-ng. The agent and the web ap
 # Terminal 2, from the checkout
 export PFA_HOME="$(mktemp -d)" PFA_API_URL=http://localhost:8015 ACME_DEMO_PASSWORD=pick-one
 .venv/bin/python scripts/e2e_mcp.py
-.venv/bin/python scripts/e2e_studio.py film_abc  # replace film_abc with the id printed above
+.venv/bin/python scripts/e2e_studio.py "$(cat "$PFA_HOME/e2e-film")"
 ```
 
 The check uses a simulated microphone and intercepts the example action destination. It exercises
