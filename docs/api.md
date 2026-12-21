@@ -149,8 +149,8 @@ The brand is, in order: the manifest's `brand_id`, the Record request's brand, t
 | `POST /films/{id}/versions` | Render a new cut from `{edits, draft?, baseVersion?}`. Edits can include `title, kicker, subtitle, cta, style, unbooth` and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
 | `POST /films/{id}/versions/{versionId}/publish` | Make a ready cut the one share links and embeds play. |
 | `GET /versions/{id}` | One version's status, stage, progress and files (agents poll this after uploading). |
-| `POST /films/{id}/share` | `{publish?, visibility?}` → `{shareUrl, embedUrl, embedHtml, markdown, visibility, playing}`. `publish` releases a take waiting for a person. Not with a capture token. |
-| `GET /films/{id}/stats` | Lifetime `views, plays, completes, completionRate, actions, embeds, topReferrers` and the current cut under `published`. |
+| `POST /films/{id}/share` | `{publish?, visibility?}` → `{shareUrl, guideUrl, tourUrl, embedUrl, embedHtml, markdown, visibility, playing}`. `publish` releases a take waiting for a person. Not with a capture token. |
+| `GET /films/{id}/stats` | Lifetime `views, plays, completes, completionRate, actions, embeds, guides, tours, toursFinished, topReferrers` and the current cut under `published`. |
 | `GET /films/{id}/changes` | For an out-of-date film: code and docs changes since the take, and its lines. |
 | `POST /films/{id}/still-accurate` | `{reason, checkedAt?}`: stop flagging it. Changes after `checkedAt` still count. |
 
@@ -193,14 +193,51 @@ An action requires a label of 1–60 characters and an HTTPS URL of up to 500 ch
 credentials. It appears on the share page, at the end of embeds and in enabled end cards.
 Set `cta` to `null` to remove it. An uploaded end card alone never enables a clickable link.
 
+### Translations and guide downloads
+
+Supply the numeric version ID from `GET /films/{id}/versions`. These routes require access to a
+ready version in the workspace. Owners and editors can write. Viewers can read. Capture tokens
+cannot use these routes.
+
+| Route | Response or request |
+| --- | --- |
+| `GET /versions/{id}/languages` | Supported `languages` keyed by code, saved `tracks` with revision and status, and the step image count `images`. |
+| `GET /versions/{id}/languages/{code}` | `version, number, film, code, revision, published, changed, source, draft, suggestions`. A new language starts at revision 0. |
+| `POST /versions/{id}/languages/{code}` | Send the current `revision`, an `action` and, for save or publish, a complete replacement `content` object. Returns the updated track. |
+| `GET /versions/{id}/guide.zip` | Download a [portable guide](publishing.md#take-a-copy-with-you) for this cut. Add `?lang=es` for its published Spanish text. |
+
+For example, given a version with step `b1` and a chapter on that step, send this body to
+`POST /versions/12/languages/es` to create a draft.
+
+```json
+{
+  "revision": 0,
+  "action": "save",
+  "content": {
+    "title": "Envía tu primera factura",
+    "lines": {"b1": "Crea una factura para Northwind."},
+    "chapters": {"b1": "Facturas"}
+  }
+}
+```
+
+Preserve every key from `source.lines` and `source.chapters`. Use at most 200 characters for
+each title or chapter and 800 for a line. A save accepts incomplete text and clears any omitted
+fields. To publish, send `action` set to `publish`, the new revision and the full translation.
+Use `revert` to replace a draft with its published text or `unpublish` to withdraw the track
+while keeping the draft. Both take only an action and revision. A stale revision returns HTTP
+409 with code `translation_changed`. Fetch the current track and merge before trying again.
+
 ### Interpret statistics
 
-`published` is null until a cut is live. It contains `id, number, views, plays, completes, actions`
+`published` is null until a cut is live. It contains `id, number, views, plays, completes, actions, guides, tours, toursFinished`
 and ordered `beats` with `id, start, text, reached`. A page load counts once per event type
 and once per reached step. A seek or a timed link may skip steps, and reaching the end does
 not establish that someone watched every second. Completion rate is completes divided by plays,
 or null before the first play. Embed totals and top referring hosts count page views only.
-Older events without a version contribute to lifetime counts. These are player signals, subject
+Guide visits increment `guides` separately. Online tour visits count in `views` and `tours`.
+The last screen increments `toursFinished` at most once per tour page. Offline guides and tours
+send no events. Older events without a version contribute to lifetime counts. These are player signals, subject
 to repeat loads, bots and blocked requests. They cannot establish unique viewers or purchases.
 
 ## Comments and the booth
@@ -258,9 +295,12 @@ These live at the site root, not under `/api/v1/`, and need no account unless th
 |---|---|
 | `/f/{slug}` | The share page. `?t=<seconds>` or `?s=<docs section id>` starts at a moment. |
 | `/embed/{slug}` | The embeddable player (may be framed anywhere). Same `?t=` and `?s=`. Private films never play in embeds. |
+| `/f/{slug}/guide` | Printable step guide with timed links. Append `?lang=es` to a guide, share or embed URL to choose a published language. |
+| `/f/{slug}?tour=1` · `/embed/{slug}?tour=1` | Interactive tour of the live cut, falling back to video if unavailable. Supports `&lang=es`. |
+| `/f/{slug}/captions.srt` | Download SubRip captions. SRT, VTT captions and transcript accept `?lang=es` and return 404 if that translation is unavailable. |
 | `/f/{slug}/film.mp4` (`?download=1`), `poster.jpg`, `captions.vtt`, `chapters.vtt`, `social.mp4`, `preview.gif` | The published version's files, with HTTP range support. |
 | `/f/{slug}/transcript.txt` | Timed plain text from the published captions, falling back to narration when a caption is empty. Follows the film's visibility. |
-| `POST /f/{slug}/event` | The player sends `k` (play, complete, action or reach), `page` (the per-load key) and `beat` for reach. Repeated reports with the same key and stale cut reports are ignored. Legacy play and complete reports without a key count only toward lifetime totals. |
+| `POST /f/{slug}/event` | The player sends `k` (play, complete, action, tour_end or reach), `page` (the per-load key) and `beat` for reach. Repeated reports with the same key and stale cut reports are ignored. Legacy play and complete reports without a key count only toward lifetime totals. |
 | `/oembed?url=` (also `/api/oembed`) | oEmbed for a share or embed link: `maxwidth`, `maxheight`. |
 | `/unfurl?url=` | For apps that turn pasted links into players: `{playable, title, brand, mp4, poster, captions, embed, duration, aspectRatio}`. |
 | `/embed.js` · `/embed/placements?key=&url=` | The docs script: `<script async src="…/embed.js" data-key="<brand embed_key>">` places each docs film under its heading on the live site. |

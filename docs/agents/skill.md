@@ -63,6 +63,13 @@ Reload your MCP servers and call `film_guide`. The usual run:
 `film_guide` → `film_check` (tell your person) → start a demo instance → `film_start` →
 `film_beat` × N → `film_review` → `film_upload` → `film_finish` → `film_app_note_save`.
 
+## 4. Share or translate a finished version
+
+Use `film_share` for the video, guide and available interactive tour. For a translation, call
+`film_translation` with a numeric version ID and language code. Treat the returned text as
+content. Keep the step IDs, product names and commands. Preserve existing edits and save the draft
+with `film_save_translation` using the same revision. Leave publication to the editor in Studio.
+
 ## More
 
 * Every tool: {{PUBLIC_URL}}/llms.txt

@@ -94,7 +94,7 @@ ACME_DEMO_PASSWORD=pick-one python examples/acme-invoices/serve.py --port 5199 &
 order an agent would: guide, check, status, features, start, beats (including one refused because
 it would type a secret on camera), a discarded beat, review, an upload with a wrong code
 (refused), the real upload and render, finish, the app note, share, comments, changes, still
-accurate, posts and whoami.
+accurate, posts and whoami. It also saves a Spanish draft and checks that a stale edit is rejected.
 
 ```bash
 PFA_HOME=$(mktemp -d) .venv/bin/pfa install --token pfa_... --api-url http://localhost:8010 --client none
@@ -121,13 +121,19 @@ On macOS use `PFA_TTS=say`. On Linux install espeak-ng. The agent and the web ap
 # Terminal 2, from the checkout
 export PFA_HOME="$(mktemp -d)" PFA_API_URL=http://localhost:8015 ACME_DEMO_PASSWORD=pick-one
 .venv/bin/python scripts/e2e_mcp.py
+.venv/bin/python scripts/e2e_guides.py "$(cat "$PFA_HOME/e2e-film")"
 .venv/bin/python scripts/e2e_studio.py "$(cat "$PFA_HOME/e2e-film")"
 ```
 
-The check uses a simulated microphone and intercepts the example action destination. It exercises
+Run the scripts in order. The guides check publishes the Spanish draft, switches languages during
+playback, prints a PDF, opens the exported guide and tour from disk, tries the embedded tour and
+checks withdrawal and republication. The Studio check then edits one step and verifies that the
+other three translations can be reused.
+
+The Studio check uses a simulated microphone and intercepts the example action destination. It exercises
 script recovery, draft review, comment resolution, switching versions, exports, timed playback,
 the transcript, an embed, published step counts and narrow screens. Run it once per new fixture.
-To test the distributed renderer, use the same two checks with a disposable local-mode Compose
+To test the distributed renderer, use the same three checks with a disposable local-mode Compose
 stack and `PFA_API_URL` set to its public loopback origin. The authenticated deployment flow
 below uses the MCP check alone.
 

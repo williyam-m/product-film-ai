@@ -65,7 +65,7 @@ last clean review, and the server recomputes it.
 | App | Models and responsibilities |
 |---|---|
 | `accounts` | `Workspace`, `Membership` (owner, editor, viewer), `Brand` (look, film defaults, repos, webhooks, auto-refresh, embed key), `ApiToken` (personal, capture, ci), `AgentSignupRequest`, `DeviceAuthorization`, `LoginCode`. Bearer-token authentication. |
-| `films` | `Feature`, `DocsSource`, `DocsSection`, `Film`, `Take`, `Version`, `VoiceTake` (booth), `Comment`, `AgentWatch`, `RecordRequest`, `Runner`, `RunnerJob`, `Post`, `ViewEvent`. The API, the public share and embed pages, and the domain logic in `services.py`. |
+| `films` | `Feature`, `DocsSource`, `DocsSection`, `Film`, `Take`, `Version`, `LanguageTrack`, `VoiceTake` (booth), `Comment`, `AgentWatch`, `RecordRequest`, `Runner`, `RunnerJob`, `Post`, `ViewEvent`. The API, the public share and embed pages, and the domain logic in `services.py`. |
 | `rendering` | The Temporal workflow and activities, the Temporal worker command, and the render engine. |
 | `integrations` | Celery tasks, the docs crawler, the brand reader, SSRF-safe outbound HTTP, the GitHub webhook, the broker-down fallback. |
 | `pfa_server` | Settings, URLs, the error format, the site views (`/skill.md`, `/llms.txt`, `/install.sh`, `/dist/`, the web app). |
@@ -110,6 +110,20 @@ Migration `0004_searchable_transcripts` backfills case-folded chapter, narration
 for ready versions. Budget upgrade time and storage for one pass over the existing timelines.
 The library queries the live text and loads summary data in batches, including comment counts.
 See [the API guide](api.md#find-a-film) for response compatibility and the counting rules.
+
+### Guides, tours and subtitles
+
+Migration `0005_guides_and_languages` adds an image map to each version and a language track
+per version and code. A track keeps its draft, published text and revision together. Conditional
+updates reject stale saves. Viewer routes resolve the published version first, then read its
+published track. Guide image URLs include the version ID so a link to a former cut stops working
+when another version goes live.
+
+The motion planner projects recorded control positions through the camera for an earlier frame.
+During chunk rendering the compositor shares the camera crop with a JPEG writer before drawing
+video overlays. The pipeline stores the images alongside the cut. The guide, the tour and the
+downloadable ZIP reuse those images. Building a translation or downloading a ZIP needs no new encode.
+See [Publishing](publishing.md) for supported actions and fallback behavior.
 
 ### Rendering
 

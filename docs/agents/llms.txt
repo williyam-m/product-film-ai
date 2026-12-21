@@ -19,7 +19,9 @@ Before recording:
 - film_docs(sourceId?) / film_embed_docs(format=mdx|html|gitbook|markdown|link)
 - film_changes(filmId) / film_still_accurate(filmId, reason, checkedAt?)
 - film_comments(filmId) / film_comments_watch(filmId, cursor?) / film_comment_reply(filmId, commentId, body, resolve?)
-- film_share(filmId, publish?)
+- film_share(filmId, publish?) returns the share, guide and available tour links.
+- film_translation(versionId, language?) lists supported languages or reads one version's visible text, draft, revision and suggestions.
+- film_save_translation(versionId, language, revision, title, lines, chapters) saves a draft. Keep the exact step IDs. Ask the editor to publish in Studio.
 
 Recording:
 - film_start(kind=web|electron|terminal, title, kicker?, subtitle?, cta?, appName?, web?{appUrl, path?, signIn?, storageState?, allowHosts?, displayHost?}, electron?{appDir?, executablePath?, attach?, window?, waitFor?, signIn?}, terminal?{cwd?, setup?, env?, title?}, featureIds?, docsSectionIds?, filmId?, requestId?, brandId?, watchPaths?, envFile?, data?, persona?)

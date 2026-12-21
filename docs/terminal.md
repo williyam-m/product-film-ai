@@ -80,7 +80,9 @@ pfa films edit film_k3v9q2xd --edits edits.json   # the studio's edits format, o
 pfa films versions film_k3v9q2xd
 pfa films publish film_k3v9q2xd v3            # without a version: the take waiting for you
 pfa films share film_k3v9q2xd --visibility unlisted --copy
-pfa films download film_k3v9q2xd --what video|social|gif|poster|captions|chapters --to out/   # or -o
+pfa films download film_k3v9q2xd --what video --to out/   # video, social, gif, poster, captions, chapters or guide
+pfa films download film_k3v9q2xd --what guide --version v1 --to out/
+pfa films download film_k3v9q2xd --what guide --lang es --version v1 --to out/
 pfa films stats film_k3v9q2xd
 pfa films changes film_k3v9q2xd               # then re-record, or:
 pfa films still-accurate film_k3v9q2xd --reason "Only a refactor"
@@ -118,11 +120,12 @@ To record from the terminal:
 
 ## MCP tools and slash commands
 
-Every MCP tool is available as `pfa call <tool>`. The four MCP prompts (slash commands in Claude
+Every MCP tool is available as `pfa call <tool>`. The five MCP prompts (slash commands in Claude
 Code and VS Code) are available too:
 
 ```bash
 pfa prompts                                   # record_film, films_needed, docs_films, translate_film, launch_posts
+pfa prompt translate_film --arg versionId=12 --arg language=es  # use the numeric version ID
 pfa prompt record_film --feature "Recurring invoices"         # prints the prompt
 pfa prompt launch_posts --platforms "x, bluesky" --run claude # or hands it to an agent
 ```

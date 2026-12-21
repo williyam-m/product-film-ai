@@ -63,6 +63,12 @@ Record a film of the new CSV export, 30 seconds, ending on the downloaded file.
 | Translate a ready version for review | `/mcp__product-film-ai__translate_film` | `/mcp.product-film-ai.translate_film` |
 | Launch posts for finished films | `/mcp__product-film-ai__launch_posts` | `/mcp.product-film-ai.launch_posts` |
 
+**Translate a film.** Open **Languages** in Studio and copy the translation prompt. Your
+connected agent needs a personal editor or owner session, or local mode. It reads the visible
+script with `film_translation`, preserves the step IDs and saves a draft with
+`film_save_translation`. Review and [publish the language in Studio](publishing.md#add-a-language).
+The server does not call a translation service.
+
 **With a prompt from the web app.** **Record a film** (on Films and Features), **Record** and
 **Record them with my agent** (on Docs) and **Re-record with my agent** (in the studio) make a
 prompt for exactly what you picked. Copy it as a command (`claude '…'`, `codex '…'`) or paste it

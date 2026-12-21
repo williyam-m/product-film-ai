@@ -1,8 +1,9 @@
 # product-film-ai
 
 **Record product walkthroughs with your coding agent and keep them current as you ship.**
-Capture a browser, Electron app or terminal on your own machine. Review a narrated draft with your
-team, publish it into your docs and update every embed from one place. The open-source server
+Capture a browser, Electron app or terminal on your own machine. Turn one recording into a
+narrated video, an illustrated guide and, for supported apps, a clickable tour. Translate the
+walkthrough with your team and update existing links when the product changes. The open-source server
 renders the video. The script comes from the model you already use in Claude Code, GitHub Copilot,
 Cursor or Codex.
 
@@ -17,6 +18,10 @@ Agent:  film_check → demo instance on :5200 → film_start → 6 × film_beat 
 *product-film-ai's own product film (48s, [MP4 with sound](docs/film/product-film-ai.mp4),
 [captions](docs/film/captions.vtt)). A coding agent recorded it with product-film-ai's tools and
 the server voiced and rendered it. [How it was made](docs/film/README.md).*
+
+**Try a tour offline.** [Download the Acme Invoices example](docs/film/acme-guide.zip?raw=true)
+(298 KB), unzip it and open `tour.html`. Select the highlighted controls to send a sample invoice.
+Open `index.html` for the printable guide. Both work without an account or a running server.
 
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
@@ -359,6 +364,7 @@ pfa films show <film>                             # the studio view
 pfa films edit <film> --say b2="A sharper line." --watch   # rewrite a line, re-render
 pfa films share <film> --copy                     # share link, embed and Markdown
 pfa films download <film> --to ~/Desktop/demo     # MP4 (--what for clip, GIF, poster, captions)
+pfa films download <film> --what guide --to out/  # offline guide, tour, transcript and subtitles
 pfa comments add <film> "Zoom in on the total" --at 0:12   # sent to the agent for a new take
 ```
 
@@ -415,6 +421,17 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 
 **Sharing and docs**
 
+| Click through the recorded app | Read the same workflow in Spanish |
+| --- | --- |
+| [![Interactive tour with the New invoice button highlighted](docs/screens/tour.jpg)](docs/screens/tour.jpg) | [![Spanish guide with a checklist and timed links](docs/screens/guide.jpg)](docs/screens/guide.jpg) |
+
+- **Share** a screenshot tour of a browser or Electron workflow. Click the highlighted controls
+  or use the arrow keys. Visitors can practice without access to your product.
+- **Read guide** opens a checklist with step images and links back to the video. Print it or
+  download the ZIP for offline HTML, Markdown, JPEGs, SRT, WebVTT and a timed transcript.
+- **Languages** lets editors and their coding agents prepare translations in 42 languages and
+  regional variants. Preview the text against playback, publish it separately and reuse matching
+  lines on later cuts. [Publish a guide, tour or translation](docs/publishing.md).
 - Search a timed transcript, jump between steps, pause after each step, download the text
   or copy a link to the moment you need. Share privately within the workspace, by unlisted link
   or publicly. Public and unlisted films support embeds, oEmbed, unfurls and Markdown.
@@ -481,6 +498,7 @@ More in [docs/architecture.md](docs/architecture.md).
 
 |                                         |                                                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Publishing](docs/publishing.md) | Interactive tours, illustrated guides, translated subtitles and offline downloads |
 | [Self-hosting](docs/self-hosting.md)     | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling                         |
 | [Coding agents](docs/coding-agents.md)   | Each agent's setup, slash commands, the recording flow, the shell route, runners                |
 | [The terminal](docs/terminal.md)         | Every web app page and MCP tool as a `pfa` command, Super mode output, `--json` for scripts |
