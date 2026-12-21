@@ -153,11 +153,13 @@ def publish(version_id: int, result: dict) -> dict:
         attach("social_clip", result.get("social"), "social.mp4")
         attach("preview_gif", result.get("gif"), "preview.gif")
         v.guide_images = {}
-        for n, path in enumerate(result.get("guide", []), 1):
-            if Path(path).is_file():
-                name = v.video.field.generate_filename(v, f"step-{n}.jpg")
-                with open(path, "rb") as fh:
-                    v.guide_images[str(n)] = v.video.storage.save(name, File(fh))
+        for kind in ("guide", "tour"):
+            for n, path in enumerate(result.get(kind, []), 1):
+                if Path(path).is_file():
+                    key = str(n) if kind == "guide" else f"tour-{n}"
+                    name = v.video.field.generate_filename(v, f"step-{key}.jpg")
+                    with open(path, "rb") as fh:
+                        v.guide_images[key] = v.video.storage.save(name, File(fh))
         v.duration = result.get("duration") or 0
         v.timeline = result.get("timeline") or {}
         v.status = Version.READY

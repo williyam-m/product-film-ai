@@ -257,3 +257,34 @@ def _camera_canvas(L: Layout, s: float, x_css: float, y_css: float) -> tuple[flo
     tx = min(max(tx, view_w / 2), cw - view_w / 2)
     ty = min(max(ty, view_h / 2), ch - view_h / 2)
     return (s, tx, ty)
+
+
+def tour_stops(manifest: Manifest, tl: Timeline, layout: Layout, plan: Plan) -> list[dict]:
+    """Point to real controls just before each visible interaction, in output image coordinates."""
+    if manifest.kind not in {"web", "electron"}:
+        return []
+    beats = {b.id: b for b in manifest.beats}
+    stops = []
+    fps = manifest.fps
+    width, height = layout.canvas_w, layout.canvas_h
+    for number, segment in enumerate(tl.beats(), 1):
+        for step in beats[segment.beat_id].steps:
+            if not step.point or step.action not in {"click", "dblclick", "type", "fill", "select"}:
+                continue
+            # The frame prior to activation still shows the control that the viewer should use.
+            t = max(step.t_start, step.t_act - 0.12) if step.t_act is not None else step.t_start + 0.06
+            t = min(t, segment.footage_end - segment.footage_start - 0.04)
+            frame = max(math.ceil(segment.out_start * fps), int((segment.out_start + t) * fps))
+            if frame >= len(plan.camera) or (stops and frame <= stops[-1]["frame"]):
+                continue
+            scale, cx, cy = plan.camera[frame]
+            px, py = layout.css_to_canvas(*step.point)
+            x = 0.5 + (px - cx) * scale / width
+            y = 0.5 + (py - cy) * scale / height
+            if not (0 <= x <= 1 and 0 <= y <= 1):
+                continue
+            stops.append({"step": number, "frame": frame, "x": round(100 * x, 3), "y": round(100 * y, 3)})
+    # Limit the image budget on long recordings without cutting off the end of the journey.
+    if len(stops) > 64:
+        stops = [stops[round(n * (len(stops) - 1) / 63)] for n in range(64)]
+    return stops

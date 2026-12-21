@@ -16,7 +16,7 @@ from temporalio.exceptions import ApplicationError
 
 from films.models import Film, Version
 from pfa.lint import speech_seconds
-from rendering.engine import audio, render, timeline
+from rendering.engine import audio, motion, render, timeline
 from rendering.engine.media import SR
 
 from .conftest import as_json, manifest, take_files
@@ -52,6 +52,27 @@ def test_edits_hide_beats_rewrite_lines_and_drop_cards():
     assert tl.segments[0].voice_duration == pytest.approx(speech_seconds("Send it."))  # no voice yet: estimated
     with pytest.raises(ValueError):
         timeline.plan(manifest(), {}, {"beats": {"b1": {"hidden": True}, "b2": {"hidden": True}}})
+
+
+def test_tour_controls_follow_the_camera_and_exclude_hidden_steps():
+    m = manifest()
+    m.beats[1].steps[0].point = (340.0, 195.0)
+    tl = timeline.plan(m, {})
+    layout = motion.make_layout((1280, 720), (640, 400), "browser")
+    plan = motion.build(m, tl, layout, m.fps, {"zoom": "off"})
+    stop, = motion.tour_stops(m, tl, layout, plan)
+    assert stop["step"] == 2
+    assert 0.2 < stop["frame"] / m.fps - tl.beats()[1].out_start < 0.4
+    px, py = layout.css_to_canvas(340, 195)
+    assert stop["x"] == pytest.approx(100 * px / 1280, abs=0.001)
+    assert stop["y"] == pytest.approx(100 * py / 720, abs=0.001)
+    plan.camera[stop["frame"]] = (1.5, px - 100, py)
+    zoomed, = motion.tour_stops(m, tl, layout, plan)
+    assert zoomed["x"] == pytest.approx(50 + 15000 / 1280, abs=0.001)
+    assert zoomed["y"] == 50
+    hidden = timeline.plan(m, {}, {"beats": {"b2": {"hidden": True}}})
+    assert motion.tour_stops(m, hidden, layout, plan) == []
+    assert motion.tour_stops(m.model_copy(update={"kind": "terminal"}), tl, layout, plan) == []
 
 
 def test_captions_split_long_lines_and_stay_inside_their_beat():
@@ -148,7 +169,9 @@ def test_an_uploaded_take_renders_into_a_film(owner, transactional_db, tmp_path)
 
     owner.brand.style = {**owner.brand.resolved_style, "quality": "720p"}
     owner.brand.save()
-    files = take_files(manifest(), footage=_footage(tmp_path / "footage.mp4"))
+    m = manifest()
+    m.beats[1].steps[0].point = (340.0, 195.0)
+    files = take_files(m, footage=_footage(tmp_path / "footage.mp4"))
     resp = owner.client().post("/api/v1/takes", files, format="multipart")
     assert resp.status_code == 201, resp.content
     v = Version.objects.get(pk=as_json(resp)["version"])
@@ -156,7 +179,8 @@ def test_an_uploaded_take_renders_into_a_film(owner, transactional_db, tmp_path)
     film = Film.objects.get(pk=v.take.film_id)
     assert film.published_version_id == v.id and v.stage == "Ready" and v.progress == 1.0
 
-    assert set(v.guide_images) == {"1", "2"}
+    assert set(v.guide_images) == {"1", "2", "tour-1"}
+    assert v.timeline["tour"][0]["step"] == 2
     for path in v.guide_images.values():
         with v.video.storage.open(path) as image:
             assert image.read(2) == b"\xff\xd8"

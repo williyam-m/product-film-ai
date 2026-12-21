@@ -134,6 +134,7 @@ def make_plan(work: Path, parallelism: int = 4) -> dict:
         "out_size": list(out_size),
         "chunks": chunks,
     }
+    plan["timeline"]["tour"] = motion.tour_stops(m, tl, layout, mp)
     (work / "plan.json").write_text(json.dumps(plan))
     (work / "out").mkdir(exist_ok=True)
     (work / "out" / "captions.vtt").write_text(timeline.captions_vtt(tl))
@@ -244,23 +245,29 @@ def render_chunk(work: Path, k: int) -> Path:
         stderr=subprocess.PIPE,
     )
     edge_cache: dict[str, Image.Image] = {}
-    # Keep one frame near the outcome of each step, before the transition. Reuse the exact
-    # composed image going into the encoder, including overlays, without a second decode.
+    # Capture outcomes for guides and controls for tours without a second decode.
     guide_frames = {
         round((step.out_end - min(0.32, step.duration * 0.2)) * fps): n
         for n, step in enumerate(tl.beats(), 1)
     }
+    tour_frames = {stop["frame"]: n for n, stop in enumerate(plan["timeline"].get("tour", []), 1)}
+
+    def save_still(frame: Image.Image):
+        shot = frame.convert("RGB")
+        shot.thumbnail((1280, 720), Image.Resampling.LANCZOS)
+        if i in guide_frames:
+            shot.save(chunk_dir / f"step-{guide_frames[i]}.jpg", "JPEG", quality=88)
+        if i in tour_frames:
+            shot.save(chunk_dir / f"tour-{tour_frames[i]}.jpg", "JPEG", quality=88)
+
     try:
         for i in range(a, b):
             t = i / fps
             seg = tl.at(t)
             if seg.kind == "beat":
                 fr = reader.get(footage_index(seg, t))
-                img = comp.beat_frame(i, Image.frombytes("RGB", fsize, fr), seg)
-                if i in guide_frames:
-                    shot = img.copy()
-                    shot.thumbnail((1280, 720), Image.Resampling.LANCZOS)
-                    shot.save(chunk_dir / f"step-{guide_frames[i]}.jpg", "JPEG", quality=88)
+                still = save_still if i in guide_frames or i in tour_frames else None
+                img = comp.beat_frame(i, Image.frombytes("RGB", fsize, fr), seg, still=still)
             else:
                 img = comp.card_frame(i, seg, _edge_frame(work, spec, tl, comp, seg, fps, fsize, edge_cache))
             enc.stdin.write(img.tobytes())
@@ -420,6 +427,7 @@ def finalize(work: Path) -> dict:
         "duration": round(tl.duration, 3),
         "timeline": plan["timeline"],
         "guide": [str(work / "chunks" / f"step-{n}.jpg") for n in range(1, len(beats) + 1)],
+        "tour": [str(work / "chunks" / f"tour-{n}.jpg") for n, _ in enumerate(plan["timeline"].get("tour", []), 1)],
     }
 
 

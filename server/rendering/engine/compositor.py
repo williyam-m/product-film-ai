@@ -447,7 +447,7 @@ class Compositor:
         px, py = self.A.layout.css_to_canvas(x_css, y_css)
         return ((px - (cx - W / (2 * s))) * s, (py - (cy - H / (2 * s))) * s)
 
-    def beat_frame(self, i: int, footage: Image.Image, seg) -> Image.Image:
+    def beat_frame(self, i: int, footage: Image.Image, seg, *, still=None) -> Image.Image:
         A = self.A
         L = A.layout
         W, H = A.out
@@ -480,6 +480,10 @@ class Compositor:
                 content = footage.resize(size, BILINEAR, box=box)
                 mask = A.content_mask.resize(size, BILINEAR, box=(ix0, iy0, ix1, iy1))
                 frame.paste(content, (ox0, oy0), mask)
+        # Use the same camera crop for documentation. The player adds its own markers
+        # and translated text outside the image, so avoid baking video overlays into it.
+        if still is not None:
+            still(frame)
         return self._overlays(frame, i, cam, seg)
 
     def _overlays(self, frame: Image.Image, i: int, cam, seg) -> Image.Image:
