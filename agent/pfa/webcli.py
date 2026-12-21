@@ -2,6 +2,7 @@
 
     pfa whoami                         account, workspace, role and brands
     pfa films …                        Films and the Studio (script, look, comments, booth, share, versions, stats)
+    pfa paths …                        Learning paths, draft revisions, publication and activity
     pfa record …                       the Record dialog: the prompt for your coding agent (or run it)
     pfa activity                       "Agents at work"
     pfa features …                     Features
@@ -75,7 +76,7 @@ DOC_STATE_LABEL = {"covered": "Has a film", "in_progress": "Rendering", "docs_ch
 DOC_STATE_PILL = {"covered": "ready", "in_progress": "rendering", "docs_changed": "stale", "unfinished": "draft",
                   "no_video": "draft"}
 POST_LIMITS = {"x": 280, "bluesky": 300, "mastodon": 500, "linkedin": 3000}
-PAGES = {"films": "/films", "features": "/features", "docs": "/docs", "planner": "/planner", "runners": "/runners",
+PAGES = {"films": "/films", "paths": "/paths", "features": "/features", "docs": "/docs", "planner": "/planner", "runners": "/runners",
          "brand": "/brand", "connect": "/connect", "settings": "/settings"}
 DOWNLOADS = {"video": ("video_url", "mp4"), "social": ("social_url", "social.mp4"), "gif": ("gif_url", "gif"),
              "poster": ("poster_url", "jpg"), "captions": ("captions_url", "vtt"), "chapters": ("chapters_url", "chapters.vtt")}
@@ -230,6 +231,8 @@ def cmd_open(ctx: Ctx, a) -> int:
     target = a.page or "films"
     if target in PAGES:
         path = PAGES[target]
+    elif re.fullmatch(r"path_[a-z0-9]{20}", target):
+        path = f"/paths/{target}"
     elif target.startswith("film_") or re.fullmatch(r"[a-z0-9]{6,}", target):
         path = f"/studio/{target}"
     else:
@@ -258,6 +261,79 @@ def cmd_styles(ctx: Ctx | None, a) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------- learning paths
+def cmd_paths(ctx: Ctx, a) -> int:
+    action = a.paths_cmd or "list"
+    if action == "list":
+        if a.page < 1:
+            raise CliError("--page starts at 1.")
+        result = ctx.api.get(_q("paths", brand=ctx.brand()["id"], page=a.page, search=a.search))
+        if t.is_json():
+            t.out_json(result)
+            return 0
+        t.header("Learning paths", f"Page {a.page} · {result['total']} paths")
+        rows = [[r["id"], r["title"], len(r["films"]), r["revision"], "Draft" if not r["url"] else
+                 "Unpublished changes" if r["changed"] else "Live", r["hidden"]] for r in result["items"]]
+        if rows:
+            t.table(["Path", "Title", "Films", "Revision", "Status", "Hidden"], rows, flex=1)
+        else:
+            t.empty("No paths on this page. Use `pfa paths create --help` to make one.")
+        return 0
+    if action == "create":
+        path = ctx.api.post("paths", {"brand": ctx.brand()["id"], "title": a.title,
+                                      "description": a.description, "films": a.films})
+    else:
+        if not re.fullmatch(r"path_[a-z0-9]{20}", a.path):
+            raise CliError("Choose a path ID from `pfa paths`.")
+        endpoint = f"paths/{a.path}"
+        if action == "check":
+            report = ctx.api.get(_q(f"{endpoint}/check", lang=a.lang, draft="1" if a.draft else None))
+            if t.is_json():
+                t.out_json({k: v for k, v in report.items() if k != "languages"})
+            elif not report["lessons"]:
+                t.notice("This path is unpublished. Use --draft to check the saved draft.")
+            else:
+                t.header("Release check", f"{'Draft' if a.draft else 'Live'} · {a.lang or 'Original'} · revision {report['revision']}")
+                t.table(["Film", "Title", "Issues"], [
+                    [f["id"], f.get("title", "Unavailable"), ", ".join(f["issues"]) or "Ready"] for f in report["lessons"]
+                ], flex=1)
+            return 0 if report["ready"] else 1
+        path = ctx.api.get(endpoint)
+        if action != "show":
+            if a.revision != path["revision"]:
+                raise CliError(f"This path changed. Run `pfa paths show {a.path}` to review its current revision.")
+            body = {"revision": a.revision, "action": "save" if action == "edit" else action}
+            if action in ("edit", "publish"):
+                body.update(title=path["title"], description=path["description"], films=[f["id"] for f in path["films"]])
+                if action == "edit":
+                    body.update({key: getattr(a, key) for key in ("title", "description", "films") if getattr(a, key) is not None})
+            if action == "delete":
+                confirm(a, "Delete the path? Individual films will remain available.")
+                ctx.api.delete(endpoint, {"revision": a.revision})
+                if t.is_json():
+                    t.out_json({"deleted": a.path})
+                else:
+                    t.success("Path deleted.")
+                return 0
+            if action != "edit":
+                confirm(a, {"publish": "Share all lessons, including unlisted films, with anyone who has the link?",
+                            "withdraw": "Withdraw the path link and embed?", "revert": "Replace the draft with the live version?"}[action])
+            path = ctx.api.post(endpoint, body)
+    if t.is_json():
+        t.out_json(path)
+        return 0
+    t.header(path["title"], f"Learning path · {path['id']} · revision {path['revision']}", path["description"])
+    t.table(["#", "Film", "Title", "Status"], [[n, f["id"], f.get("title", "Unavailable"),
+                                               "Out of date" if f.get("stale") else f.get("visibility", "Hidden")]
+                                              for n, f in enumerate(path["films"], 1)], flex=2)
+    stats = path["stats"]
+    t.kv([("Status", "Draft" if not path["url"] else "Unpublished changes" if path["changed"] else "Live"),
+          ("Lessons loaded", stats.get("view", 0)), ("Plays", stats.get("play", 0)), ("Finishes", stats.get("complete", 0)),
+          ("Tours", stats.get("tour", 0)), ("Tours finished", stats.get("tour_end", 0)), ("Action clicks", stats.get("action", 0)),
+          ("Link", path["url"] or "Unpublished"), ("Embed", path["embed_html"] or "–")])
+    return 0
+
+
 # ---------------------------------------------------------------------------- films
 def _film_row(f: dict) -> list:
     return [t.accent(f["id"]), f["title"], t.pill(f["status"]), f["kind"], t.fmt_time(f.get("duration")) if f.get("duration") else "–",
@@ -271,6 +347,7 @@ def cmd_films_list(ctx: Ctx, a) -> int:
     if a.limit is not None and not 1 <= a.limit <= 100:
         raise CliError("--limit must be between 1 and 100.")
     result = ctx.api.get(_q("films", brand=brand["id"], stale="1" if a.stale else None, trash="1" if a.trash else None,
+                            shareable="1" if a.shareable else None,
                             search=a.search, review="1" if a.review else None, failed="1" if a.failed else None,
                             kind=a.kind, sort=a.sort, page=a.page or (1 if a.limit else None), limit=a.limit))
     if t.is_json():
@@ -1826,11 +1903,37 @@ def normalize_argv(argv: list[str]) -> list[str]:
 def register(sub, common: argparse.ArgumentParser) -> None:
     """Add the web app's commands to the ``pfa`` parser."""
     _p(sub, "whoami", common, "Who this machine is signed in as: workspace, role and brands.", cmd_whoami)
-    s = _p(sub, "open", common, "Open a page of the web app (films, features, docs, planner, runners, brand, settings) or a film.",
+    s = _p(sub, "open", common, "Open a page of the web app (films, paths, features, docs, planner, runners, brand, settings) or a film.",
            cmd_open)
     s.add_argument("page", nargs="?")
     s.add_argument("--no-browser", action="store_true", help="Only print the address.")
     _p(sub, "styles", common, "Narrator voices, music and every look option.", cmd_styles).set_defaults(needs_api=False)
+
+    paths = _p(sub, "paths", common, "Group films into learning paths.", cmd_paths)
+    commands = paths.add_subparsers(dest="paths_cmd", metavar="<command>")
+    for parser in (paths, _p(commands, "list", common, "Browse paths in this brand.", cmd_paths)):
+        parser.add_argument("--search", help="Search draft titles.")
+        parser.add_argument("--page", type=int, default=1)
+    s = _p(commands, "check", common, "Check live lessons for availability, stale content and missing translations.", cmd_paths)
+    s.add_argument("path", help="Path ID from pfa paths.")
+    s.add_argument("--draft", action="store_true", help="Check the saved draft instead of the live path.")
+    s.add_argument("--lang", help="Require published translations for this language code, e.g. es.")
+    for action, help_text in [
+        ("create", "Create a draft."), ("show", "Inspect lessons, revision, link, embed and activity."),
+        ("edit", "Update a draft."), ("publish", "Publish the reviewed draft."), ("withdraw", "Disable the link and embed."),
+        ("revert", "Restore the published text and order."), ("delete", "Permanently remove a path, keeping its films."),
+    ]:
+        s = _p(commands, action, common, help_text, cmd_paths)
+        if action != "create":
+            s.add_argument("path", help="Path ID from pfa paths.")
+        if action not in ("create", "show"):
+            s.add_argument("--revision", required=True, type=int, help="Revision reviewed with pfa paths show.")
+        if action in ("create", "edit"):
+            s.add_argument("--title", required=action == "create")
+            s.add_argument("--description", default="" if action == "create" else None)
+            s.add_argument("--films", required=action == "create", nargs="+", help="Ordered film IDs from pfa films --shareable.")
+        elif action != "show":
+            _yes(s)
 
     # films and the studio
     films = sub.add_parser("films", help="Films and the studio.", description="Films and the studio.", parents=[common])
@@ -1839,6 +1942,7 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     listing = _p(fs, "list", common, "Browse and search the film library.", cmd_films_list)
     for parser in (films, listing):
         parser.add_argument("--stale", action="store_true", help="Only films flagged out of date.")
+        parser.add_argument("--shareable", action="store_true", help="Only published public and unlisted films.")
         parser.add_argument("--trash", action="store_true", help="Films in Trash.")
         parser.add_argument("--search", help="Search titles and published scripts, chapters and captions.")
         parser.add_argument("--review", action="store_true", help="Drafts ready for review.")
@@ -1953,7 +2057,7 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     _p(sub, "prompts", common, "The MCP server's slash commands.", cmd_prompts).set_defaults(needs_api=False)
     s = _p(sub, "prompt", common, "Print one slash command's prompt (or run a coding agent with it).", cmd_prompt)
     s.set_defaults(needs_api=False)
-    s.add_argument("name", choices=["record_film", "films_needed", "docs_films", "launch_posts", "translate_film"])
+    s.add_argument("name", choices=["record_film", "films_needed", "docs_films", "launch_posts", "translate_film", "learning_path"])
     s.add_argument("--feature", help="record_film: what to film.")
     s.add_argument("--platforms", help="launch_posts: e.g. 'x, linkedin'.")
     s.add_argument("--arg", action="append", metavar="KEY=VALUE")

@@ -14,7 +14,7 @@ from pfa import mcp_server
 async def test_tools_are_annotated_for_agents():
     tools = await mcp_server.server.list_tools()
     names = {t.name for t in tools}
-    assert len(tools) == 35
+    assert len(tools) == 37
     assert {"film_guide", "film_check", "film_start", "film_beat", "film_review", "film_upload", "film_finish",
             "film_docs", "film_record_on_runner", "film_list"} <= names
     for t in tools:
@@ -23,12 +23,13 @@ async def test_tools_are_annotated_for_agents():
     read_only = {t.name for t in tools if t.annotations.read_only_hint}
     assert {"film_guide", "film_check", "film_features", "film_list"} <= read_only
     assert "film_translation" in read_only and "film_save_translation" in names - read_only
+    assert "film_paths" in read_only and "film_save_path" in names - read_only
     assert "film_upload" not in read_only and "film_start" not in read_only
 
 
 async def test_prompts_become_slash_commands():
     prompts = {p.name: p for p in await mcp_server.server.list_prompts()}
-    assert set(prompts) == {"record_film", "films_needed", "docs_films", "launch_posts", "translate_film"}
+    assert set(prompts) == {"record_film", "films_needed", "docs_films", "launch_posts", "translate_film", "learning_path"}
     out = await mcp_server.server.get_prompt("record_film", {"feature": "Recurring invoices"})
     text = " ".join(m.content.text for m in out.messages)
     assert "Recurring invoices" in text and "film_check" in text
@@ -44,6 +45,28 @@ async def test_recording_tools_explain_what_to_do_first():
 async def test_arguments_are_checked_like_mcp_does():
     ok, text, _ = await mcp_server.call("film_start", {"kind": "mobile", "title": "x"})
     assert not ok and "kind" in text
+
+
+async def test_learning_path_tools_can_only_save_a_draft(monkeypatch):
+    key = "path_" + "a" * 20
+    writes = []
+
+    def save(endpoint, body):
+        writes.append((endpoint, body))
+        return {"id": key, "revision": 2}
+
+    monkeypatch.setattr(mcp_server.box.api, "post", save)
+    args = {"filmIds": ["film_a", "film_b"], "title": "Onboarding", "brandId": "5"}
+    ok, text, _ = await mcp_server.call("film_save_path", {**args, "pathId": key})
+    assert not ok and "revision" in text and not writes
+    ok, text, _ = await mcp_server.call("film_save_path", {**args, "pathId": key, "revision": 1})
+    assert ok and "revision 2" in text
+    endpoint, body = writes[0]
+    assert endpoint == "paths/" + key and body["action"] == "save" and body["films"] == args["filmIds"] and body["brand"] == "5"
+    ok, _, _ = await mcp_server.call("film_paths", {"pathId": "../films"})
+    assert not ok
+    prompt = await mcp_server.server.get_prompt("learning_path", {"goal": "Send invoices"})
+    assert "film_save_path" in prompt.messages[0].content.text and "Send invoices" in prompt.messages[0].content.text
 
 
 async def test_guide_works_offline_and_says_the_server_is_down():

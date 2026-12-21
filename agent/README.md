@@ -37,6 +37,7 @@ need the app's own Electron (`npm install` in the app).
 | `pfa runner [--repo DIR …] [--agent-cmd CMD] [--once]` | Record films on request with this machine's coding agent, unattended. |
 | `pfa skill` · `pfa version` | Print the recording guide · the version. |
 | `pfa films` · `films show/edit/render/versions/publish/share/download/stats/changes/…` | The Films page and the studio. |
+| `pfa paths` · `paths create/show/edit/check/publish/revert/withdraw/delete` | [Learning paths](../docs/learning-paths.md) and release checks. |
 | `pfa comments` · `pfa booth` | Comments pinned to moments; read the lines yourself (teleprompter, or `--file`). |
 | `pfa record` · `pfa activity` · `pfa prompts` · `pfa prompt <name>` | The Record dialog (`--run claude` starts the agent), Agents at work, the MCP slash commands. |
 | `pfa features` · `pfa docs` · `pfa posts` | Features, Docs films and the Launch planner. |
@@ -67,9 +68,10 @@ private notes, ignored by git).
 `film_view`, `film_discard_beat`, `film_worktree`, `film_temp_file`, `film_review`,
 `film_upload`, `film_finish`. After: `film_list`, `film_whoami`, `film_postable`,
 `film_plan_posts`, `film_runners`, `film_record_on_runner`, `film_runner_job`,
-`film_stop_runner_job`. `pfa tools <tool>` prints any tool's arguments.
+`film_stop_runner_job`, `film_translation`, `film_save_translation`, `film_paths` and `film_save_path`.
+`pfa tools <tool>` prints any tool's arguments.
 
-**Prompts** (slash commands): `record_film`, `films_needed`, `docs_films`, `launch_posts`.
+**Prompts** (slash commands): `record_film`, `films_needed`, `docs_films`, `translate_film`, `learning_path` and `launch_posts`.
 Claude Code shows them as `/mcp__product-film-ai__<name>`, VS Code as
 `/mcp.product-film-ai.<name>`.
 

@@ -70,6 +70,14 @@ Use `film_share` for the video, guide and available interactive tour. For a tran
 content. Keep the step IDs, product names and commands. Preserve existing edits and save the draft
 with `film_save_translation` using the same revision. Leave publication to the editor in Studio.
 
+## 5. Prepare a learning path
+
+Use `film_list` with `shareable=true` to choose films in teaching order. Check `film_paths`
+for existing drafts. For an update, read the path and pass both its ID and revision to
+`film_save_path`. For a new draft omit both. To check a saved draft, pass its pathId and
+`check="draft"` to `film_paths`. Include a language code to find missing translations.
+Leave publishing and changes to film visibility to the editor.
+
 ## More
 
 * Every tool: {{PUBLIC_URL}}/llms.txt

@@ -182,14 +182,21 @@ class Toolbox:
         return f"Feature added: {f['title']} [{f['id']}]. Pass featureIds: [\"{f['id']}\"] to film_start.", None
 
     async def film_list(self, stale: bool = False, search: str | None = None, limit: int = 20,
-                        brand_id: str | None = None, repo_dir: str | None = None) -> Result:
+                        brand_id: str | None = None, repo_dir: str | None = None, shareable: bool = False,
+                        page: int = 1) -> Result:
         params = {**self._brand_params(brand_id, repo_dir)}
+        if shareable:
+            params["shareable"] = "1"
+        params.update(page=page, limit=limit)
         if stale:
             params["stale"] = "1"
         if search:
             params["search"] = search
-        out = await asyncio.to_thread(self._call, self.api.get, "films", params=params)
+        result = await asyncio.to_thread(self._call, self.api.get, "films", params=params)
+        out = result["items"] if isinstance(result, dict) else result
         if not out:
+            if search or shareable or page > 1:
+                return "No matching films on this page. Check the filters, brand and page.", None
             return ("No out-of-date films." if stale else "No films yet. Record one with film_start."), None
         lines = []
         for f in out[: max(1, min(limit, 50))]:
@@ -199,7 +206,35 @@ class Toolbox:
             lines.append(line)
         tail = ("\nFor each: film_changes(filmId), then film_still_accurate or a new take with filmId."
                 if stale else "\nA new take of a film: film_start with its filmId.")
+        if isinstance(result, dict) and page * limit < result["total"]:
+            tail += f"\nMore results available. Use page={page + 1} with the same filters and limit."
         return ("Out-of-date films:\n" if stale else "Films, newest first:\n") + "\n".join(lines) + tail, None
+
+    async def film_paths(self, path_id=None, page=1, brand_id=None, repo_dir=None, check=None, language=None) -> Result:
+        if language and not check or check and not path_id:
+            raise ToolFailure("To check a release, pass pathId and check (live or draft), optionally with language.")
+        if check:
+            params = {"draft": "1" if check == "draft" else "0", "lang": language or ""}
+            result = await asyncio.to_thread(self._call, self.api.get, f"paths/{path_id}/check", params=params)
+            result.pop("languages", None)
+        elif path_id:
+            result = await asyncio.to_thread(self._call, self.api.get, f"paths/{path_id}")
+        else:
+            params = {**self._brand_params(brand_id, repo_dir), "page": page}
+            result = await asyncio.to_thread(self._call, self.api.get, "paths", params=params)
+            result["items"] = [{key: row[key] for key in ("id", "title", "revision", "url", "changed", "hidden")}
+                               for row in result["items"]]
+        return json.dumps(result, ensure_ascii=False), None
+
+    async def film_save_path(self, title, film_ids, description="", path_id=None, revision=None, brand_id=None, repo_dir=None) -> Result:
+        if bool(path_id) != (revision is not None):
+            raise ToolFailure("For an update pass pathId and revision together from film_paths. Omit both to create a draft.")
+        params = self._brand_params(brand_id, repo_dir)
+        body = {"action": "save", "title": title, "description": description, "films": film_ids,
+                "brand": params.get("brandId"), "repoRemote": params.get("repoRemote"), "revision": revision}
+        saved = await asyncio.to_thread(self._call, self.api.post, f"paths/{path_id}" if path_id else "paths", body)
+        return (f"Saved path draft {saved['id']}, revision {saved['revision']}. Review and publish in Learning paths. "
+                "Live links and film permissions are unchanged."), None
 
     async def film_docs(self, source_id: str | None = None, brand_id: str | None = None, repo_dir: str | None = None) -> Result:
         params = {**self._brand_params(brand_id, repo_dir)}

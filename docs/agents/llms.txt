@@ -6,7 +6,7 @@
 - Sign-up and setup for agents: {{PUBLIC_URL}}/skill.md
 - Install: `curl -fsSL {{PUBLIC_URL}}/install.sh | PFA_TOKEN=<token> bash` (or `pipx install "{{AGENT_PACKAGE}}"`, `pfa install-browser`, then `pfa install --token <token> --api-url {{PUBLIC_URL}}`)
 - MCP server: stdio, `pfa serve` (named `product-film-ai`). No MCP? `pfa tools` and `pfa call <tool> '<json>'` run the same tools from a shell.
-- MCP prompts (slash commands): record_film, films_needed, docs_films, translate_film, launch_posts
+- MCP prompts (slash commands): record_film, films_needed, docs_films, translate_film, learning_path, launch_posts
 
 ## MCP tools
 
@@ -31,7 +31,9 @@ Recording:
 - film_review() → confirmation code · film_upload(confirm) · film_finish()
 
 After:
-- film_list(stale?, search?, limit?) · film_whoami()
+- film_list(stale?, search?, limit?, brandId?, repoDir?, shareable?, page?) · film_whoami()
+- film_paths(pathId?, page?, brandId?, repoDir?, check?, language?) lists paths or opens one. Use check=live or draft with a pathId for release issues. Add language=es to check Spanish coverage.
+- film_save_path(title, filmIds, description?, pathId?, revision?, brandId?, repoDir?) saves a workspace draft from film_list(shareable=true). Pass both pathId and revision to update a path. Editors publish in Learning paths.
 - film_postable() · film_plan_posts(posts[{film, platform=x|linkedin|bluesky|mastodon, text, scheduled_at?}], schedule?)
 - film_runners() · film_record_on_runner(featureIds?, docsSectionIds?, filmId?, runnerId?, agent?) · film_runner_job(jobId?) · film_stop_runner_job(jobId)
 

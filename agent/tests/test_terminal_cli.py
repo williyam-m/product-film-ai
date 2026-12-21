@@ -100,6 +100,42 @@ def test_json_flag_prints_the_api_answer_anywhere_on_the_line(fake, capsys):
     assert json.loads(capsys.readouterr().out) == [FILM]
 
 
+def test_learning_paths_use_reviewed_revisions_and_explicit_confirmation(fake, capsys):
+    key = "path_" + "a" * 20
+    path = {"id": key, "revision": 3, "title": "Getting paid", "description": "From draft to paid", "films": [FILM],
+            "url": None, "embed_html": None, "stats": {}, "hidden": 0}
+    endpoint = "paths/" + key
+    api = fake({("GET", "films"): [FILM], ("GET", endpoint): path, ("POST", "paths"): path, ("POST", endpoint): path,
+                ("GET", "paths"): {"items": [path], "total": 1}, ("DELETE", endpoint): {}})
+    assert run("films", "--shareable") == 0 and "shareable=1" in api.calls[-1][1]
+    assert run("paths", "create", "--title", "Getting paid", "--films", FILM["id"]) == 0
+    assert api.calls[-1][2] == {"title": "Getting paid", "description": "", "films": ["film_abc"], "brand": 1}
+    assert run("paths", "--search", "paid") == 0 and "search=paid" in api.calls[-1][1]
+    assert run("paths", "show", key) == 0
+    assert "Getting paid" in capsys.readouterr().out
+    assert run("paths", "edit", key, "--revision", "3", "--title", "Invoicing") == 0
+    assert api.calls[-1][2] == {"revision": 3, "action": "save", "title": "Invoicing", "description": "From draft to paid",
+                               "films": ["film_abc"]}
+    assert run("paths", "publish", key, "--revision", "2", "--yes") == 2 and api.calls[-1][0] == "GET"
+    assert run("paths", "publish", key, "--revision", "3") == 2 and api.calls[-1][0] == "GET"
+    assert run("paths", "publish", key, "--revision", "3", "--yes") == 0
+    assert api.calls[-1][2]["action"] == "publish"
+    assert run("paths", "delete", key, "--revision", "3", "--yes") == 0
+    assert api.calls[-1] == ("DELETE", endpoint, {"revision": 3})
+
+
+def test_path_check_exit_status_and_report(fake, capsys):
+    key = "path_" + "a" * 20
+    report = {"revision": 1, "lessons": [{"id": "film_a", "issues": ["translation_missing"]}], "ready": False}
+    api = fake({("GET", "paths/" + key + "/check"): report})
+    assert run("paths", "check", key, "--lang", "es", "--draft", "--json") == 1
+    assert api.calls[-1][1].endswith("?lang=es&draft=1")
+    assert json.loads(capsys.readouterr().out) == report
+    report.update(ready=True, lessons=[{"id": "film_a", "title": "Demo", "issues": []}])
+    assert run("paths", "check", key) == 0
+    assert "Ready" in capsys.readouterr().out
+
+
 def test_studio_edits_become_one_new_version(fake, capsys):
     api = fake({("POST", "films/film_abc/versions"): {"id": 9, "number": 2, "take_number": 1}})
     assert run("films", "edit", "film_abc", "--title", "Invoices", "--say", "b1=Every invoice.", "--cut", "b3",
