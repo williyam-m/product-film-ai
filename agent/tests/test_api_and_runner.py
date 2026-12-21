@@ -129,3 +129,42 @@ def test_local_status_follows_this_recording_only(tmp_path, monkeypatch):
     assert box._request_id(str(tmp_path.parent)) is None
     monkeypatch.setenv("PFA_REQUEST_ID", "req_runner")
     assert box._request_id(str(tmp_path)) == "req_runner"
+
+
+@pytest.mark.parametrize("problem", ["interrupt", "truncated", "html", "server_error", "empty", "wrong_type", None])
+def test_download_replaces_existing_file_only_after_success(problem, monkeypatch, tmp_path):
+    dest = tmp_path / "movie.mp4"
+    dest.write_bytes(b"previous")
+
+    def chunks():
+        yield b"new"
+        if problem == "interrupt":
+            raise httpx.ReadError("connection interrupted")
+        yield b" version"
+
+    def reply(req):
+        assert req.url.host == "server.test"
+        if problem == "server_error":
+            return httpx.Response(409, json={"detail": "Check this release.", "code": "release_changed"})
+        if problem == "html":
+            return httpx.Response(200, headers={"Content-Type": "text/html"}, text="Please log in")
+        if problem == "empty":
+            return httpx.Response(200, content=b"")
+        if problem == "wrong_type":
+            return httpx.Response(200, text="Service unavailable")
+        size = "12" if problem == "truncated" else "11"
+        return httpx.Response(200, headers={"Content-Length": size}, content=chunks())
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(reply), **kw))
+    client = Api(Config(api_base_url="http://server.test", token="pfa_test"))
+    if problem:
+        with pytest.raises(ApiError) as exc:
+            client.download("/api/v1/paths/path_1/course.zip" if problem == "wrong_type" else "https://public.test/f/video.mp4", dest)
+        if problem == "server_error":
+            assert exc.value.code == "release_changed"
+        assert dest.read_bytes() == b"previous"
+    else:
+        assert client.download("/f/video.mp4", dest) == 11
+        assert dest.read_bytes() == b"new version"
+    assert list(tmp_path.iterdir()) == [dest]

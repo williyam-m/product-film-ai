@@ -110,6 +110,8 @@ async def main() -> int:
         from pfa.api import Api
 
         version_id = Api().get(f"films/{film_id}")["latest_version"]["id"]
+        _, review = await call("film_impact", {"versionId": version_id})
+        assert json.loads(review)["video_available"] and json.loads(review)["film"] == film_id
         _, source = await call("film_translation", {"versionId": version_id, "language": "es"})
         data = json.loads(source)
         assert data["revision"] == 0 and not data["published"]

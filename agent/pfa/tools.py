@@ -310,6 +310,10 @@ class Toolbox:
                                 {"body": body, "resolve": resolve, "agent": agent or "coding agent"})
         return f"Replied{' and resolved' if resolve else ''}.", None
 
+    async def film_impact(self, version_id: int) -> Result:
+        data = await asyncio.to_thread(self._call, self.api.get, f"versions/{version_id}/impact")
+        return json.dumps(data, ensure_ascii=False), None
+
     async def film_translation(self, version_id: int, language: str | None = None) -> Result:
         path = f"versions/{version_id}/languages"
         data = await asyncio.to_thread(self._call, self.api.get, path + (f"/{language}" if language else ""))

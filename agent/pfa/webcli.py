@@ -22,6 +22,7 @@ picks the brand for one command and ``pfa brand use <id>`` for every command aft
 from __future__ import annotations
 
 import argparse
+import json
 import mimetypes
 import re
 import shutil
@@ -32,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
+from zipfile import BadZipFile, ZipFile
 
 from . import term as t
 from .api import Api, ApiError
@@ -262,6 +264,57 @@ def cmd_styles(ctx: Ctx | None, a) -> int:
 
 
 # ---------------------------------------------------------------------------- learning paths
+def _archive_release(file: str) -> tuple[str, str]:
+    """Read just the small release record. No extraction, script execution or uploads."""
+    try:
+        source = Path(file)
+        if source.suffix.lower() == ".json":
+            with source.open("rb") as stream:
+                body = stream.read(65537)
+        else:
+            with ZipFile(source) as bundle, bundle.open("release.json") as stream:
+                body = stream.read(65537)
+        if len(body) > 65536:
+            raise ValueError()
+        data = json.loads(body)
+        release, lang = data["release"], data["language"]
+        if re.fullmatch("[a-f0-9]{64}", release) and isinstance(lang, str) and len(lang) <= 12:
+            return release, lang
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError, BadZipFile):
+        pass
+    raise CliError("Choose an exported product-film-ai course ZIP or its release.json file.")
+
+
+def _download_target(out: str | None, name: str) -> Path:
+    if not out:
+        return Path(name)
+    dest = Path(out)
+    if out.endswith(("/", "\\")) or dest.is_dir() or not dest.suffix:
+        dest.mkdir(parents=True, exist_ok=True)
+        return dest / name
+    return dest
+
+
+def _course_export(ctx: Ctx, a, endpoint: str) -> int:
+    if a.lang and not re.fullmatch(r"[a-z]{2}(-[a-zA-Z]{2,4})?", a.lang):
+        raise CliError("Choose a language code such as es or pt-BR.")
+    report = ctx.api.get(_q(f"{endpoint}/check", lang=a.lang))
+    release = report.get("release")
+    if not report.get("ready") or not re.fullmatch("[a-f0-9]{64}", release or ""):
+        raise CliError(f"Live export unavailable. Review `pfa paths check {a.path}` for this language.")
+    if a.release and a.release != release:
+        raise CliError("The live release changed. Review the latest release check before exporting.")
+    url = _q(f"/api/v1/{endpoint}/course.zip", lang=a.lang, release=release)
+    name = f"{a.path}-{a.lang or 'original'}-{release[:12]}.zip"
+    dest = _download_target(a.out, name)
+    size = ctx.api.download(url, dest)
+    if t.is_json():
+        t.out_json({"file": str(dest), "bytes": size, "release": release, "lang": a.lang or ""})
+    else:
+        t.success(f"Saved {dest} ({size / 1_000_000:.1f} MB). Open index.html after extracting, or import the ZIP into a SCORM 1.2 LMS.")
+    return 0
+
+
 def cmd_paths(ctx: Ctx, a) -> int:
     action = a.paths_cmd or "list"
     if action == "list":
@@ -286,18 +339,29 @@ def cmd_paths(ctx: Ctx, a) -> int:
         if not re.fullmatch(r"path_[a-z0-9]{20}", a.path):
             raise CliError("Choose a path ID from `pfa paths`.")
         endpoint = f"paths/{a.path}"
+        if action == "export":
+            return _course_export(ctx, a, endpoint)
         if action == "check":
-            report = ctx.api.get(_q(f"{endpoint}/check", lang=a.lang, draft="1" if a.draft else None))
+            if a.against and (a.draft or a.lang):
+                raise CliError("--against checks the live path in the archived language. Omit --draft and --lang.")
+            expected, language = _archive_release(a.against) if a.against else (None, a.lang)
+            report = ctx.api.get(_q(f"{endpoint}/check", lang=language, draft="1" if a.draft else None))
+            if expected:
+                report = {**report, "archived_release": expected, "matches": expected == report.get("release")}
             if t.is_json():
                 t.out_json({k: v for k, v in report.items() if k != "languages"})
             elif not report["lessons"]:
                 t.notice("This path is unpublished. Use --draft to check the saved draft.")
             else:
-                t.header("Release check", f"{'Draft' if a.draft else 'Live'} · {a.lang or 'Original'} · revision {report['revision']}")
+                t.header("Release check", f"{'Draft' if a.draft else 'Live'} · {language or 'Original'} · revision {report['revision']}")
                 t.table(["Film", "Title", "Issues"], [
                     [f["id"], f.get("title", "Unavailable"), ", ".join(f["issues"]) or "Ready"] for f in report["lessons"]
                 ], flex=1)
-            return 0 if report["ready"] else 1
+                if report.get("release"):
+                    print("Release " + report["release"])
+                if expected:
+                    print("Course matches the live release." if report["matches"] else "Course differs from the live release.")
+            return 0 if report["ready"] and report.get("matches", True) else 1
         path = ctx.api.get(endpoint)
         if action != "show":
             if a.revision != path["revision"]:
@@ -331,6 +395,11 @@ def cmd_paths(ctx: Ctx, a) -> int:
           ("Lessons loaded", stats.get("view", 0)), ("Plays", stats.get("play", 0)), ("Finishes", stats.get("complete", 0)),
           ("Tours", stats.get("tour", 0)), ("Tours finished", stats.get("tour_end", 0)), ("Action clicks", stats.get("action", 0)),
           ("Link", path["url"] or "Unpublished"), ("Embed", path["embed_html"] or "–")])
+    if path.get("activity"):
+        t.table(["Live lesson", "Plays", "Finished", "Tours", "Finished"], [
+            [row["title"], *(row["stats"].get(kind, 0) for kind in ("play", "complete", "tour", "tour_end"))]
+            for row in path["activity"]
+        ], flex=0)
     return 0
 
 
@@ -606,9 +675,33 @@ def _version_id(ctx: Ctx, film: str, ref: str | None) -> int:
     raise CliError(f"No version {ref}. Versions: " + ", ".join(f"v{v['number']}" for v in vs))
 
 
+def cmd_films_impact(ctx: Ctx, a) -> int:
+    vid = _version_id(ctx, a.film, a.version)
+    data = ctx.api.get(f"versions/{vid}/impact")
+    if t.is_json():
+        t.out_json(data)
+    else:
+        cut = data["candidate"]
+        live = data["live"]
+        action = cut.get("action")
+        t.header("Publication impact", cut["title"], f"v{cut['number']} · {data['visibility']}")
+        t.kv([("Live", f"v{live['number']}" if live else "Unpublished"),
+              ("Video", "Available" if data["video_available"] else "Missing or unreadable"),
+              ("Languages lost", ", ".join(data["lost_languages"]) or "None"),
+              ("Languages added", ", ".join(data["added_languages"]) or "None"),
+              ("Tour", "Available" if cut["tour"] else "Unavailable"),
+              ("Viewer button", f"{action['label']} → {action['url']}" if action else "None"),
+              ("Open threads", data["open_threads"]), ("Docs sections", data["docs_sections"]),
+              ("Live paths", data["path_count"]), ("Review", data["review"])])
+        for row in data["paths"]:
+            print(f"  {row['title']} · lesson {row['lesson']} ({row['id']})")
+    return 0 if data["video_available"] else 1
+
+
 def cmd_films_publish(ctx: Ctx, a) -> int:
     vid = _version_id(ctx, a.film, a.version)
-    f = ctx.api.post(f"films/{quote(a.film)}/versions/{vid}/publish")
+    body = {"review": a.review} if a.review is not None else None
+    f = ctx.api.post(f"films/{quote(a.film)}/versions/{vid}/publish", body)
     if t.is_json():
         t.out_json(f)
         return 0
@@ -760,11 +853,7 @@ def cmd_films_download(ctx: Ctx, a) -> int:
     if not url:
         raise CliError(f"This film has no {a.what} yet" + (" (it is still rendering)." if v.get("status") != "ready" else "."))
     name = f"{f.get('slug') or f['id']}.{ext}"
-    dest = Path(a.out) if a.out else Path(name)
-    # A folder when it ends in a slash, already is one, or has no file extension (`--to ~/Desktop/demo`).
-    if a.out and (a.out.endswith(("/", "\\")) or dest.is_dir() or not dest.suffix):
-        dest.mkdir(parents=True, exist_ok=True)
-        dest = dest / name
+    dest = _download_target(a.out, name)
     size = ctx.api.download(url, dest)
     if t.is_json():
         t.out_json({"file": str(dest), "bytes": size, "version": v.get("number")})
@@ -1918,6 +2007,12 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("path", help="Path ID from pfa paths.")
     s.add_argument("--draft", action="store_true", help="Check the saved draft instead of the live path.")
     s.add_argument("--lang", help="Require published translations for this language code, e.g. es.")
+    s.add_argument("--against", help="Fail if an exported course ZIP or release.json differs from the live path.")
+    s = _p(commands, "export", common, "Save a live path as an offline course and SCORM 1.2 ZIP.", cmd_paths)
+    s.add_argument("path", help="Published path ID.")
+    s.add_argument("--lang", help="Require a published translation for every lesson, e.g. es.")
+    s.add_argument("--release", help="Only export this release ID from pfa paths check.")
+    s.add_argument("-o", "--out", "--to", dest="out", help="Output ZIP file or folder.")
     for action, help_text in [
         ("create", "Create a draft."), ("show", "Inspect lessons, revision, link, embed and activity."),
         ("edit", "Update a draft."), ("publish", "Publish the reviewed draft."), ("withdraw", "Disable the link and embed."),
@@ -1982,7 +2077,11 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("--watch", action="store_true", help="Follow the render.")
     s = _p(fs, "versions", common, "Every version of a film.", cmd_films_versions)
     s.add_argument("film")
+    s = _p(fs, "impact", common, "Preview paths, languages and viewer changes before publishing.", cmd_films_impact)
+    s.add_argument("film")
+    s.add_argument("version", nargs="?", help="v3 or 3, defaulting to the waiting or latest ready cut.")
     s = _p(fs, "publish", common, "Publish a ready version (default: the take waiting for you, else the newest).", cmd_films_publish)
+    s.add_argument("--review", help="Publish only if this review ID from pfa films impact still matches.")
     s.add_argument("film")
     s.add_argument("version", nargs="?", help="v3 or 3")
     _yes(s)

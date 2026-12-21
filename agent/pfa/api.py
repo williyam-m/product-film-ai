@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import httpx
@@ -113,20 +114,39 @@ class Api:
         full = f"{self.cfg.api_url}{parts.path}" + (f"?{parts.query}" if parts.query else "")
         headers = self._headers(auth=bool(self.cfg.token))
         headers["Accept"] = "*/*"
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        partial = None
         size = 0
         try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
             with httpx.Client(timeout=timeout, follow_redirects=True) as c, c.stream("GET", full, headers=headers) as resp:
                 if resp.status_code >= 400:
-                    resp.read()
-                    raise ApiError(resp.status_code, f"{resp.status_code}: could not download {parts.path}", "download_failed")
-                with open(dest, "wb") as fh:
+                    # Bound proxy error bodies while preserving the API's structured error code.
+                    body = next(resp.iter_bytes(chunk_size=65536), b"")
+                    self._raise(httpx.Response(resp.status_code, content=body))
+                kind = resp.headers.get("content-type", "").partition(";")[0].strip().lower()
+                if resp.status_code != 200 or kind in {"text/html", "application/json"} or (
+                    parts.path.endswith("/course.zip") and kind != "application/zip"
+                ):
+                    raise ApiError(resp.status_code, "The server did not return the requested file.", "download_failed")
+                # Rename on the same filesystem only after a complete response, including the final byte.
+                with NamedTemporaryFile(dir=dest.parent, prefix=".pfa-", suffix=".part", delete=False) as fh:
+                    partial = Path(fh.name)
                     for chunk in resp.iter_bytes():
                         fh.write(chunk)
                         size += len(chunk)
+                length = resp.headers.get("content-length")
+                if not size or (length and length.isdecimal() and not resp.headers.get("content-encoding") and size != int(length)):
+                    raise ApiError(0, "The download ended early. Please retry.", "incomplete_download")
+            partial.replace(dest)
+            partial = None
+            return size
         except httpx.HTTPError as exc:
             raise ApiError(0, f"Cannot reach the product-film-ai server at {self.cfg.api_url}: {exc}", "unreachable") from None
-        return size
+        except OSError as exc:
+            raise ApiError(0, f"Cannot save {dest}: {exc}", "save_failed") from None
+        finally:
+            if partial is not None:
+                partial.unlink(missing_ok=True)
 
     def upload_take(self, manifest_path: Path, footage_path: Path, poster_path: Path) -> dict:
         """Upload a reviewed take. The machine's default brand goes along as a hint; the manifest's

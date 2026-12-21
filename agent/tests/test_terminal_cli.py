@@ -356,3 +356,58 @@ def test_terminal_films_draw_symbols_the_font_lacks():
         assert draw_symbol(ImageDraw.Draw(im), ch, 0, 0, 20, 30, (255, 255, 255)), ch
         assert im.getbbox(), ch
     assert not draw_symbol(ImageDraw.Draw(Image.new("RGB", (20, 30))), "A", 0, 0, 20, 30, (255, 255, 255))
+
+
+def test_export_checks_language_and_compares_course_without_extracting(fake, capsys, monkeypatch, tmp_path):
+    from zipfile import ZipFile
+
+    key = "path_" + "b" * 20
+    saved = {"release": "a" * 64, "language": "es"}
+    report = {"ready": True, "release": saved["release"], "revision": 2, "lessons": [{"id": "a", "issues": []}]}
+    api = fake({("GET", "paths/" + key + "/check"): report})
+
+    def download(self, url, dest):
+        assert url == f"/api/v1/paths/{key}/course.zip?lang=es&release=" + saved["release"]
+        with ZipFile(dest, "w") as bundle:
+            bundle.writestr("release.json", json.dumps(saved))
+            bundle.writestr("ignore", b"ignored")
+        return dest.stat().st_size
+
+    monkeypatch.setattr(Api, "download", download)
+    args = ("paths", "export", key, "--lang", "es", "--to", str(tmp_path))
+    assert run(*args, "--release", "0" * 64) == 2
+    assert not list(tmp_path.iterdir())
+    capsys.readouterr()
+    assert run(*args, "--json") == 0
+    file = json.loads(capsys.readouterr().out)["file"]
+    assert file.endswith("-es-aaaaaaaaaaaa.zip")
+    check = ("paths", "check", key, "--against", file, "--json")
+    assert run(*check) == 0
+    assert api.calls[-1][1].endswith("/check?lang=es")
+    assert json.loads(capsys.readouterr().out)["matches"] is True
+    report["release"] = "c" * 64
+    assert run(*check) == 1
+    assert json.loads(capsys.readouterr().out)["matches"] is False
+    assert run(*check, "--draft") == 2
+    assert not (tmp_path / "ignore").exists()
+    report["ready"] = False
+    assert run(*args) == 2
+    assert run("paths", "check", key, "--against", str(tmp_path / "missing.zip")) == 2
+
+
+def test_impact_can_pin_publication_to_a_reviewed_cut(fake, capsys):
+    review = "e" * 64
+    versions = [{"id": 16, "number": 3, "status": "ready"}]
+    report = {"review": review, "video_available": True, "lost_languages": ["es"]}
+    api = fake({("GET", "films/film_abc/versions"): versions, ("GET", "versions/16/impact"): report,
+                ("POST", "films/film_abc/versions/16/publish"): {"published_version": versions[0]}})
+    assert run("films", "impact", "film_abc", "v3", "--json") == 0
+    assert json.loads(capsys.readouterr().out)["lost_languages"] == ["es"]
+    report.update(candidate={"title": "Start", "number": 3, "tour": True,
+                             "action": {"label": "Try it", "url": "https://example.org"}},
+                  live=None, visibility="unlisted", added_languages=[], open_threads=0,
+                  docs_sections=0, path_count=0, paths=[])
+    assert run("films", "impact", "film_abc", "v3") == 0
+    assert "https://example.org" in capsys.readouterr().out
+    assert run("films", "publish", "film_abc", "v3", "--review", review) == 0
+    assert api.calls[-1][2] == {"review": review}

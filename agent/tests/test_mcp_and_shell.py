@@ -14,7 +14,7 @@ from pfa import mcp_server
 async def test_tools_are_annotated_for_agents():
     tools = await mcp_server.server.list_tools()
     names = {t.name for t in tools}
-    assert len(tools) == 37
+    assert len(tools) == 38
     assert {"film_guide", "film_check", "film_start", "film_beat", "film_review", "film_upload", "film_finish",
             "film_docs", "film_record_on_runner", "film_list"} <= names
     for t in tools:
@@ -23,6 +23,7 @@ async def test_tools_are_annotated_for_agents():
     read_only = {t.name for t in tools if t.annotations.read_only_hint}
     assert {"film_guide", "film_check", "film_features", "film_list"} <= read_only
     assert "film_translation" in read_only and "film_save_translation" in names - read_only
+    assert "film_impact" in read_only
     assert "film_paths" in read_only and "film_save_path" in names - read_only
     assert "film_upload" not in read_only and "film_start" not in read_only
 
@@ -105,3 +106,17 @@ def test_shell_route_runs_the_same_tools_through_a_daemon(tmp_path: Path, repo: 
     finally:
         stopped = _pfa("daemon", "stop", home=home, cwd=repo)
     assert "Stopped 1 daemon" in stopped.stdout
+
+
+async def test_film_impact_is_read_only(monkeypatch):
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        return {"lost_languages": ["es"], "path_count": 2}
+
+    monkeypatch.setattr(mcp_server.box.api, "get", get)
+    ok, text, _ = await mcp_server.call("film_impact", {"versionId": 23})
+    assert ok and json.loads(text)["lost_languages"] == ["es"] and calls == ["versions/23/impact"]
+    ok, _, _ = await mcp_server.call("film_impact", {"versionId": -1})
+    assert not ok and len(calls) == 1
