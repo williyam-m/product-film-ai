@@ -102,13 +102,22 @@ LOOK_SCRIPT = r"""
   const surface = (el) => { for (let e = el; e; e = e.parentElement) { const c = hex(getComputedStyle(e).backgroundColor); if (c) return c; } return '#ffffff'; };
 
   // Primary: the vivid fill that covers the most area on buttons and button-like links.
-  const fills = new Map(); const radii = [];
+  const fills = new Map(), neutrals = new Map(); const radii = [];
   const actions = [...document.querySelectorAll('button, [role=button], a[class*=btn], a[class*=button], input[type=submit], [class*=primary]')].slice(0, 400);
-  for (const el of actions) {
+  // A primary call to action can also be a plain link with a custom class.
+  // Give real buttons their own budget so a long navigation menu cannot hide them.
+  const links = [...document.querySelectorAll('a[href]')].slice(0, 200);
+  for (const el of new Set([...actions, ...links])) {
     if (!visible(el)) continue;
     const cs = getComputedStyle(el); const c = hex(cs.backgroundColor);
     const r = el.getBoundingClientRect();
     if (c && vivid(c)) fills.set(c, (fills.get(c) || 0) + r.width * r.height);
+    // Inverted buttons are often the primary action in a black-and-white product.
+    const ink = hex(cs.color);
+    if (c && ink && hsl(c).s < 0.1 && Math.abs(hsl(c).l - hsl(ink).l) > 0.65 &&
+        Math.abs(hsl(c).l - hsl(surface(el.parentElement)).l) > 0.5) {
+      neutrals.set(c, (neutrals.get(c) || 0) + r.width * r.height);
+    }
     const rad = parseFloat(cs.borderTopLeftRadius);
     if (!isNaN(rad) && c) radii.push(Math.min(rad, r.height / 2));
   }
@@ -116,11 +125,14 @@ LOOK_SCRIPT = r"""
   const inks = new Map();
   for (const el of [...document.querySelectorAll('a, [aria-current], [class*=active], h1, h2, svg')].slice(0, 400)) {
     if (!visible(el)) continue;
-    const c = hex(getComputedStyle(el).color); if (c && vivid(c)) inks.set(c, (inks.get(c) || 0) + 1);
+    const c = hex(getComputedStyle(el).color);
+    // The browser's unstyled blue links carry no evidence about a product palette.
+    if (el.tagName === "A" && c === "#0000ee") continue;
+    if (c && vivid(c)) inks.set(c, (inks.get(c) || 0) + 1);
   }
   const rank = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
   const fillRank = rank(fills), inkRank = rank(inks);
-  const primary = fillRank[0] || inkRank[0] || null;
+  const primary = fillRank[0] || rank(neutrals)[0] || inkRank[0] || null;
   const accent = [...fillRank, ...inkRank].find(c => c !== primary) || null;
 
   const body = document.body || document.documentElement;

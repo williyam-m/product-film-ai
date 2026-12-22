@@ -43,3 +43,16 @@
   .shell .editor .studio-tabs:has(button:nth-child(9)) button { flex-direction:row }
 }
 @media(max-width:480px) { .brief .grid2 { grid-template-columns:minmax(0,1fr) } }
+.direction-identity { display:flex; align-items:center; gap:8px; font-weight:600; margin-top:12px; overflow-wrap:anywhere }
+.direction-identity i { width:16px; height:16px; border-radius:5px; flex-shrink:0; border:1px solid var(--line) }
+.direction-identity small { margin-left:auto; color:var(--muted); font-weight:400 }
+.shot-editor { background:white; color:var(--ink); width:min(94vw,760px); max-height:94dvh; border:0; border-radius:16px; padding:20px; font-size:13px }
+.shot-editor::backdrop { background:#111318bb }
+.shot-stage { margin:12px auto; width:fit-content; position:relative; overflow:hidden; cursor:crosshair; user-select:none; touch-action:none; background:#111; border-radius:8px; outline:1px solid var(--line) }
+.shot-stage video { display:block; width:auto; height:auto; max-height:44dvh; max-width:100%; pointer-events:none }
+.shot-stage i { position:absolute; border:2px solid white; box-shadow:0 0 0 1px black,0 0 0 100vw #111a; pointer-events:none }
+.shot-settings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0 16px }
+.shot-editor label { display:grid; gap:2px; margin-top:8px; font-size:12px; font-variant-numeric:tabular-nums }
+.shot-editor input[type=range] { width:100%; min-width:0; margin:0; height:24px; accent-color:var(--ink) }
+.shot-editor p { color:var(--muted); margin:10px 0 }
+@media(max-width:560px) { .shot-settings { grid-template-columns:repeat(2,minmax(0,1fr)) } }

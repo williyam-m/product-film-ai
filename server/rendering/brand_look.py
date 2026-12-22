@@ -15,6 +15,10 @@ Pure functions, no Django: the render pipeline, the API and the tests share them
 
 from __future__ import annotations
 
+import re
+
+from pfa.direction import product_name
+
 COLOR_KEYS = ("primary", "accent", "background", "text")
 FONT_KEYS = ("heading", "body")
 DESIGN_KEYS = ("radius", "heading_weight")
@@ -34,6 +38,14 @@ def resolve(colors: dict | None, fonts: dict | None, locked: list | None, learne
     fonts = fonts or {}
     locked_set = set(locked or [])
     app = {**(learned or {}), **{k: v for k, v in (take_look or {}).items() if v not in (None, "")}}
+    # A missing vivid swatch on an otherwise high-contrast neutral screen is useful
+    # evidence. Do not borrow an accent from a different take or the orange default.
+    sample = take_look or learned or {}
+    bg, ink = _neutral(sample.get("background")), _neutral(sample.get("text"))
+    if (bg is not None and ink is not None and abs(bg - ink) >= 150
+            and all(not sample.get(k) or _neutral(sample[k]) is not None for k in ("primary", "accent"))):
+        for k in ("primary", "accent"):
+            app[k] = sample.get(k) or sample["text"]
     out: dict = {"colors": {}, "fonts": {}, "design": {}, "sources": {}}
 
     def pick(key: str, saved, default):
@@ -61,3 +73,26 @@ def resolve(colors: dict | None, fonts: dict | None, locked: list | None, learne
 def clean_look(look: dict | None) -> dict:
     """The non-empty values of a take's look, under the manifest's key names."""
     return {k: v for k, v in (look or {}).items() if k in LOOK_KEY.values() and v not in (None, "")}
+
+
+def _neutral(value):
+    if not isinstance(value, str) or not re.fullmatch("#[0-9a-fA-F]{6}", value):
+        return None
+    channels = bytes.fromhex(value[1:])
+    return channels[0] if max(channels) - min(channels) <= 5 else None
+
+
+def film_look(brand, manifest: dict, edits: dict) -> dict:
+    """Resolve this film independently of any previous product in the workspace."""
+    mode = edits.get("palette", "auto")
+    take = clean_look(manifest.get("look"))
+    look = brand.resolved_look(take)
+    name = (edits.get("product_name") or "").strip() or product_name(manifest, brand.name)
+    if mode == "brand":
+        look["colors"] = {**DEFAULT_COLORS, **(brand.colors or {})}
+    if mode == "monochrome":
+        look["colors"] = {"primary": "#0a0a0a", "accent": "#181818", "background": "#ffffff", "text": "#0a0a0a"}
+    colors = look["colors"]
+    mono = all(_neutral(colors[k]) is not None for k in COLOR_KEYS)
+    look["identity"] = {"name": name, "primary": colors["primary"], "monochrome": mono}
+    return look

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, CirclePlay, Clapperboard, Clock3, Film as FilmIcon, Flag, Smartphone, X } from "lucide-react";
-import { api, type Edits, type Film, type FilmStyle, type SocialCut, type Version } from "../api";
+import { api, type Edits, type Film, type FilmStyle, type ProductIdentity, type SocialCut, type Version } from "../api";
 import { useLoad } from "../hooks";
 import "./direction.css";
 
@@ -102,11 +102,11 @@ export function DirectionControls({ style, onChange }: StyleProps) {
 
 type PlanningFilm = Pick<Film, "id"> & {
   latest_version: Pick<Version, "id" | "edits"> | null;
-  latest_take: { beats: { id: string; say: string }[] } | null;
+  latest_take: { product_name?: string; beats: { id: string; say: string }[] } | null;
 };
 
 interface Storyboard {
-  duration: number; payoff: string; social: SocialCut; notes: string[];
+  identity?: ProductIdentity; duration: number; payoff: string; social: SocialCut; notes: string[];
   beats: { id: string; say: string; seconds: number; notes: string[] }[];
 }
 
@@ -131,6 +131,10 @@ function Plan({ film, edits, onEdit }: { film: PlanningFilm; edits: Edits; onEdi
   if (!plan) return <span role="status">Estimating timing…</span>;
   return <section className="storyboard">
     <h3>Storyboard</h3>
+    {plan.identity && <div className="direction-identity" aria-live="polite">
+      <i style={{ backgroundColor: plan.identity.primary }} />{plan.identity.name}
+      <small>{plan.identity.monochrome ? "Monochrome" : plan.identity.primary}</small>
+    </div>}
     <div className="plan-summary" role="status">
       <span><FilmIcon size={16} />{plan.duration}s film</span><span><Smartphone size={16} />{plan.social.seconds.toFixed(1)}s clip</span>
     </div>
@@ -165,6 +169,21 @@ export function DirectionPanel({ film, edits, setEdits, style, title, onChange, 
       })}
     </div>}
     <span className="muted">A style sets the opening, pace, captions, highlights, progress, music and background. Adjust any setting or undo in one step.</span>
+    <div className="grid2">
+      <label className="field">Product name
+        <input className="input" maxLength={80} placeholder={film.latest_take?.product_name || "Brand name"}
+          value={edits.product_name ?? base.product_name ?? ""}
+          onChange={e => setEdits({ ...edits, product_name: e.target.value })} />
+      </label>
+      <label className="field">Film palette
+        <select className="select" aria-label="Film palette" value={edits.palette ?? base.palette ?? "auto"}
+          onChange={e => setEdits({ ...edits, palette: e.target.value as Edits["palette"] })}>
+          <option value="auto">Automatic</option><option value="monochrome">Black and white</option>
+          <option value="brand">Brand colors</option>
+        </select>
+      </label>
+    </div>
+    <span className="muted">Use a name and palette for this film, its player and guides. The recorded app keeps its original colors.</span>
     <label className="field">Opening and social headline
       <input className="input" value={edits.headline ?? base.headline ?? ""} placeholder={title} maxLength={90}
         onChange={e => setEdits({ ...edits, headline: e.target.value })} />

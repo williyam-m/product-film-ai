@@ -40,7 +40,7 @@ PAPER: RGB = (245, 245, 238)
 
 def on_color(c: RGB) -> RGB:
     """Readable text colour on ``c``."""
-    if contrast(INK, c) >= 4.5:
+    if max(c) - min(c) > 5 and contrast(INK, c) >= 4.5:
         return INK
     return max(((0, 0, 0), (255, 255, 255)), key=lambda color: contrast(c, color))
 
@@ -91,6 +91,14 @@ class BrandLook:
         )
 
     @property
+    def monochrome(self) -> bool:
+        return all(max(c) - min(c) <= 5 for c in (self.primary, self.accent, self.text, self.background))
+
+    @property
+    def button(self) -> RGB:
+        return self.card_text if self.monochrome else self.primary
+
+    @property
     def dark_canvas(self) -> bool:
         return (self.style.get("background") or "brand") == "dark"
 
@@ -123,7 +131,7 @@ class BrandLook:
     @property
     def emphasis(self) -> RGB:
         """The primary colour as text on the cards (the kicker), darkened or lightened until it reads."""
-        return readable(self.primary, self.card_bg, 2.0)
+        return readable(self.button, self.card_bg, 4.5)
 
     @property
     def overlay(self) -> RGB:

@@ -49,6 +49,26 @@ The styles set a starting point. You can turn music or caption burn-in off, chan
 hide a step, choose a different payoff or undo a style change. **Look** controls the voice,
 mix, frame and output resolution. **Brand & look** sets defaults across the brand.
 
+## Match the product and frame the result
+
+Set `appName` when recording. For older web takes, a product label that matches a part of
+the display hostname can supply the name. Otherwise Studio uses the workspace brand.
+Check the name and swatch in **Direct** before rendering. Automatic colors recognize
+high-contrast neutral screens and respect locked brand colors. Choose **Black and white**
+to keep titles, highlights, captions and the player neutral, or **Brand colors** to use the
+saved palette. These choices apply to this film. The app footage keeps its original colors.
+
+In **Script**, open **Frame and trim**. Scrub to the outcome, then drag around the detail
+that proves the point or use the four position and size sliders. A custom shot starts
+close to the subject and eases in. **Remove from end** cuts idle footage after the last
+action. The last retained frame holds if speech runs longer. Apply to the draft and
+check the final frame, the captions and the next cut in playback. **Use automatic framing**
+clears the selected area. The original recording stays available for later edits.
+
+To check a cut from the terminal, run
+`pfa films edit FILM_ID --product-name "Slate" --palette monochrome --trim-end b1=0.5 --check`.
+Use `--edits file.json` for a precise focus area. See [the edits API](api.md).
+
 ## Plan the hook around evidence
 
 | Hooks | Example for Acme | Required follow-through |

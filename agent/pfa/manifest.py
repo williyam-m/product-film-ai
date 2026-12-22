@@ -89,6 +89,17 @@ class Beat(_Model):
         return self.caption or self.say
 
 
+def max_trim(beat: dict, fps: int) -> float:
+    """Seconds of trailing footage that can be removed without cutting a recorded interaction."""
+    import math
+
+    duration = beat["footage_end"] - beat["footage_start"]
+    # A key press is instantaneous. Its post-key wait often contains a loading screen.
+    last = max((s["t_act"] if s["action"] == "press" and s.get("t_act") is not None else s["t_end"]
+                for s in beat.get("steps", []) if s["action"] != "wait"), default=0)
+    return max(0.0, math.floor((duration - last - 1 / fps) * 1000) / 1000)
+
+
 class Cta(_Model):
     label: str = Field(max_length=60)
     url: str | None = None

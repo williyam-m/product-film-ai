@@ -575,7 +575,7 @@ def _edits_from_args(a) -> dict:
             raise CliError(f"--edits is not valid JSON: {exc}") from None
         if not isinstance(edits, dict):
             raise CliError("--edits must be a JSON object.")
-    for k in ("title", "kicker", "subtitle", "headline", "payoff"):
+    for k in ("title", "kicker", "subtitle", "headline", "payoff", "product_name", "palette"):
         if getattr(a, k) is not None:
             edits[k] = getattr(a, k)
     if a.action:
@@ -590,6 +590,11 @@ def _edits_from_args(a) -> dict:
     for flag, key in (("say", "say"), ("caption", "caption"), ("callout", "callout"), ("chapter", "chapter")):
         for bid, v in pairs(getattr(a, flag), f"--{flag}"):
             beat(bid)[key] = v
+    for bid, v in pairs(a.trim_end, "--trim-end"):
+        value = parse_value(v)
+        if type(value) not in (float, int) or not 0 <= value <= 600:
+            raise CliError("--trim-end takes BEAT=SECONDS, e.g. b2=0.75.")
+        beat(bid)["trim_end"] = value
     for bid, v in pairs(a.zoom, "--zoom"):
         if v not in ("auto", "off"):
             raise CliError("--zoom takes BEAT=auto or BEAT=off.")
@@ -620,6 +625,9 @@ def cmd_films_edit(ctx: Ctx, a) -> int:
         if t.is_json():
             t.out_json(report)
         else:
+            if identity := report.get("identity"):
+                color = "black and white" if identity["monochrome"] else identity["primary"]
+                print(f"Product · {identity['name']} · {color}")
             social = report["social"]
             print(f"Estimated film {report['duration']}s · {social['format']} clip {social['seconds']}s · payoff {report['payoff']}")
             for beat in report["beats"]:
@@ -2086,6 +2094,9 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s.add_argument("--title")
     s.add_argument("--kicker")
     s.add_argument("--subtitle")
+    s.add_argument("--product-name", help="Product name for this film and its player. Empty resets to automatic.")
+    s.add_argument("--palette", choices=("auto", "monochrome", "brand"), help="Colors for this film.")
+    s.add_argument("--trim-end", action="append", metavar="BEAT=SECONDS", help="Remove trailing idle footage.")
     s.add_argument("--headline", help="Opening and social headline, up to 90 characters. Empty uses the title.")
     s.add_argument("--payoff", metavar="BEAT", help="Result for the opening, poster and social cut.")
     s.add_argument("--check", action="store_true", help="Preview timing and script notes without rendering or saving.")

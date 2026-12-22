@@ -69,6 +69,8 @@ class Assets:
 def background(look: BrandLook, size: tuple[int, int]) -> Image.Image:
     w, h = size
     mode = look.style.get("background") or "brand"
+    if look.monochrome:
+        return Image.new("RGB", size, look.ink if mode == "dark" or look.is_dark_theme else (245, 245, 245))
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     t = (xx / w * 0.6 + yy / h * 0.4)[..., None]
     if mode == "dark":
@@ -116,7 +118,7 @@ def build_static(A: Assets, url_path: str | None) -> Image.Image:
             [L.win_x, L.win_y + off, L.win_x + L.win_w, L.win_y + L.win_h + off], radius=r, fill=120
         )
         sh = sh.filter(ImageFilter.GaussianBlur(28 * A.u))
-        dark = Image.new("RGB", (W, H), (12, 10, 6))
+        dark = Image.new("RGB", (W, H), (12, 12, 12) if A.look.monochrome else (12, 10, 6))
         base = Image.composite(dark, base, sh)
         A.statics["__bg__"] = base
         A.content_mask = _rounded_mask(
@@ -135,11 +137,15 @@ def build_static(A: Assets, url_path: str | None) -> Image.Image:
         d.rounded_rectangle(win, radius=r, fill=(255, 255, 255))
     else:
         bar_color = (40, 38, 32) if term else (241, 240, 234)
+        if A.look.monochrome:
+            bar_color = (40, 40, 40) if term else (245, 245, 245)
         d.rounded_rectangle(win, radius=r, fill=bar_color)
         d.line([L.win_x, L.content_y - 1, L.win_x + L.win_w, L.content_y - 1], fill=(30, 28, 22) if term else (222, 220, 210), width=max(1, int(A.u)))
         cy = L.win_y + L.bar_h / 2
         dot = L.bar_h * 0.15
         for i, c in enumerate([(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
+            if A.look.monochrome:
+                c = (162, 162, 162)
             cx = L.win_x + L.bar_h * 0.55 + i * dot * 3.1
             d.ellipse([cx - dot, cy - dot, cx + dot, cy + dot], fill=c)
         fsize = max(10, int(L.bar_h * 0.36))
@@ -182,6 +188,8 @@ def build_static(A: Assets, url_path: str | None) -> Image.Image:
     # Keep the background and the current window, even on long multi-page recordings.
     if len(A.statics) > 1:
         A.statics = {"__bg__": base}
+    if A.look.monochrome:
+        img = img.convert("L").convert("RGB")
     A.statics[key] = img
     return img
 
@@ -201,7 +209,7 @@ def cursor_image(size: int) -> Image.Image:
     d = ImageDraw.Draw(img)
     d.polygon(poly, fill=(255, 255, 255, 255))
     inner = [(0.13, 0.15), (0.13, 0.66), (0.28, 0.53), (0.42, 0.84), (0.47, 0.82), (0.34, 0.52), (0.54, 0.52)]
-    d.polygon([(x * s, y * s) for x, y in inner], fill=(22, 20, 15, 255))
+    d.polygon([(x * s, y * s) for x, y in inner], fill=(20, 20, 20, 255))
     return img.resize((size, size), LANCZOS)
 
 
@@ -324,7 +332,7 @@ def build_cards(A: Assets) -> None:
     look = A.look
     bg = Image.new("RGB", (W, H), look.card_bg)
     grad = background(look, (W, H)) if look.style.get("background") != "dark" else bg
-    A.card_bg = Image.blend(bg, grad, 0.35)
+    A.card_bg = bg if look.monochrome else Image.blend(bg, grad, 0.35)
     fg = look.card_text
     muted = look.muted
 
@@ -335,9 +343,9 @@ def build_cards(A: Assets) -> None:
         layers.append((logo, (int((W - logo.width) / 2), int(y - logo.height - 40 * u)), 0.0))
     elif A.app_name:
         f, lines, _ = fit(A.app_name, "sans-bold", 34 * u, W * 0.8, 58 * u, 1)
-        im = _pill(lines[0], f, look.primary, on_color(look.primary), 20 * u, 10 * u, radius=_corner(look, f, 10 * u, u))
+        im = _pill(lines[0], f, look.button, on_color(look.button), 20 * u, 10 * u, radius=_corner(look, f, 10 * u, u))
         layers.append((im, (int((W - im.width) / 2), int(y - im.height - 40 * u)), 0.0))
-    if A.kicker:
+    if A.kicker and A.kicker.casefold() != A.app_name.casefold():
         txt = A.kicker.upper()
         f, lines, _ = fit(txt, "sans-bold", 26 * u, W * 0.88 - len(txt) * 2.5 * u, 40 * u, 1)
         txt = lines[0]
@@ -384,7 +392,7 @@ def build_cards(A: Assets) -> None:
     y += 128 * u
     if A.cta_label:
         fb, lines, _ = fit(A.cta_label, "sans-semibold", 36 * u, W * 0.82, 60 * u, 1)
-        btn = _pill(lines[0], fb, look.primary, on_color(look.primary), 40 * u, 20 * u, radius=_corner(look, fb, 20 * u, u))
+        btn = _pill(lines[0], fb, look.button, on_color(look.button), 40 * u, 20 * u, radius=_corner(look, fb, 20 * u, u))
         end.append((btn, (int((W - btn.width) / 2), int(y)), 0.2))
         y += btn.height + 26 * u
     if A.cta_url:
@@ -401,7 +409,7 @@ def build_cards(A: Assets) -> None:
         d = ImageDraw.Draw(im)
         tw = fb.getlength(text) + 26 * u
         x0 = (W - tw) / 2
-        d.rounded_rectangle([x0, 4 * u, x0 + 16 * u, 20 * u], radius=3 * u, fill=(251, 101, 30))
+        d.rounded_rectangle([x0, 4 * u, x0 + 16 * u, 20 * u], radius=3 * u, fill=look.button)
         d.text((x0 + 26 * u, 0), text, font=fb, fill=muted)
         end.append((im, (0, int(H - 80 * u)), 0.45))
     A.end_layers = end
@@ -454,20 +462,28 @@ class Compositor:
         W, H = A.out
         cam = self.plan.camera[i]
         s, cx, cy = cam
-        static = build_static(A, seg.url_path)
         rx0 = min(max(cx - W / (2 * s), 0.0), W - W / s)
         ry0 = min(max(cy - H / (2 * s), 0.0), H - H / s)
         rx1, ry1 = rx0 + W / s, ry0 + H / s
         cam = (s, rx0 + W / (2 * s), ry0 + H / (2 * s))
-        if s <= 1.0001:
-            frame = static.copy()
+        # A close-up fully inside the recording needs no background, mask, shadow
+        # or second full-frame resize. Sample once from the original high-DPI pixels.
+        inset = 16 * A.u
+        if (rx0 >= L.content_x + inset and ry0 >= L.content_y + inset
+                and rx1 <= L.content_x + L.content_w - inset and ry1 <= L.content_y + L.content_h - inset):
+            fx, fy = footage.width / L.content_w, footage.height / L.content_h
+            box = ((rx0 - L.content_x) * fx, (ry0 - L.content_y) * fy,
+                   (rx1 - L.content_x) * fx, (ry1 - L.content_y) * fy)
+            frame = footage.resize((W, H), BILINEAR, box=box)
+        elif s <= 1.0001:
+            frame = build_static(A, seg.url_path).copy()
             cw, ch = int(round(L.content_w)), int(round(L.content_h))
             content = footage.resize((cw, ch), BILINEAR)
             ox, oy = int(round(L.content_x)), int(round(L.content_y))
             mask = A.content_mask.crop((ox, oy, ox + cw, oy + ch))
             frame.paste(content, (ox, oy), mask)
         else:
-            frame = static.resize((W, H), BILINEAR, box=(rx0, ry0, rx1, ry1))
+            frame = build_static(A, seg.url_path).resize((W, H), BILINEAR, box=(rx0, ry0, rx1, ry1))
             ix0, iy0 = max(rx0, L.content_x), max(ry0, L.content_y)
             ix1, iy1 = min(rx1, L.content_x + L.content_w), min(ry1, L.content_y + L.content_h)
             if ix1 > ix0 and iy1 > iy0:
@@ -492,13 +508,21 @@ class Compositor:
         u = A.u
         t = i / self.fps
         W, H = A.out
-        canvas = frame.convert("RGBA")
-        over = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        d = ImageDraw.Draw(over)
+        # The base is opaque. Blend only the area of each overlay and allocate
+        # a screen-sized layer only on frames with a click or spotlight.
+        canvas = frame
+
+        def blend(layer, position):
+            canvas.paste(layer, position, layer)
+
+        over = None
         s = cam[0]
 
         for t0, t1, box in self.plan.highlights:
             if t0 <= t <= t1:
+                if over is None:
+                    over = Image.new("RGBA", (W, H))
+                    d = ImageDraw.Draw(over)
                 k = _ease_out((t - t0) / 0.35) * min(1.0, (t1 - t) / 0.25)
                 x0, y0 = self._to_out(cam, box["x"] - 6, box["y"] - 6)
                 x1, y1 = self._to_out(cam, box["x"] + box["w"] + 6, box["y"] + box["h"] + 6)
@@ -515,13 +539,17 @@ class Compositor:
         for tc, x, y in self.plan.clicks:
             dt = t - tc
             if 0 <= dt <= 0.5:
+                if over is None:
+                    over = Image.new("RGBA", (W, H))
+                    d = ImageDraw.Draw(over)
                 px, py = self._to_out(cam, x, y)
                 k = dt / 0.5
                 r = (14 + 30 * _ease_out(k)) * u
                 a = int(200 * (1 - k))
                 d.ellipse([px - r, py - r, px + r, py + r], outline=(*A.look.primary, a), width=max(2, int(4 * u)))
                 d.ellipse([px - r * 0.45, py - r * 0.45, px + r * 0.45, py + r * 0.45], fill=(*A.look.primary, int(a * 0.35)))
-        canvas.alpha_composite(over)
+        if over is not None:
+            blend(over, (0, 0))
 
         for t0, t1, text, anchor in self.plan.callouts:
             if t0 <= t <= t1:
@@ -537,7 +565,7 @@ class Compositor:
                 else:
                     x, y = (W - im.width) / 2, 90 * u
                 x = min(max(x, 24 * u), W - im.width - 24 * u)
-                canvas.alpha_composite(_alpha(im, k), (int(x), int(y + (1 - k) * 10 * u)))
+                blend(_alpha(im, k), (int(x), int(y + (1 - k) * 10 * u)))
 
         cur = self.plan.cursor[i] if i < len(self.plan.cursor) else None
         if cur:
@@ -546,16 +574,16 @@ class Compositor:
             cimg = self.cursor
             if press:
                 cimg = cimg.resize((int(cimg.width * 0.86), int(cimg.height * 0.86)), LANCZOS)
-            canvas.alpha_composite(cimg, (int(px - cimg.width * 0.08), int(py - cimg.height * 0.04)))
+            blend(cimg, (int(px - cimg.width * 0.08), int(py - cimg.height * 0.04)))
 
-        if seg.chapter:
+        if seg.chapter and s < 1.08:
             first = next((b for b in self.tl.beats() if b.chapter == seg.chapter), seg)
             dt = t - first.out_start
             if 0 <= dt <= 2.6:
                 k = _ease_out(dt / 0.4) * min(1.0, (2.6 - dt) / 0.4)
                 k *= max(0.0, 1.0 - (s - 1.0) / 0.08)  # sits in the margin; hide it once the camera zooms in
                 im = chapter_image(A, seg.chapter)
-                canvas.alpha_composite(_alpha(im, k), (int(36 * u), int(26 * u)))
+                blend(_alpha(im, k), (int(36 * u), int(26 * u)))
 
         cue = next((c for c in self.tl.captions if c.start <= t < c.end), None) if self.burn else None
         caption = caption_image(A, cue.text) if cue else None
@@ -564,7 +592,7 @@ class Compositor:
             if t0 <= t <= t1:
                 k = _ease_out((t - t0) / 0.15) * min(1.0, (t1 - t) / 0.2)
                 im = keycap_image(A, text)
-                canvas.alpha_composite(_alpha(im, k), (int((W - im.width) / 2), int(cap_y - im.height - 20 * u)))
+                blend(_alpha(im, k), (int((W - im.width) / 2), int(cap_y - im.height - 20 * u)))
                 break
 
         bub = self.bubbles.get(seg.beat_id or "")
@@ -576,18 +604,18 @@ class Compositor:
                 ring = Image.new("RGBA", (n + int(10 * u), n + int(10 * u)), (0, 0, 0, 0))
                 ImageDraw.Draw(ring).ellipse([0, 0, ring.width - 1, ring.height - 1], fill=(*A.look.primary, 255))
                 bx, by = int(W - n - 40 * u), int(H - n - 40 * u)
-                canvas.alpha_composite(ring, (bx - int(5 * u), by - int(5 * u)))
+                blend(ring, (bx - int(5 * u), by - int(5 * u)))
                 canvas.paste(im, (bx, by), self._bubble_mask)
         # The social canvas sets captions at its own scale, outside the product image.
         if social:
-            social(canvas.convert("RGB"))
+            social(canvas)
         if caption and cue:
             k = _ease_out((t - cue.start) / 0.12)
             lift = (1 - k) * 18 * u if A.look.style.get("caption_mode") == "phrase" else 0
-            canvas.alpha_composite(_alpha(caption, 0.7 + 0.3 * k), (int((W - caption.width) / 2), round(cap_y + lift)))
+            blend(_alpha(caption, 0.7 + 0.3 * k), (int((W - caption.width) / 2), round(cap_y + lift)))
         if A.look.style.get("progress"):
             progress(canvas, (t + 1 / self.fps - self.start) / self.span, self.boundaries, A.look.primary, H - 1, round(7 * u))
-        return canvas.convert("RGB")
+        return canvas
 
     def card_frame(self, i: int, seg, neighbour: Image.Image | None) -> Image.Image:
         t = i / self.fps

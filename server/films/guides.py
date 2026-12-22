@@ -30,16 +30,27 @@ def slides(film, version, steps, *, offline=False):
     return []
 
 
+def identity(film, version):
+    """A release keeps its rendered identity even if the workspace later changes."""
+    saved = (version.timeline or {}).get("identity") if version else None
+    if saved:
+        return saved
+    # Existing releases predate identity snapshots. Keep the original name and palette.
+    return {"name": film.brand.name, "primary": (film.brand.colors or {}).get("primary"), "monochrome": False}
+
+
 def context(film, version, code="", content=None, *, offline=False):
     steps = languages.lines(version, content)
     for n, step in enumerate(steps, 1):
         if str(n) in version.guide_images:
             step["image"] = f"steps/{n}.jpg" if offline else f"/f/{film.slug}/steps/{version.pk}/{n}.jpg"
+    appearance = identity(film, version)
     title = film.title if film.published_version_id == version.id else languages.source(version)["title"]
     return {
         "title": content["title"] if content else title,
         "slides": slides(film, version, steps, offline=offline),
-        "brand": film.brand.name, "number": version.number, "steps": steps, "offline": offline,
+        "brand": appearance["name"], "monochrome": appearance["monochrome"],
+        "number": version.number, "steps": steps, "offline": offline,
         "watch": film.share_url, "code": code, "rtl": code in {"ar", "fa", "he", "ur"},
         "noindex": film.visibility != film.PUBLIC,
     }

@@ -19,7 +19,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, Val
 from accounts.models import ApiToken, Brand, Membership
 from accounts.services import brand_for, brands_for, normalize_remote
 from pfa.direction import FORMATS, brief_prompt, brief_style, validate_brief
-from pfa.manifest import MAX_DURATION_S, Manifest
+from pfa.manifest import MAX_DURATION_S, Manifest, max_trim
 from pfa.secrets import SecretScanner
 from pfa_server import parsers
 from rendering.client import start_render
@@ -27,8 +27,8 @@ from rendering.client import start_render
 from . import impact
 from .models import DocsSection, Feature, Film, RecordRequest, Runner, RunnerJob, Take, Version
 
-EDITABLE_BEAT_KEYS = {"say", "caption", "hidden", "callout", "zoom", "highlight", "chapter"}
-EDITABLE_TOP_KEYS = {"title", "kicker", "subtitle", "headline", "payoff", "cta", "beats", "style", "unbooth"}
+EDITABLE_BEAT_KEYS = {"say", "caption", "hidden", "callout", "zoom", "highlight", "chapter", "framing", "trim_end"}
+EDITABLE_TOP_KEYS = {"title", "product_name", "palette", "kicker", "subtitle", "headline", "payoff", "cta", "beats", "style", "unbooth"}
 STYLE_KEYS = {
     "opening", "pace", "progress", "spotlight", "caption_mode", "social_format",
     "voice", "music", "music_volume", "burn_captions", "zoom", "zoom_strength", "cursor",
@@ -256,7 +256,13 @@ def validate_edits(edits: dict, take: Take) -> dict:
     unknown = set(edits) - EDITABLE_TOP_KEYS
     if unknown:
         raise ValidationError({"edits": f"Unknown keys: {', '.join(sorted(unknown))}"})
-    beat_ids = {b["id"] for b in take.manifest["beats"]}
+    if edits.get("palette", "auto") not in ("auto", "monochrome", "brand"):
+        raise ValidationError({"edits": "Choose auto, monochrome or brand for the film palette."})
+    if "product_name" in edits and (not isinstance(edits["product_name"], str)
+                                    or len(edits["product_name"]) > 80 or not edits["product_name"].isprintable()):
+        raise ValidationError({"edits": "Use up to 80 printable characters for the product name."})
+    beat_map = {b["id"]: b for b in take.manifest["beats"]}
+    beat_ids = set(beat_map)
     payoff = edits.get("payoff")
     if payoff is not None and (not isinstance(payoff, str) or payoff not in beat_ids):
         raise ValidationError({"edits": "Choose a payoff beat from this take or null to reset."})
@@ -276,6 +282,18 @@ def validate_edits(edits: dict, take: Take) -> dict:
         for key in ("highlight", "hidden"):
             if key in e and not isinstance(e[key], bool):
                 raise ValidationError({"edits": f"beats.{bid}.{key} must be true or false"})
+        box = e.get("framing")
+        if box is not None:
+            if (not isinstance(box, dict) or set(box) != {"x", "y", "w", "h"}
+                    or not all(type(v) in (float, int) and 0 <= v <= 1 for v in box.values())
+                    or min(box["w"], box["h"]) < 0.01 or box["x"] + box["w"] > 1.000001
+                    or box["y"] + box["h"] > 1.000001):
+                raise ValidationError({"edits": f"Choose a focus area inside the frame for {bid}."})
+        trim = e.get("trim_end", 0)
+        if type(trim) not in (float, int) or not 0 <= trim <= MAX_DURATION_S:
+            raise ValidationError({"edits": f"Use seconds to trim the end of {bid}."})
+        if trim and trim > max_trim(beat_map[bid], take.manifest.get("fps", 30)):
+            raise ValidationError({"edits": f"Keep the last action and at least one frame in {bid}."})
         if "zoom" in e and e["zoom"] not in ("auto", "off"):
             raise ValidationError({"edits": f"beats.{bid}.zoom is auto or off"})
     if all((beats.get(b) or {}).get("hidden") for b in beat_ids):

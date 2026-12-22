@@ -3,6 +3,9 @@ from __future__ import annotations
 from django.conf import settings
 from rest_framework import serializers
 
+from pfa.direction import product_name
+from pfa.manifest import max_trim
+
 from .models import Comment, DocsSection, DocsSource, Feature, Film, Post, RecordRequest, Runner, RunnerJob, Take, Version
 
 
@@ -57,6 +60,8 @@ class TakeSerializer(serializers.ModelSerializer):
     footage_url = serializers.SerializerMethodField()
     poster_url = serializers.SerializerMethodField()
     beats = serializers.SerializerMethodField()
+    product_name = serializers.SerializerMethodField()
+
     title = serializers.CharField(source="manifest.title", read_only=True)
     kind = serializers.CharField(source="manifest.kind", read_only=True)
     kicker = serializers.CharField(source="manifest.kicker", read_only=True)
@@ -66,7 +71,10 @@ class TakeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Take
         fields = ["id", "number", "footage_seconds", "git_commit", "token_kind", "confirmation_code", "footage_url",
-                  "poster_url", "beats", "created_at", "title", "kind", "kicker", "subtitle", "cta"]
+                  "poster_url", "beats", "product_name", "created_at", "title", "kind", "kicker", "subtitle", "cta"]
+
+    def get_product_name(self, o):
+        return product_name(o.manifest, o.film.brand.name)
 
     def get_footage_url(self, o):
         return _url(o.footage)
@@ -79,7 +87,8 @@ class TakeSerializer(serializers.ModelSerializer):
         for b in o.manifest.get("beats", []):
             out.append({k: b.get(k) for k in ("id", "say", "caption", "payoff", "chapter", "callout", "docs_section",
                                                "url_path", "footage_start", "footage_end")}
-                       | {"steps": [{"action": s.get("action"), "intent": s.get("intent")} for s in b.get("steps", [])]})
+                       | {"max_trim": max_trim(b, o.manifest.get("fps", 30)),
+                          "steps": [{"action": s.get("action"), "intent": s.get("intent")} for s in b.get("steps", [])]})
         return out
 
 

@@ -6,6 +6,9 @@
     {% for lang in languages %}<track kind="subtitles" src="/f/{{ film.slug }}/captions.vtt?lang={{ lang.code }}&amp;player=1" srclang="{{ lang.code }}" label="{{ lang.label }}"{% if code == lang.code %} default{% endif %}>{% endfor %}
     {% if chapters_url and not code %}<track kind="chapters" src="{{ chapters_url }}" srclang="en" label="Chapters">{% endif %}
   </video>
+  {% if not embed and version.style.opening == "result" and version.style.title_card and version.timeline.identity and not start %}
+    <button class="cover-play" id="cover-play" hidden><span>Play · {{ length }}</span></button>
+  {% endif %}
   {% if embed and action %}<a class="action" href="{{ action.url }}" rel="noopener noreferrer" target="_blank" hidden>{{ action.label }} ↗</a>{% endif %}
   {% else %}
   <div class="pending"><img src="{{ poster_url }}" alt=""><p>This film is still being made. Check back in a few minutes.</p></div>
@@ -25,6 +28,23 @@ document.addEventListener("DOMContentLoaded", () => {
   {% endif %}
   const lines = JSON.parse(document.getElementById("lines").textContent);
   const start = {{ start }};
+  const cover = document.getElementById("cover-play");
+  if (cover && v.paused && !v.currentTime) {
+    v.controls = false;
+    cover.hidden = false;
+    function revealControls() {
+      cover.hidden = true;
+      v.controls = true;
+    }
+    v.addEventListener("play", revealControls, {once:true});
+    v.addEventListener("seeking", revealControls, {once:true});
+    v.addEventListener("error", revealControls, {once:true});
+    cover.onclick = () => {
+      revealControls();
+      v.focus({preventScroll:true});
+      v.play().catch(() => {});
+    };
+  }
   const endpoint = "/f/{{ film.slug|escapejs }}/event?page={{ page_key|escapejs }}";
   const sent = new Set();
   function ping(kind, beat = "") {

@@ -43,6 +43,7 @@ it("checks the debounced draft against its own version and links notes to visibl
     latest_take: { beats: [{ id: "b1", say: "Hidden" }, { id: "b2", say: "Visible" }] },
   };
   fetchMock.mockResolvedValue(reply(200, {
+    identity: { name: "Slate", primary: "#000000", monochrome: true },
     duration: 14, social: { seconds: 9.96, beats: ["b2"] }, payoff: "b2",
     beats: [{ id: "b2", seconds: 10, say: "Visible", notes: ["Shorten this line."] }], notes: [],
   }));
@@ -55,11 +56,14 @@ it("checks the debounced draft against its own version and links notes to visibl
   fireEvent.click(await screen.findByRole("button", { name: "Launch" }));
   fireEvent.click(screen.getByRole("button", { name: /Shorts/ }));
   expect(screen.queryByRole("option", { name: /Hidden/ })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "Slate" } });
+  fireEvent.change(screen.getByLabelText("Film palette"), { target: { value: "monochrome" } });
   fireEvent.change(screen.getByLabelText("Payoff shot"), { target: { value: "b2" } });
   expect(await screen.findByText("Shorten this line.")).toBeTruthy();
+  expect(screen.getByText("Monochrome")).toBeTruthy();
   expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/v1/films/film_x/plan");
   expect(sentBody(fetchMock, fetchMock.mock.calls.length - 1)).toEqual({
-    baseVersion: 4, edits: { payoff: "b2", style: { opening: "result", pace: "brisk", social_format: "9:16" } },
+    baseVersion: 4, edits: { product_name: "Slate", palette: "monochrome", payoff: "b2", style: { opening: "result", pace: "brisk", social_format: "9:16" } },
   });
   fireEvent.click(screen.getByRole("button", { name: "Edit line b2" }));
   expect(onEdit).toHaveBeenCalledWith("b2");

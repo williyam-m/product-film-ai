@@ -8,6 +8,7 @@ import { api, ApiError, downloadGuide, fmtTime, MUSIC, VOICES, type BeatEdit, ty
 import LanguagesPanel from "../components/LanguagesPanel";
 import PublishDialog from "../components/PublishDialog";
 import FrameSelect from "../components/FrameSelect";
+import ShotEditor from "../components/ShotEditor";
 import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { useInterval, useLoad, useSession } from "../hooks";
@@ -308,6 +309,8 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                       {payoff === b.id && <span className="pill rendering">payoff</span>}
                       <span>{b.steps.map((s) => s.intent || s.action).join(" → ") || "hold"}</span>
                     </div>
+                    {take.footage_url && canEdit && <ShotEditor beat={b} edit={be} src={rel(take.footage_url) || take.footage_url}
+                      apply={patch => setBeat(b.id, patch)} pause={() => video.current?.pause()} />}
                     <textarea className="textarea" maxLength={400} aria-label={`Line ${b.id}`} value={be.say ?? b.say} onChange={(e) => setBeat(b.id, { say: e.target.value })} />
                     <div className="grid2">
                       <input className="input" aria-label={`Caption ${b.id}`} maxLength={400} placeholder="Caption (if different)" value={be.caption ?? b.caption ?? ""} onChange={(e) => setBeat(b.id, { caption: e.target.value })} />

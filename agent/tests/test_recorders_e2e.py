@@ -178,3 +178,24 @@ async def test_electron_take_captures_a_local_task_with_a_scratch_profile(repo: 
         assert review["manifest"].kind == "electron" and review["manifest"].frame == "window"
     finally:
         await sm.finish()
+
+
+@pytest.mark.skipif(not chromium_available(), reason="needs Chromium")
+async def test_neutral_primary_actions_are_brand_evidence():
+    from playwright.async_api import async_playwright
+
+    from pfa.recorder.web import LOOK_SCRIPT
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        page = await browser.new_page()
+        try:
+            for ink, paper in [("#111111", "#ffffff"), ("#fafafa", "#000000")]:
+                for tag in ("button", "a"):
+                    await page.set_content(f'<main style="background:{paper};color:{ink}">'
+                                           f'<{tag} href="#go" style="background:{ink};color:{paper}">Send</{tag}>'
+                                           '<a href="#help">Help</a></main>')
+                    look = await page.evaluate(LOOK_SCRIPT)
+                    assert look["primary"] == ink and look["accent"] is None
+        finally:
+            await browser.close()

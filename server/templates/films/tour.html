@@ -52,6 +52,14 @@
     .embed .buttons { width:auto; flex-shrink:0; max-width:50% }
     .embed button,.embed .action { padding:7px 9px; font-size:12px }
     @media(max-width:500px) { .embed #counter { font-size:11px } .embed .buttons { gap:3px } }
+    {% if monochrome %}
+    :root { --ink:#0a0a0a; --accent:#0a0a0a; --wash:#f4f4f4; --line:#e4e4e7; --muted:#555 }
+    body { background:#fafafa }
+    h1 { font-family:Inter,system-ui,sans-serif; font-weight:600 }
+    #stage,#failure { background:#f4f4f4 }
+    #spot:before,#spot:after { border-color:var(--ink); background:#0001; box-shadow:0 0 0 2px white }
+    #spot:hover:before { background:#0003 }
+    {% endif %}
   </style>
 </head>
 <body{% if embed %} class="embed"{% endif %}>

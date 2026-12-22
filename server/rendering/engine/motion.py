@@ -97,11 +97,26 @@ class Plan:
         }
 
 
+def focus_box(framing: dict, layout: Layout) -> dict:
+    return {k: v * (layout.vw if k in ("x", "w") else layout.vh) for k, v in framing.items()}
+
+
+def _directed_camera(layout: Layout, framing: dict, fraction: float):
+    """Cut directly to the selected subject, leaving room below for subtitles."""
+    box = focus_box(framing, layout)
+    scale = min(layout.canvas_w * 0.84 / (layout.content_w * framing["w"]),
+                layout.canvas_h * 0.60 / (layout.content_h * framing["h"]), 2.65)
+    # A gentle push settles before the final frame. Never crop into the chosen area.
+    scale = 1 + max(0.0, scale - 1) * (0.94 + 0.06 * _smoothstep(fraction * 1.5))
+    cx = box["x"] + box["w"] / 2
+    cy = box["y"] + box["h"] / 2 + 0.075 * layout.canvas_h / scale * layout.vh / layout.content_h
+    return _camera_canvas(layout, scale, cx, cy)
+
+
 def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dict) -> Plan:
     n = max(1, int(math.ceil(tl.duration * fps)))
     beats = {b.id: b for b in manifest.beats}
     vw, vh = layout.vw, layout.vh
-    zoom_on = (style.get("zoom") or "auto") != "off"
     strength = float(style.get("zoom_strength", 1.0))
     show_cursor = bool(style.get("cursor", True)) and manifest.kind in {"web", "electron"}
 
@@ -115,6 +130,8 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
     waypoints: list[tuple[float, float, float]] = []  # (t_arrive_out, x, y)
 
     segs = tl.beats()
+    directed = {seg.beat_id: seg.framing for seg in segs if seg.framing}
+    pointer_end = {}
     for si, seg in enumerate(segs):
         beat = beats[seg.beat_id]
         base = seg.out_start
@@ -128,6 +145,8 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
                 interests.append((t_act, st.box.model_dump()))
             if st.point and show_cursor:
                 waypoints.append((base + t_act, st.point[0], st.point[1]))
+                if st.action != "type":
+                    pointer_end[beat.id] = base + t_act + 0.45
             if st.action in CLICK_ACTIONS:
                 if st.point:
                     clicks.append((base + t_act, st.point[0], st.point[1]))
@@ -138,14 +157,25 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
                 keycaps.append((base + t_act, min(base + t_act + 1.4, seg.out_end), st.key_display))
                 keys.append(base + t_act)
         focus = beat.focus.model_dump() if beat.focus else None
-        last_step_end = max((s.t_end for s in beat.steps), default=0.4)
+        # A trailing wait is not an interaction. A result recorded after an off-camera
+        # wait is already on screen at the first frame of its beat.
+        last_step_end = max((s.t_end for s in beat.steps if s.action != "wait"), default=0.0)
+        if seg.framing:
+            focus = focus_box(seg.framing, layout)
         if focus:
             interests.append((min(last_step_end, footage_len), focus))
-        mode = seg.zoom if zoom_on else "off"
-        if mode != "off" and interests:
+        mode = seg.zoom if style.get("zoom") != "off" else "off"
+        if seg.beat_id in directed:
+            targets.append((base, 1.0, vw / 2, vh / 2))
+        elif mode != "off" and interests:
             for t_i, box in interests:
                 cx, cy = box["x"] + box["w"] / 2, box["y"] + box["h"] / 2
                 s = _box_scale(box, vw, vh, strength)
+                if box is focus and seg.payoff and 0 < box["w"] <= vw * 0.6:
+                    # Text results often span a column. Fit the column with a readable margin.
+                    fit = min(layout.canvas_w * 0.8 / (layout.content_w * box["w"] / vw),
+                              layout.canvas_h * 0.56 / max(1, layout.content_h * box["h"] / vh), 2.2)
+                    s = max(s, 1 + (fit - 1) * min(1, strength))
                 targets.append((base + max(0.0, t_i - 0.55), s, cx, cy))
             nxt = segs[si + 1] if si + 1 < len(segs) else None
             next_early = False
@@ -153,7 +183,11 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
                 nb = beats[nxt.beat_id]
                 firsts = [(s.t_act or s.t_start) for s in nb.steps if s.box]
                 next_early = bool(firsts) and firsts[0] < 1.4
-            if not next_early:
+            if seg.payoff and focus:
+                # Keep the result legible to the cut, then release it for the next scene.
+                if nxt:
+                    targets.append((seg.out_end, 1.0, vw / 2, vh / 2))
+            elif not next_early:
                 # A late release must never override the next beat's first focus.
                 release = max(local_end - 0.75, interests[-1][0] + 0.6)
                 targets.append((min(base + release, seg.out_end), 1.0, vw / 2, vh / 2))
@@ -194,7 +228,10 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
         seg = tl.at(i / fps)
         if seg.kind != "beat":
             s, x, y, vs, vx, vy = 1.0, vw / 2, vh / 2, 0.0, 0.0, 0.0
-        camera.append(_camera_canvas(layout, max(1.0, s), x, y))
+        if seg.beat_id in directed:
+            camera.append(_directed_camera(layout, directed[seg.beat_id], (i / fps - seg.out_start) / seg.duration))
+        else:
+            camera.append(_camera_canvas(layout, max(1.0, s), x, y))
 
     # ---- cursor: eased glides between waypoints
     cursor: list[tuple[float, float] | None] = [None] * n
@@ -215,7 +252,9 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
                 m_t0, m_t1 = max(t, ta - travel), ta
                 wp_i += 1
             pos = _lerp_path(move_from, move_to, m_t0, m_t1, t)
-            cursor[i] = pos if seg.kind == "beat" else None
+            # On a tight shot, a parked pointer obscures the words being typed or read.
+            if seg.kind == "beat" and (seg.beat_id not in directed or t < pointer_end.get(seg.beat_id, 0)):
+                cursor[i] = pos
     return Plan(camera, cursor, clicks, sorted(keys), keycaps, callouts, highlights)
 
 

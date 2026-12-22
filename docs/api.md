@@ -150,9 +150,9 @@ The brand is, in order: the manifest's `brand_id`, the Record request's brand, t
 | `PATCH /films/{id}` | `{title?, visibility?: "private" or "unlisted" or "public", watch_paths?, features?}`. |
 | `DELETE /films/{id}` · `POST /films/{id}/restore` | To the trash (emptied after 30 days) and back. |
 | `GET /films/{id}/versions` | The newest 50 cuts including version titles and take numbers. |
-| `POST /films/{id}/plan` | With editor access, submit `{edits, baseVersion?}` to estimate the merged script without saving edits or rendering. Returns `baseVersion, duration, payoff, beats, social, notes`. Beat estimates include `id, say, start, seconds, hold, notes`. |
+| `POST /films/{id}/plan` | With editor access, submit `{edits, baseVersion?}` to estimate the merged script without saving edits or rendering. Returns `identity, baseVersion, duration, payoff, beats, social, notes`. Beat estimates include `id, say, start, seconds, hold, notes`. |
 | `GET /versions/{id}/social.vtt`, `social.srt` | Subtitles timed to the selected cut's clip. Add `?lang=es` for a released translation. Requires a ready cut with clip timing and workspace access. |
-| `POST /films/{id}/versions` | Render a new cut from `{edits, draft?, baseVersion?}`. Edits can include `title, headline, payoff, kicker, subtitle, cta, style, unbooth` and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight}}`. |
+| `POST /films/{id}/versions` | Render a new cut from `{edits, draft?, baseVersion?}`. Edits can include `title, product_name, palette, headline, payoff, kicker, subtitle, cta, style, unbooth` and `beats: {<beat id>: {say, caption, callout, chapter, hidden, zoom, highlight, framing, trim_end}}`. |
 | `GET /versions/{versionId}/impact` | Preview the effect of publishing a ready version. Requires a workspace session or personal token. |
 | `POST /films/{id}/versions/{versionId}/publish` | Switch links and embeds to this ready cut. Supply `{"review": "<id>"}` to guard against changes since review. |
 | `GET /versions/{id}` | One version's status, stage, progress and files (agents poll this after uploading). |
@@ -164,6 +164,17 @@ The brand is, in order: the manifest's `brand_id`, the Record request's brand, t
 A version's `status` is `queued`, `rendering`, `ready` or `failed`, with `stage` and `progress`
 (0–1) while it renders; a ready version has `video_url`, `poster_url`, `captions_url`,
 `chapters_url`, `social_url`, `gif_url`, `duration` and `timeline`.
+
+`product_name` accepts up to 80 printable characters. An empty name restores automatic
+selection. Choose `auto`, `monochrome` or `brand` for `palette`. The plan reports
+`identity` with `name`, `primary` and `monochrome`. Each new cut stores that snapshot in
+`timeline.identity` for its player and guides.
+
+Each take beat exposes `max_trim` in seconds. Set `trim_end` between zero and this limit.
+For a close-up use `"framing":{"x":0.2,"y":0.3,"w":0.5,"h":0.25}` in the beat edit.
+All values are fractions of the recorded viewport measured from the top left. The box
+must fit inside the recording and span at least 1% in each direction. Set `zoom` to
+`auto` if a previous edit turned it off. Use `framing: null` to clear the selection.
 
 `headline` is display copy up to 90 characters. An empty headline falls back to the film title.
 `payoff` takes a beat ID or null for automatic selection. A hidden result falls back to a

@@ -293,3 +293,25 @@ async def test_the_render_workflow_runs_each_step_and_renders_chunks_in_parallel
                 await env.client.execute_workflow(RenderFilmWorkflow.run, 8, id=f"render-{queue}-2", task_queue=queue)
             assert calls[-1][0] == "fail" and calls[-1][1].startswith("chunks:") and "chunk 1 broke" in calls[-1][1]
             assert not any(c[0] in ("finalize", "publish") for c in calls)
+
+
+def test_voice_failure_revoices_earlier_lines_without_retrying_dead_service(tmp_path, monkeypatch):
+    from rendering.engine import tts
+
+    m = manifest()
+    render.write_spec(tmp_path, {"manifest": m.model_dump()})
+    narrator = tts.Narrator(tmp_path / "tts-cache")
+    key = narrator._key("edge", "en-US-AndrewNeural", m.beats[0].say)
+    np.ones(SR, dtype=np.float32).tofile(narrator.cache_dir / f"{key}.f32")
+    attempts = []
+
+    async def unavailable(*args):
+        attempts.append(1)
+        raise tts.TTSError("offline")
+
+    monkeypatch.setattr(tts, "_edge", unavailable)
+    monkeypatch.setattr(tts, "_say", lambda *args: None)
+    monkeypatch.setattr(tts, "decode_audio", lambda _: np.ones(SR * 2, dtype=np.float32))
+    result = render.voice_lines(tmp_path)
+    assert attempts == [1] and result["engines"] == {"b1": "say", "b2": "say"}
+    assert result["durations"]["b1"] == result["durations"]["b2"] == 2.0

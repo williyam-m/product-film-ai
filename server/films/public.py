@@ -120,7 +120,8 @@ def _context(film: Film, embed: bool, request) -> dict:
     if content:
         headings = {s["start"]: s["chapter"] for s in steps if s["chapter"]}
         chapters = [{**c, "title": headings[c["start"]]} for c in chapters if c["start"] in headings]
-    color = (film.brand.colors or {}).get("primary", "#fb651e")
+    identity = guides.identity(film, v)
+    color = identity["primary"] or "#fb651e"
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         color = "#fb651e"
     surface = "embed" if embed else "share"
@@ -139,7 +140,9 @@ def _context(film: Film, embed: bool, request) -> dict:
         "film": film,
         "version": v,
         "page_key": page_key,
-        "slides": slides, "interactive": interactive, "watch": film.share_url, "brand": film.brand.name,
+        "slides": slides, "interactive": interactive, "watch": film.share_url,
+        "brand": identity["name"], "monochrome": identity["monochrome"],
+        "website": film.brand.website if identity["name"] == film.brand.name else "",
         "lines": steps, "languages": available, "code": code,
         "title": content["title"] if content else film.title,
         "rtl": code in {"ar", "fa", "he", "ur"},
@@ -561,7 +564,7 @@ def oembed(request):
         "provider_name": "product-film-ai",
         "provider_url": settings.PFA_PUBLIC_URL,
         "title": film.title,
-        "author_name": film.brand.name,
+        "author_name": guides.identity(film, film.published_version)["name"],
         "width": w,
         "height": h,
         "thumbnail_url": f"{settings.PFA_PUBLIC_URL}/f/{film.slug}/poster.jpg",
@@ -587,7 +590,7 @@ def unfurl(request):
         resp = JsonResponse({
             "playable": True,
             "title": film.title,
-            "brand": film.brand.name,
+            "brand": guides.identity(film, v)["name"],
             "duration": v.duration,
             "poster": f"{settings.PFA_PUBLIC_URL}/f/{film.slug}/poster.jpg",
             "mp4": f"{settings.PFA_PUBLIC_URL}/f/{film.slug}/film.mp4",

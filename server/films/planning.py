@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pfa.lint import lint_line
 from pfa.manifest import Manifest
+from rendering.brand_look import film_look
 from rendering.engine.timeline import plan
 
 from .models import Film
@@ -40,5 +41,6 @@ def storyboard(film: Film, edits: dict, base_version: int | None) -> dict:
             hints.append("This caption may be hard to read in time. Shorten the caption or give it a longer spoken line.")
         beats.append({"id": seg.beat_id, "say": seg.say, "start": round(seg.out_start, 2),
                       "seconds": round(seg.duration, 1), "hold": round(hold, 1), "notes": hints})
-    return {"baseVersion": base.pk if base else None, "duration": round(tl.duration, 1), "beats": beats,
+    identity = film_look(film.brand, take.manifest, merged)["identity"]
+    return {"identity": identity, "baseVersion": base.pk if base else None, "duration": round(tl.duration, 1), "beats": beats,
             "payoff": result.beat_id, "social": clip, "notes": notes}

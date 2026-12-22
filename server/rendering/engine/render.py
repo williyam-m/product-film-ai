@@ -99,16 +99,27 @@ def voice_lines(work: Path, tts_engine: str = "auto", cache_dir: Path | None = N
     booth = spec.get("booth") or {}
     durations: dict[str, float] = {}
     engines: dict[str, str] = {}
-    for beat, e in timeline.effective_beats(m, edits):
-        text = timeline.line_text(beat, e)
-        take = booth.get(beat.id)
-        if take and Path(take["path"]).exists():
-            line = booth_line(Path(take["path"]))
+    # A fallback halfway through a take must not change speakers mid-film.
+    # The narrator skips failed engines for this render, so each retry makes progress.
+    lines = list(timeline.effective_beats(m, edits))
+    while True:
+        speaker = None
+        for beat, e in lines:
+            take = booth.get(beat.id)
+            if take and Path(take["path"]).exists():
+                if beat.id in engines:
+                    continue
+                line = booth_line(Path(take["path"]))
+            else:
+                line = narrator.voice_line(timeline.line_text(beat, e), voice)
+                if speaker and speaker != line.engine:
+                    break
+                speaker = line.engine
+            line.audio.astype(np.float32).tofile(vdir / f"{beat.id}.f32")
+            durations[beat.id] = round(line.seconds, 3)
+            engines[beat.id] = line.engine
         else:
-            line = narrator.voice_line(text, voice)
-        line.audio.astype(np.float32).tofile(vdir / f"{beat.id}.f32")
-        durations[beat.id] = round(line.seconds, 3)
-        engines[beat.id] = line.engine
+            break
     out = {"durations": durations, "engines": engines}
     (work / "voices.json").write_text(json.dumps(out))
     return out
@@ -137,6 +148,8 @@ def make_plan(work: Path, parallelism: int = 4) -> dict:
         "out_size": list(out_size),
         "chunks": chunks,
     }
+    if identity := (spec.get("brand") or {}).get("identity"):
+        plan["timeline"]["identity"] = identity
     plan["timeline"]["social"] = tl.social(fps, style)
     plan["timeline"]["voices"] = voices.get("engines", {})
     plan["timeline"]["tour"] = motion.tour_stops(m, tl, layout, mp)
@@ -185,7 +198,7 @@ def _assets(spec: dict, m: Manifest, L: motion.Layout, out_size: tuple[int, int]
         subtitle=((spec.get("edits") or {}).get("subtitle", m.subtitle) or ""),
         cta_label=cta["label"] if cta else "",
         cta_url=(cta.get("url") or "") if cta else "",
-        app_name=m.app_name or look.name,
+        app_name=(brand.get("identity") or {}).get("name") or m.app_name or look.name,
         footage_size=footage_size,
     )
 
@@ -271,7 +284,7 @@ def render_chunk(work: Path, k: int) -> Path:
         result = tl.payoff()
         idx = result.source_frame(result.out_end, fps)
         raw = _single_frame(footage, _seek_time(idx, fps), fsize)
-        comp.reveal = Reveal(A, Image.frombytes("RGB", fsize, raw))
+        comp.reveal = Reveal(A, Image.frombytes("RGB", fsize, raw), result.framing)
 
     # Footage indexes in this chunk are non-decreasing: seek once, read forward.
     first_idx = None
@@ -453,11 +466,13 @@ def finalize(work: Path) -> dict:
     film = out_dir / "film.mp4"
     _mux(work, chunks, wav, film)
 
-    # Poster: the payoff moment.
+    # A result-first opening already pairs the proof with a readable headline.
     beats = tl.beats()
     payoff = tl.payoff()
     poster = out_dir / "poster.jpg"
-    _run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, payoff.out_end - 0.3):.3f}",
+    reveal = _style(spec).get("opening") == "result" and tl.segments[0].kind == "title"
+    poster_time = tl.segments[0].duration / 2 if reveal else max(0.0, payoff.out_end - 0.3)
+    _run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{poster_time:.3f}",
           "-i", str(film), "-frames:v", "1", "-q:v", "2", str(poster)], "poster")
 
     social = out_dir / "social.mp4"

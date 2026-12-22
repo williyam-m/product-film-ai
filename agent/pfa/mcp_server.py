@@ -280,7 +280,7 @@ async def film_start(
     kicker: Annotated[str | None, Field(max_length=60, description="Short line above the title (product or feature name).")] = None,
     subtitle: Annotated[str | None, Field(max_length=160)] = None,
     cta: Cta | None = None,
-    appName: str | None = None,
+    appName: Annotated[str | None, Field(max_length=200, description="Product name shown in the app. Used on cards, the player and guides.")] = None,
     web: WebOptions | None = None,
     electron: ElectronOptions | None = None,
     terminal: TerminalOptions | None = None,

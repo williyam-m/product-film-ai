@@ -47,6 +47,14 @@
       main { display:block; width:100%; padding:0 } h1 { font-size:28px }
       article { break-inside:avoid; padding:12px; margin-bottom:12px } img { max-height:52vh; object-fit:contain }
     }
+    {% if monochrome %}
+    :root { --ink:#0a0a0a; --accent:#0a0a0a; --wash:#f4f4f4; --line:#e4e4e7; --muted:#555 }
+    body { background:#fafafa }
+    h1 { font-family:Inter,system-ui,sans-serif; font-weight:600 }
+    .jump.done small { background:#181818 }
+    input,progress { accent-color:var(--ink) }
+    article:target { border-color:var(--ink) }
+    {% endif %}
   </style>
 </head>
 <body>

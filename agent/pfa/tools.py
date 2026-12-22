@@ -19,6 +19,7 @@ from typing import Any
 from . import check as check_mod
 from . import gitutil, notes
 from .api import Api, ApiError
+from .direction import product_name
 from .guide import guide
 from .session import SessionError, SessionManager, thumbnail
 
@@ -349,6 +350,12 @@ class Toolbox:
             f"Recording started: a {sess.kind} film \"{sess.title}\".",
             f"Persona: {sess.persona_swaps} swap(s) on screen. Outbound guard: {guard}.",
         ]
+        name = product_name({
+            "app_name": sess.options.get("appName"), "kicker": sess.options.get("kicker"),
+            "display_host": sess.options.get("displayHost") or (sess.options.get("web") or {}).get("displayHost"),
+        })
+        lines.append(f"Product label: {name}." if name else
+                     "No confirmed product label. Check the brand in Studio → Direct before publishing.")
         if sess.look:
             lk = sess.look
             parts = [f"{k} {lk[k]}" for k in ("primary", "accent", "background", "text") if lk.get(k)]

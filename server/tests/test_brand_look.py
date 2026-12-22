@@ -204,3 +204,32 @@ def test_bundled_families_and_offline_servers_never_fetch(monkeypatch, settings,
     assert brand_fonts.family_files("Inter")[700].name == "Inter-Bold.ttf"
     settings.PFA_BRAND_FONTS = False
     assert brand_fonts.family_files("DM Sans") == {}
+
+
+@pytest.mark.parametrize(("paper", "ink"), [("#ffffff", "#0a0a0a"), ("#151515", "#eeeeee")])
+def test_neutral_product_does_not_inherit_the_last_products_accent(paper, ink):
+    sample = {"background": paper, "text": ink, "primary": None, "accent": None}
+    result = resolve({}, {}, [], APP_LOOK, sample)
+    assert result["colors"] == {"background": paper, "text": ink, "primary": ink, "accent": ink}
+    locked = resolve({"primary": "#00aa33"}, {}, ["colors.primary"], APP_LOOK, sample)
+    assert locked["colors"]["primary"] == "#00aa33"
+    low_contrast = resolve({}, {}, [], {}, {"background": "#ffffff", "text": "#cccccc"})
+    assert low_contrast["sources"]["colors.primary"] == "default"
+
+
+def test_product_identity_is_scoped_to_a_film(owner):
+    from rendering.brand_look import film_look
+
+    b = owner.brand
+    b.colors = {**b.colors, "primary": "#7862ab"}
+    m = {"app_name": None, "display_host": "app.blue-fox.test", "kicker": "Blue Fox",
+         "look": {"text": "#000000", "background": "#ffffff"}}
+    assert film_look(b, m, {})["identity"] == {"name": "Blue Fox", "primary": "#000000", "monochrome": True}
+    m["kicker"] = "New release"
+    assert film_look(b, m, {})["identity"]["name"] == b.name
+    m["app_name"] = "Slate"
+    assert film_look(b, m, {"palette": "brand"})["identity"]["primary"] == "#7862ab"
+    assert film_look(b, m, {})["identity"]["name"] == "Slate"
+    own = film_look(b, m, {"product_name": "North", "palette": "monochrome"})
+    assert own["identity"]["name"] == "North" and own["identity"]["monochrome"]
+    assert b.colors["primary"] == "#7862ab"

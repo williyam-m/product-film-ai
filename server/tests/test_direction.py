@@ -50,6 +50,11 @@ def test_bad_brief_never_mints_a_capture_token(owner, brief):
 
 
 @pytest.mark.parametrize("edits", [
+    {"product_name": "A" * 81}, {"product_name": "bad\nlabel"}, {"palette": "other"},
+    {"beats": {"b2": {"framing": {"x": 0.9, "y": 0, "w": 0.2, "h": 0.1}}}},
+    {"beats": {"b1": {"framing": {"x": 0, "y": False, "w": 0.1, "h": 0.1}}}},
+    {"beats": {"b1": {"framing": []}}}, {"beats": {"b2": {"trim_end": 1.2}}},
+    {"beats": {"b2": {"trim_end": True}}}, {"beats": {"b1": {"trim_end": -0.3}}},
     {"payoff": []}, {"payoff": "absent"}, {"headline": "a" * 91}, {"headline": fake("ghp_", "X" * 36)},
     {"style": {"social_format": "2:1"}}, {"style": {"spotlight": 1}}, {"style": {"opening": False}},
     {"style": {"pace": "hyper"}}, {"style": {"caption_mode": "words"}}, {"style": {"progress": "off"}},
@@ -221,3 +226,42 @@ def test_real_social_render_in_an_oddly_named_folder(shape, height, tmp_path):
     assert Path(out["film"]).stat().st_size > 0 and len(out["guide"]) == 2
     with Image.open(out["poster"]) as poster:
         assert poster.size == (1280, 720)
+
+
+def test_directed_shot_holds_trimmed_frame_through_speech_and_resets():
+    from pfa.manifest import max_trim
+
+    m = manifest()
+    raw = m.beats[1].model_dump()
+    assert max_trim(raw, 30) == 0.866
+    raw["steps"][0]["action"] = "press"
+    assert max_trim(raw, 30) == 1.066
+    box = {"x": 0.45, "y": 0.3, "w": 0.35, "h": 0.2}
+    edit = {"framing": box, "trim_end": 0.85}
+    layout = motion.make_layout((1280, 720), (640, 400), "none")
+    style = {"zoom": "off"}
+    for framing in (box, None):
+        edit["framing"] = framing
+        tl = timeline.plan(m, {"b2": 4}, {"beats": {"b2": edit}}, style)
+        result = tl.payoff()
+        assert result.duration >= 4 and result.footage_end == pytest.approx(2.15)
+        assert result.source_frame(result.out_end, 30) < 65
+        camera = motion.build(m, tl, layout, 30, style).camera
+        first, last = math.ceil(result.out_start * 30), math.ceil(result.out_end * 30) - 1
+        if framing:
+            assert 1.8 < camera[first][0] < camera[last][0] <= 2.65
+        else:
+            assert camera[first][0] == camera[last][0] == 1
+
+
+def test_trailing_wait_does_not_delay_the_result():
+    from pfa.manifest import Box, StepEvent
+
+    m = manifest()
+    m.beats[1].focus = Box(x=130, y=125, w=280, h=55)
+    m.beats[1].steps = [StepEvent(index=0, action="wait", t_start=0, t_end=1.5)]
+    tl = timeline.plan(m, {"b2": 3.0})
+    layout = motion.make_layout((1280, 720), (640, 400), "none")
+    camera = motion.build(m, tl, layout, 30, {}).camera
+    assert camera[round((tl.payoff().out_start + 0.5) * 30)][0] > 1.6
+    assert camera[round((tl.payoff().out_end - 0.1) * 30)][0] > 1.8

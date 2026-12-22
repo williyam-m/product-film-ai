@@ -39,7 +39,11 @@ TOPICS["script"] = """\
   Good: "Add a line item. The total updates as you type."  Weak: "Now let's click on the Add button."
 * Lead with the outcome, not the mechanics. The cursor already shows where you click.
 * 8 to 22 words per line. The footage holds until the line has been said.
-* Mark the one line with the result to remember as `payoff: true` (it becomes the poster).
+* Set `appName` at film_start to the product name visible in the recorded UI. Keep the kicker
+  for the topic. Confirm the app name and palette at review, especially in a shared workspace.
+* Mark one line `payoff: true` and focus on the actual result. Leave it legible. End there
+  unless the next action completes the same task. Avoid ending on setup or an empty list.
+* Wait for slow responses off camera with film_view, then capture the settled answer.
 * Spell things the way they should be said in `say` and the way they should read in `caption`:
   say "slash approve", caption "/approve".
 * Title card: `title` up to 120 chars (what the viewer will be able to do), `kicker` (product or feature
@@ -68,12 +72,13 @@ Add `nth` when several match, `exact: true` for exact names.
 TOPICS["web"] = """\
 # Web apps
 
-film_start {kind:"web", title, web:{appUrl, path?, signIn?:[steps], storageState?, allowHosts?, width?, height?, displayHost?}}
+film_start {kind:"web", title, appName, web:{appUrl, path?, signIn?:[steps], storageState?, allowHosts?, width?, height?, displayHost?}}
 
 * appUrl is your demo instance (e.g. http://localhost:5199), never a deployed site.
 * signIn steps run before recording starts. Type passwords as "$env:NAME" (from envFile or the shell);
   a step that would type a $env value on camera is refused.
-* displayHost is what the address bar shows (e.g. "app.acme.com"), so localhost never appears.
+* Use the product name from the UI for appName. Use only a confirmed displayHost for the
+  address bar. If the public domain is unknown, use a frameless shot.
 * The outbound guard blocks requests from the window that would change something off this machine
   (non-GET to non-local hosts); reads still load. Add allowHosts only for test-mode services.
 * Actions: open (a path), click, dblclick, type, fill, select (value = option label), hover, scroll

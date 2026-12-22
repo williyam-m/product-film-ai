@@ -315,3 +315,21 @@ def test_media_revalidates_membership_and_streams_large_ranges(owner, film):
     part = anon().get(path, HTTP_RANGE="bytes=5-")
     assert part.streaming and part.status_code == 206 and b"".join(part.streaming_content) == video[5:]
     assert anon().get(path, HTTP_RANGE="bytes=" + "9" * 5000 + "-").status_code == 416
+
+
+def test_published_identity_survives_workspace_changes(film):
+    v = film.published_version
+    v.timeline["identity"] = {"name": "North", "primary": "#111111", "monochrome": True}
+    v.style = {"title_card": True, "opening": "result"}
+    v.save()
+    film.brand.name = "Other company"
+    film.brand.website = "https://other.test"
+    film.brand.save()
+    slug = film.slug
+    page = anon().get(f"/f/{slug}").content.decode()
+    assert 'og:site_name" content="North"' in page and 'id="cover-play"' in page
+    assert "Other company" not in page and "https://other.test" not in page
+    assert 'id="cover-play"' not in anon().get(f"/f/{slug}?t=5").content.decode()
+    assert "North" in anon().get(f"/f/{slug}/guide").content.decode()
+    assert as_json(anon().get(f"/oembed?url=http://testserver/f/{slug}"))["author_name"] == "North"
+    assert as_json(anon().get(f"/unfurl?url=http://testserver/f/{slug}"))["brand"] == "North"

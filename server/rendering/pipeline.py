@@ -65,19 +65,23 @@ def prepare(version_id: int) -> str:
     for bid in (v.edits or {}).get("unbooth", []):
         booth.pop(bid, None)
     style = {**brand.resolved_style, **(v.style or {}), **(v.edits or {}).get("style", {})}
-    look = brand.resolved_look((take.manifest or {}).get("look"))
+    from .brand_look import film_look
+
+    look = film_look(brand, take.manifest, v.edits)
+    identity = look["identity"]
     spec = {
         "manifest": take.manifest,
         "footage": take.footage.path,
         "edits": v.edits or {},
         "style": style,
         "brand": {
-            "name": brand.name,
+            "name": identity["name"],
+            "identity": identity,
             "colors": look["colors"],
             "fonts": look["fonts"],
             "font_files": _font_files(look),
             "design": look["design"],
-            "logo_path": brand.logo.path if brand.logo else None,
+            "logo_path": brand.logo.path if brand.logo and identity["name"] == brand.name else None,
             "badge": brand.badge,
         },
         "booth": booth,

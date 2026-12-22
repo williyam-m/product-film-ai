@@ -423,8 +423,10 @@ def test_record_brief_and_non_rendering_edit_check(fake, capsys):
                                          "format": "9:16", "outcome": "review designs"}
     capsys.readouterr()
     assert run("films", "edit", "film_abc", "--check", "--style", "progress=off", "--style", "social_format=9:16",
+               "--product-name", "Slate", "--palette", "monochrome", "--trim-end", "b1=0.75",
                "--payoff", "b2", "--headline", "One review", "--json") == 0
     assert json.loads(capsys.readouterr().out) == report
     assert api.calls[-1][2] == {"edits": {"style": {"progress": False, "social_format": "9:16"},
-                                        "payoff": "b2", "headline": "One review"}}
+                                        "beats": {"b1": {"trim_end": 0.75}}, "product_name": "Slate",
+                                        "palette": "monochrome", "payoff": "b2", "headline": "One review"}}
     assert not any(path.endswith("/versions") for _, path, _ in api.calls)

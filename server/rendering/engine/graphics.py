@@ -83,7 +83,7 @@ def progress(image, fraction, boundaries, color, bottom, thickness, margin=0):
     draw = ImageDraw.Draw(image)
     width = image.width - 2 * margin
     edge = margin + round(width * min(1, max(0, fraction)))
-    track = (41, 42, 48)
+    track = (42, 42, 42) if max(color) - min(color) <= 5 else (41, 42, 48)
     tint = readable(color, track, 3)
     draw.rectangle((margin, bottom - thickness, image.width - margin - 1, bottom), fill=track)
     if edge > margin:
@@ -96,14 +96,22 @@ def progress(image, fraction, boundaries, color, bottom, thickness, margin=0):
 class Reveal:
     """Show a real frame from the chosen outcome before the first narrated action."""
 
-    def __init__(self, a: Assets, shot: Image.Image):
+    def __init__(self, a: Assets, shot: Image.Image, framing: dict | None = None):
         w, h = a.out
         self.base = Image.new("RGB", (w, h), a.look.card_bg)
-        self.tint = readable(a.look.primary, a.look.card_bg, 3)
+        self.tint = readable(a.look.button, a.look.card_bg, 3)
         draw = ImageDraw.Draw(self.base)
-        draw.ellipse((w * 0.49, -h * 0.25, w * 1.32, h * 1.25),
-                     fill=mix(a.look.card_bg, a.look.primary, 0.16))
-        # Keep the entire outcome in frame, even when its focus is near an edge.
+        if not a.look.monochrome:
+            draw.ellipse((w * 0.49, -h * 0.25, w * 1.32, h * 1.25),
+                         fill=mix(a.look.card_bg, a.look.primary, 0.16))
+        if framing:
+            # The editor selected the actual proof. Preserve it with some surrounding context.
+            sw, sh = shot.size
+            cx, cy = (framing["x"] + framing["w"] / 2) * sw, (framing["y"] + framing["h"] / 2) * sh
+            width = min(sw, max(sw * 0.36, framing["w"] * sw * 1.10))
+            height = min(sh, max(width * 0.59, framing["h"] * sh * 1.18))
+            x, y = min(sw - width, max(0, cx - width / 2)), min(sh - height, max(0, cy - height / 2))
+            shot = shot.crop((round(x), round(y), round(x + width), round(y + height)))
         scale = min(w * 0.51 / shot.width, h * 0.76 / shot.height)
         size = max(1, round(shot.width * scale)), max(1, round(shot.height * scale))
         self.shot = shot.resize(size, Image.Resampling.LANCZOS)
@@ -114,8 +122,8 @@ class Reveal:
         shadow = Image.new("L", self.base.size, 0)
         shadow.paste(self.mask, (self.x, self.y + round(18 * a.u)))
         self.base.paste((0, 0, 0), (0, 0, w, h), shadow.filter(ImageFilter.GaussianBlur(30 * a.u)).point(lambda v: v // 4))
-        typeset(self.base, a.kicker or a.app_name, "sans-bold", 32 * a.u,
-                (w * 0.055, h * 0.13, w * 0.35, h * 0.08), 1, readable(a.look.primary, a.look.card_bg))
+        typeset(self.base, a.app_name or a.kicker, "sans-bold", 32 * a.u,
+                (w * 0.055, h * 0.13, w * 0.35, h * 0.08), 1, readable(a.look.button, a.look.card_bg))
         typeset(self.base, a.title, "serif-semibold", 90 * a.u,
                 (w * 0.055, h * 0.25, w * 0.36, h * 0.46), 5, a.look.card_text)
         if a.subtitle:
@@ -151,12 +159,12 @@ class Social:
         self.mask = Image.new("L", self.screen, 0)
         ImageDraw.Draw(self.mask).rounded_rectangle((0, 0, 1023, 575), radius=20, fill=255)
         draw = ImageDraw.Draw(self.base)
-        tint = mix(look.card_bg, look.primary, 0.2)
+        tint = mix(look.card_bg, look.button, 0.2)
         draw.rounded_rectangle((15, self.y - 13, 1065, self.y + 589), radius=32, fill=tint)
         start = 168 if portrait else 24 if square else 66
-        label = assets.kicker or assets.app_name
-        draw.rounded_rectangle((72, start + 10, 95, start + 33), radius=6, fill=look.primary)
-        typeset(self.base, label, "sans-bold", 29, (116, start, 830, 44), 1, readable(look.primary, look.card_bg))
+        label = assets.app_name or assets.kicker
+        draw.rounded_rectangle((72, start + 10, 95, start + 33), radius=6, fill=look.button)
+        typeset(self.base, label, "sans-bold", 29, (116, start, 830, 44), 1, readable(look.button, look.card_bg))
         typeset(self.base, assets.title, "serif-semibold", 86 if portrait else 67,
                 (68, start + 48, 925, self.y - 85 - start), 3 if portrait else 2, look.card_text)
         self.caption_top = 1290 if portrait else self.y + 615
@@ -169,8 +177,8 @@ class Social:
         self.cta_y = self.caption_top + self.caption_height + (30 if portrait else 10)
         if assets.cta_label and look.style.get("end_card", True):
             self.cta = Image.new("RGBA", (936, 68))
-            ImageDraw.Draw(self.cta).rounded_rectangle((0, 0, 935, 67), radius=look.corner(1, 68), fill=look.primary)
-            typeset(self.cta, assets.cta_label, "sans-bold", 32, (26, 6, 884, 56), 1, on_color(look.primary), center=True)
+            ImageDraw.Draw(self.cta).rounded_rectangle((0, 0, 935, 67), radius=look.corner(1, 68), fill=look.button)
+            typeset(self.cta, assets.cta_label, "sans-bold", 32, (26, 6, 884, 56), 1, on_color(look.button), center=True)
         self.caption_cache = {}
 
     def _detail(self, image, t, source, seg, beat, layout):
@@ -178,6 +186,9 @@ class Social:
         local = t - seg.out_start
         active = next((s for s in beat.steps if s.box and s.t_start - 0.12 <= local <= s.t_end), None)
         box = active.box if active else beat.focus if all(local >= s.t_end for s in beat.steps) else None
+        if seg.framing:
+            # The main view is already a close-up. Use the lower panel for the chapter.
+            box = None
         # Never crop the only view of a workflow. Unfocused moments get a chapter marker.
         width, height = self.detail_mask.size
         if (box and seg.zoom != "off" and self.look.style.get("zoom") != "off" and
@@ -194,9 +205,9 @@ class Social:
         else:
             if beat.id not in self.chapters:
                 number = self.clip["beats"].index(beat.id) + 1
-                tile = Image.new("RGB", (width, height), mix(self.look.card_bg, self.look.primary, 0.14))
+                tile = Image.new("RGB", (width, height), mix(self.look.card_bg, self.look.button, 0.14))
                 label = f"{number:02d}  /  {len(self.clip['beats']):02d}"
-                typeset(tile, label, "mono-bold", 40, (32, 0, 210, height), 1, readable(self.look.primary, tile.getpixel((0, 0))))
+                typeset(tile, label, "mono-bold", 40, (32, 0, 210, height), 1, readable(self.look.button, tile.getpixel((0, 0))))
                 typeset(tile, seg.chapter or seg.callout or "", "sans-semibold", 44, (274, 0, 630, height), 2, self.look.card_text)
                 self.chapters[beat.id] = tile
             tile = self.chapters[beat.id]
@@ -216,7 +227,7 @@ class Social:
             if cue:
                 if cue.text not in self.caption_cache:
                     layer = Image.new("RGB", (936, self.caption_height), self.look.card_bg)
-                    typeset(layer, cue.text, "sans-semibold", 52, (0, 0, layer.width, layer.height), 3,
+                    typeset(layer, cue.text, "sans-semibold", 66 if self.portrait else 52, (0, 0, layer.width, layer.height), 3,
                             self.look.card_text, center=True)
                     self.caption_cache[cue.text] = layer
                 offset = round(12 * max(0, 1 - (t - cue.start) / 0.15) ** 2)

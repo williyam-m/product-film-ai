@@ -93,3 +93,23 @@ def brief_prompt(brief: dict) -> str:
         "Close with one useful action. Use only confirmed links, offers and evidence. Never invent testimonials or metrics.",
     ])
     return "\n\n" + "\n".join(lines)
+
+
+def product_name(manifest: dict, fallback: str = "") -> str:
+    """Use an explicit name first. A kicker alone can be a feature or release label."""
+    name = (manifest.get("app_name") or "").strip()
+    if name:
+        return name
+    kicker = (manifest.get("kicker") or "").strip()
+    host = (manifest.get("display_host") or "").split("/")[0].split(":")[0]
+
+    def key(value):
+        return "".join(c for c in value.casefold() if c.isalnum())
+
+    # An old web recording may identify the product only in its display host and kicker.
+    label = key(kicker)
+    if len(label) >= 3 and label not in {"app", "www", "demo", "localhost"} and any(
+        label == key(part) for part in host.split(".")[:-1]
+    ):
+        return kicker
+    return fallback

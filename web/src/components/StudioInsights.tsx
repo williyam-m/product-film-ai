@@ -85,6 +85,8 @@ function CompareCuts({ live, cut }: { live: Version; cut: Version }) {
     if (a !== b) changes.push([label, String(a ?? "–"), String(b ?? "–")]);
   };
   compare("Title", live.title, cut.title);
+  compare("Product", live.timeline?.identity?.name, cut.timeline?.identity?.name);
+  compare("Palette", live.timeline?.identity?.primary, cut.timeline?.identity?.primary);
   compare("Headline", live.edits.headline, cut.edits.headline);
   compare("Payoff", before.find(s => s.payoff)?.beat_id, after.find(s => s.payoff)?.beat_id);
   compare("Duration", fmtTime(live.duration), fmtTime(cut.duration));
@@ -101,6 +103,14 @@ function CompareCuts({ live, cut }: { live: Version; cut: Version }) {
       compare(`Line ${id}`, a?.say, b?.say);
       if (a?.say !== a?.caption || b?.say !== b?.caption) compare(`Caption ${id}`, a?.caption, b?.caption);
       compare(`Chapter ${id}`, a?.chapter, b?.chapter);
+      if (id) {
+        const focus = (v: Version) => {
+          const box = v.edits.beats?.[id]?.framing;
+          return box ? [box.x, box.y, box.w, box.h].map(n => Math.round(n * 100) + "%").join(", ") : "Automatic";
+        };
+        compare(`Focus ${id}`, focus(live), focus(cut));
+        compare(`Trim ${id} (s)`, live.edits.beats?.[id]?.trim_end ?? 0, cut.edits.beats?.[id]?.trim_end ?? 0);
+      }
     }
   }
   return <section className="stack comparison">

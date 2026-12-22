@@ -45,6 +45,7 @@ class Segment:
     chapter: str | None = None
     callout: str | None = None
     zoom: str = "auto"
+    framing: dict | None = None
     highlight: bool = False
     payoff: bool = False
     url_path: str | None = None
@@ -232,7 +233,7 @@ def plan(
         voice = voice_durations.get(beat.id)
         if voice is None:
             voice = speech_seconds(say)
-        footage = beat.footage_duration
+        footage = beat.footage_duration - e.get("trim_end", 0)
         dur = max(footage, lead + voice + tail, minimum)
         if "chapter" in e:
             chapter = e.get("chapter") or None
@@ -244,14 +245,15 @@ def plan(
             out_end=t + dur,
             beat_id=beat.id,
             footage_start=beat.footage_start,
-            footage_end=beat.footage_end,
+            footage_end=beat.footage_end - e.get("trim_end", 0),
+            framing=e.get("framing") if e.get("zoom") != "off" else None,
             voice_start=t + lead,
             voice_duration=voice,
             say=say,
             caption=caption,
             chapter=chapter,
             callout=e.get("callout", beat.callout),
-            zoom=e.get("zoom") or ("off" if style.get("zoom") == "off" else "auto"),
+            zoom=e.get("zoom") or ("auto" if e.get("framing") else style.get("zoom", "auto")),
             highlight=bool(e.get("highlight", beat.id == chosen)),
             payoff=beat.id == chosen,
             url_path=beat.url_path,
@@ -274,8 +276,9 @@ def plan(
     if not tl.beats():
         raise ValueError("Every beat is hidden; show at least one.")
     if style.get("end_card", True):
-        tl.segments.append(Segment(kind="end", out_start=t, out_end=t + END_SECONDS))
-        t += END_SECONDS
+        closing = 2.4 if style.get("pace") == "brisk" else END_SECONDS
+        tl.segments.append(Segment(kind="end", out_start=t, out_end=t + closing))
+        t += closing
     tl.duration = t
     return tl
 

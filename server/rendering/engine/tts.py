@@ -70,15 +70,17 @@ async def _edge(text: str, voice: str, out: Path) -> None:
     import edge_tts
 
     last: Exception | None = None
-    for _ in range(4):
+    for attempt in range(3):
         try:
             com = edge_tts.Communicate(text, voice, rate="+4%")
-            await com.save(str(out))
+            # Bound the entire transfer, including stalls after a successful connection.
+            await asyncio.wait_for(com.save(str(out)), timeout=15)
             if out.exists() and out.stat().st_size > 1000:
                 return
         except Exception as exc:  # NoAudioReceived and network hiccups are retried
             last = exc
-        await asyncio.sleep(0.8)
+        if attempt < 2:
+            await asyncio.sleep(0.8)
     raise TTSError(f"edge-tts failed: {last}")
 
 
@@ -154,8 +156,8 @@ class Narrator:
             except (TTSError, MediaError, OSError) as exc:
                 errors.append(f"{engine}: {exc}")
                 log.warning("TTS engine %s failed: %s", engine, exc)
-                if engine != "edge":
-                    self._dead.add(engine)
+                # Once retries are exhausted, stop paying the outage cost per line.
+                self._dead.add(engine)
             finally:
                 temp.cleanup()
         raise TTSError("No voice engine worked: " + "; ".join(errors))

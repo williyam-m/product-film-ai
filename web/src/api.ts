@@ -104,7 +104,7 @@ export interface Version {
   edits: Edits;
   style: Partial<FilmStyle>;
   duration: number;
-  timeline: { social?: SocialCut; voices?: Record<string, string>; tour?: { step: number; x: number; y: number; frame: number }[]; duration?: number; segments?: Segment[]; chapters?: { start: number; end: number; title: string }[] };
+  timeline: { identity?: ProductIdentity; social?: SocialCut; voices?: Record<string, string>; tour?: { step: number; x: number; y: number; frame: number }[]; duration?: number; segments?: Segment[]; chapters?: { start: number; end: number; title: string }[] };
   awaiting_publish: boolean;
   video_url: string | null;
   poster_url: string | null;
@@ -115,9 +115,11 @@ export interface Version {
   created_at: string;
 }
 
-export interface BeatEdit { say?: string; caption?: string; hidden?: boolean; callout?: string; zoom?: "auto" | "off"; highlight?: boolean; chapter?: string }
+export interface FocusBox { x: number; y: number; w: number; h: number }
+export interface ProductIdentity { name: string; primary: string; monochrome: boolean }
+export interface BeatEdit { framing?: FocusBox | null; trim_end?: number; say?: string; caption?: string; hidden?: boolean; callout?: string; zoom?: "auto" | "off"; highlight?: boolean; chapter?: string }
 export interface Action { label: string; url: string }
-export interface Edits { headline?: string; payoff?: string | null; cta?: Action | null; title?: string; kicker?: string; subtitle?: string; beats?: Record<string, BeatEdit>; style?: Partial<FilmStyle>; unbooth?: string[] }
+export interface Edits { product_name?: string; palette?: "auto" | "monochrome" | "brand"; headline?: string; payoff?: string | null; cta?: Action | null; title?: string; kicker?: string; subtitle?: string; beats?: Record<string, BeatEdit>; style?: Partial<FilmStyle>; unbooth?: string[] }
 
 export interface TakeBeat {
   id: string;
@@ -128,6 +130,7 @@ export interface TakeBeat {
   callout: string | null;
   footage_start: number;
   footage_end: number;
+  max_trim?: number;
   steps: { action: string; intent: string | null }[];
 }
 
@@ -157,7 +160,7 @@ export interface Feature { id: string; title: string; description: string; route
 export interface Film extends FilmSummary {
   published_version: Version | null;
   latest_version: Version | null;
-  latest_take: { title: string; kicker?: string; subtitle?: string; kind: string; cta?: Action | null; id: number; number: number; footage_seconds: number; beats: TakeBeat[]; created_at: string; token_kind: string } | null;
+  latest_take: { footage_url?: string | null; product_name?: string; title: string; kicker?: string; subtitle?: string; kind: string; cta?: Action | null; id: number; number: number; footage_seconds: number; beats: TakeBeat[]; created_at: string; token_kind: string } | null;
   features: Feature[];
   docs_sections: { id: string; heading: string; page_url: string }[];
   watch_paths: string[];
