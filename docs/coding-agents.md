@@ -67,7 +67,10 @@ Record a film of the new CSV export, 30 seconds, ending on the downloaded file.
 **Translate a film.** Open **Languages** in Studio and copy the translation prompt. Your
 connected agent needs a personal editor or owner session, or local mode. It reads the visible
 script with `film_translation`, preserves the step IDs and saves a draft with
-`film_save_translation`. Review and [publish the language in Studio](publishing.md#add-a-language).
+`film_save_translation`. To include a private voice preview, give that tool a `voice` ID
+from `film_translation.voices`. Use `seconds` to budget the lines. Check the returned language
+again for `dub.status` and any steps with a null speed. Review and
+[publish the language in Studio](publishing.md#add-a-language).
 The server does not call a translation service.
 
 **With a prompt from the web app.** **Record a film** (on Films and Features), **Record** and

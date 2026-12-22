@@ -439,12 +439,16 @@ def build_audio(work: Path) -> Path:
         p = work / "voices" / f"{seg.beat_id}.f32"
         if p.exists():
             clips.append((seg.voice_start, np.fromfile(p, dtype=np.float32)))
+    return soundtrack(work, style, tl, clips, mp.clicks, mp.keys)
+
+
+def soundtrack(work, style, tl, clips, clicks, keys):
     music = style.get("music") or "calm"
     mixed = audio_mod.mix(
         tl.duration,
         clips,
-        [c[0] for c in mp.clicks],
-        mp.keys,
+        [c[0] for c in clicks],
+        keys,
         music_style=music,
         music_volume=float(style.get("music_volume", 0.16)),
         click_sounds=bool(style.get("click_sounds", True)),

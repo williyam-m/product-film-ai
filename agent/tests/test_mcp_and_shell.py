@@ -120,3 +120,23 @@ async def test_film_impact_is_read_only(monkeypatch):
     assert ok and json.loads(text)["lost_languages"] == ["es"] and calls == ["versions/23/impact"]
     ok, _, _ = await mcp_server.call("film_impact", {"versionId": -1})
     assert not ok and len(calls) == 1
+
+
+async def test_agent_can_only_request_a_private_dub(monkeypatch):
+    calls = []
+
+    def post(path, data):
+        calls.append((path, data))
+        return {"film": "film_abc", "number": 1, "revision": 5}
+
+    monkeypatch.setattr(mcp_server.box.api, "post", post)
+    args = {"versionId": 10, "language": "es", "revision": 4, "title": "Hola", "lines": {"b1": "Hola"}, "chapters": {}}
+    ok, text, _ = await mcp_server.call("film_save_translation", {**args, "voice": "say:Mónica"})
+    assert ok and "private dub" in text
+    path, body = calls[-1]
+    assert path == "versions/10/languages/es" and body == {
+        "revision": 4, "action": "dub", "voice": "say:Mónica",
+        "content": {"title": "Hola", "lines": {"b1": "Hola"}, "chapters": {}},
+    }
+    ok, _, _ = await mcp_server.call("film_save_translation", args)
+    assert ok and calls[-1][1]["action"] == "save" and "voice" not in calls[-1][1]

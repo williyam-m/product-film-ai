@@ -96,11 +96,13 @@
     <div class="layout{% if not lines %} solo{% endif %}">
       <section aria-label="Watch film">
         {% include "films/_player.html" %}
+        {% if missing_dub %}<p role="status">The translated voice is unavailable. Playing the original audio with subtitles.</p>{% endif %}
         {% if lines %}
         <div class="bar">
           {% if slides %}<a class="try" href="/f/{{ film.slug }}?tour=1{% if code %}&amp;lang={{ code }}{% endif %}">Try interactive tour →</a>{% endif %}
           <button id="prev" aria-label="Previous step">← Prev</button><span id="position"></span>
           <button id="next" aria-label="Next step">Next →</button>
+          {% if has_dub %}<label><input id="original-audio" type="checkbox"{% if not dubbed %} checked{% endif %}> Original audio</label>{% endif %}
           <label><input id="guided" type="checkbox"> Pause after each step</label>
         </div>
         {% endif %}
@@ -113,7 +115,7 @@
         <div class="meta">
           <time>{{ length }}</time>
           <button id="copy">Copy link at time</button>
-          <a href="{{ video_url }}?download=1">MP4</a>
+          <a href="{{ video_url }}?download=1">{% if dubbed %}MP4 · {{ code }}{% else %}MP4{% endif %}</a>
           {% if version.social_clip and version.timeline.social.format == "9:16" and not code %}<a href="/f/{{ film.slug }}/social.mp4">Vertical clip</a>{% endif %}
           {% if captions_url or code %}<a href="/f/{{ film.slug }}/captions.vtt?download=1{% if code %}&amp;lang={{ code }}{% endif %}" download>Captions</a>{% endif %}
           <a href="/f/{{ film.slug }}/captions.srt{% if code %}?lang={{ code }}{% endif %}" download>SRT</a>

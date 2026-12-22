@@ -21,7 +21,7 @@ from rest_framework.response import Response
 from accounts.services import brand_for, brands_for, require_publisher
 from pfa.secrets import SecretScanner
 
-from . import guides, languages
+from . import dubs, guides, languages
 from .models import Film, LanguageTrack, LearningPath, Version
 from .views import _deny_capture, _int
 
@@ -126,11 +126,14 @@ def release(path, code, *, draft=False, for_export=False):
     films = _available(path.brand_id, ids).select_related("published_version").only(
         "public_id", "slug", "brand_id", "visibility", "title", "stale", "published_version__video", *extra
     ).in_bulk(field_name="public_id")
-    translated = {}
+    translated, audio = {}, {}
     if code:
-        translated = dict(LanguageTrack.objects.filter(
+        for version_id, content, dub_id in LanguageTrack.objects.filter(
             version_id__in=[f.published_version_id for f in films.values()], code=code, published__isnull=False
-        ).values_list("version_id", "published"))
+        ).values_list("version_id", "published", "published_dub"):
+            translated[version_id] = content
+            if dub_id:
+                audio[version_id] = dub_id
     total = 0
     for key in ids:
         film = films.get(key)
@@ -144,8 +147,12 @@ def release(path, code, *, draft=False, for_export=False):
             if code and film.published_version_id not in translated:
                 row["issues"].append("translation_missing")
             video = film.published_version.video
+            name = video.name
+            if dub_id := audio.get(film.published_version_id):
+                row["dub"] = dub_id
+                name = dubs.filename(film, film.published_version_id, dub_id)
             try:
-                size = video.size if video else 0
+                size = video.storage.size(name) if name else 0
                 if not size:
                     row["issues"].append("video_missing")
                 else:

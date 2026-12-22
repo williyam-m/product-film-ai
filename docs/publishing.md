@@ -72,8 +72,8 @@ changing the live link, select that version in Studio and download **Guide ZIP**
    You can also publish a translation on a ready draft so it appears when the film goes live.
 
 The language selector changes the title, subtitles, transcript, chapter headings, guide and tour
-text. Narration, the original video pixels, the product screens and player controls stay as recorded
-or configured. For a video with switchable subtitles only, turn off burned-in captions before
+text. A published dub also switches the narration. The original video pixels, the product screens
+and player controls stay as recorded or configured. Turn off burned-in captions before
 rendering. To start in Spanish, use `?lang=es` or combine it with other options, for example
 `/embed/k3v9q2xd?tour=1&lang=es`.
 
@@ -85,6 +85,38 @@ Publishing a previous cut also brings back its published translations.
 Saving new edits leaves published text in place. **Restore published text** replaces the saved
 draft with the current public copy. **Unpublish translation** removes it from the viewer and
 keeps the saved draft available to the team.
+
+## Dub a film
+
+![Studio playing the released Spanish voice over the Acme invoice workflow](screens/dubbing.jpg)
+
+1. In **Studio → Languages**, complete the translated title, chapters and steps. A step's text
+   supplies both the subtitle and the spoken line. Keep the names of controls easy to recognize.
+2. Pick a **Local voice** and choose **Render dub**. Studio saves the text and prepares a private
+   MP4. The published film keeps playing its existing audio. You can leave the tab and return.
+3. If a line runs long, use **Go to step**, shorten the sentence and **Render new dub**.
+   Studio shows the original speech length, the shot length and any speed adjustment.
+   Speech can use spare time in the shot, then speed up by at most 25% with pitch preserved.
+   A line that still overruns the shot blocks the preview. No words are clipped to fit.
+4. Select **Play dub**. Seek to a step and switch to **Use original audio** to compare at the
+   same moment. Check pronunciation, especially commands, numbers and names. Download **Dubbed MP4**
+   to review the file. It includes the new soundtrack and the original picture. The titles,
+   any burned-in captions, camera footage and social clip keep their original appearance.
+5. Choose **Publish with voice** to release the text and audio together. The language link,
+   embeds, online lessons and newly exported courses use that voice. **Original audio** on the
+   share page keeps translated captions while playing the original soundtrack. The equivalent
+   embed parameter is `?lang=es&audio=original`.
+
+A changed line requires a fresh dub or **Publish with original audio**. A title-only correction
+can keep the voice. **Unpublish translation** withdraws both text and voice from the public
+player. Each language belongs to one cut. Check **Review audio** when replacing a cut to see
+whether a translated voice will be lost. Downloads already on other machines remain playable.
+
+Dubbing runs locally on the server using macOS system voices or eSpeak NG, which the Docker
+image includes. The available languages and regional voices depend on that installation.
+If a voice is missing you can still publish text. For a clean multilingual master choose
+**Sidecar only** before rendering. The dub reuses every frame, including any original labels.
+The voice setting for the original film is independent and may use an online service.
 
 ## Take a copy with you
 
@@ -117,7 +149,7 @@ are separate. Offline copies send no events.
 ## Upgrade an existing installation
 
 Follow the [upgrade instructions](self-hosting.md) and apply Django migrations through
-`films.0005_guides_and_languages`. Keep the server and render workers on the same revision.
+`films.0008_reviewed_dubs`. Keep the server and render workers on the same revision.
 Existing cuts can show text guides. Render a new cut from the same take for step images and,
 when interaction coordinates are available, a tour. A new recording is only needed if the
 take lacks the required actions or the workflow has changed.

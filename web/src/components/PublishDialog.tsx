@@ -20,6 +20,9 @@ interface Impact {
   docs_sections: number;
   open_threads: number;
   lost_languages: string[];
+  dubbed: string[];
+  lost_dubs: string[];
+  missing_dubs: string[];
   added_languages: string[];
   languages: string[];
 }
@@ -41,7 +44,12 @@ function ImpactSummary({ data, inspect }: { data: Impact; inspect: (tab: "langua
         </> : <strong>Unpublished</strong>}
       </div>)}
     </div>
-    {!data.video_available && <div className="notice err" role="alert">This video is missing or unreadable. Restore it before publishing.</div>}
+    {!!data.missing_dubs?.length && <div className="notice err" role="alert">
+      Missing audio for {names(data.missing_dubs)}. Render a new dub or publish these translations with original audio.
+      <button type="button" className="btn small" onClick={() => inspect("languages")}>Repair audio</button>
+    </div>}
+    {!data.video_available && !data.missing_dubs?.length &&
+      <div className="notice err" role="alert">This video is missing or unreadable. Restore it before publishing.</div>}
     <section>
       <h3><ListVideo size={17} /> Where this cut will appear</h3>
       <p>{data.visibility === "private" ? "Only workspace members can view this private film." :
@@ -59,6 +67,11 @@ function ImpactSummary({ data, inspect }: { data: Impact; inspect: (tab: "langua
     <section>
       <h3><Globe2 size={17} /> Languages</h3>
       <p>{data.languages.length ? "Original plus " + names(data.languages) : "Original language only"}</p>
+      {!!data.dubbed?.length && <p>Dubbed audio · {names(data.dubbed)}</p>}
+      {!!data.lost_dubs?.length && <div className="notice">
+        <strong>{names(data.lost_dubs)}</strong> will switch back to the original audio.
+        <button type="button" className="btn small" onClick={() => inspect("languages")}>Review audio</button>
+      </div>}
       {loss > 0 && <div className="notice">
         <strong>{names(data.lost_languages)}</strong> {loss === 1 ? "is" : "are"} missing on this cut.
         Viewers using these translations will see the original text.

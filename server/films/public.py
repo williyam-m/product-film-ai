@@ -15,7 +15,7 @@ from html import escape
 from urllib.parse import urlparse
 
 from django.conf import settings
-from django.db.models import F
+from django.db.models import Case, F, When
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotModified, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.http import http_date
@@ -25,7 +25,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import Membership
 
-from . import guides, languages
+from . import dubs, guides, languages
 from .models import Film, LearningPath, Version, ViewEvent
 
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -100,13 +100,19 @@ def _start_seconds(film: Film, request) -> float:
 def _language(request, version):
     if version is None:
         return [], "", None
-    available = [
-        {"code": code, "label": languages.LANGUAGES[code]}
-        for code in version.languages.filter(published__isnull=False).order_by("code").values_list("code", flat=True)
-        if code in languages.LANGUAGES
-    ]
     code = request.GET.get("lang", "")
-    content = languages.released(version, code)
+    if code not in languages.LANGUAGES:
+        code = ""
+    available, content = [], None
+    # Keep text and voice selection in one snapshot without fetching every translated script.
+    selected = Case(When(code=code, then=F("published")))
+    for key, dub_id, text in version.languages.filter(published__isnull=False).order_by("code").values_list(
+        "code", "published_dub", selected,
+    ):
+        if key in languages.LANGUAGES:
+            available.append({"code": key, "label": languages.LANGUAGES[key], "dub": dub_id})
+            if key == code:
+                content = text
     # Old language links still open the original film after a new cut replaces it.
     return available, code if content else "", content
 
@@ -115,6 +121,9 @@ def _context(film: Film, embed: bool, request) -> dict:
     v = film.published_version
     start_f = _start_seconds(film, request)
     available, code, content = _language(request, v)
+    dub_id = next((lang["dub"] for lang in available if lang["code"] == code), "")
+    missing = bool(dub_id and not dubs.available(film, v, dub_id))
+    dubbed = bool(dub_id and not missing and request.GET.get("audio") != "original")
     steps = languages.lines(v, content) if v else []
     chapters = (v.timeline or {}).get("chapters", []) if v else []
     if content:
@@ -153,7 +162,8 @@ def _context(film: Film, embed: bool, request) -> dict:
         "color": color,
         "public_url": settings.PFA_PUBLIC_URL,
         "web_url": settings.PFA_WEB_URL,
-        "video_url": f"/f/{film.slug}/film.mp4" if v else None,
+        "video_url": (f"/f/{film.slug}/dub/{code}/{dub_id}.mp4" if dubbed else f"/f/{film.slug}/film.mp4") if v else None,
+        "dubbed": dubbed, "has_dub": bool(dub_id and not missing), "missing_dub": missing,
         "poster_url": f"/f/{film.slug}/poster.jpg",
         "captions_url": f"/f/{film.slug}/captions.vtt" if v and v.captions else None,
         "chapters_url": f"/f/{film.slug}/chapters.vtt" if v and v.chapters else None,
@@ -439,6 +449,25 @@ def social_subtitles(request, version: Version, *, srt: bool, public=False):
 
 
 @require_GET
+def dub_asset(request, slug: str, code: str, dub_id: str):
+    try:
+        film = _film(request, slug, asset="video")
+    except PrivateFilm:
+        raise Http404() from None
+    v = film.published_version
+    if not v or code not in languages.LANGUAGES or not re.fullmatch("[a-f0-9]{32}", dub_id):
+        raise Http404()
+    if not v.languages.filter(code=code, published__isnull=False, published_dub=dub_id).exists():
+        raise Http404()
+    response = _serve(request, v.video.storage.path(dubs.filename(film, v.pk, dub_id)), "video/mp4")
+    if film.visibility != Film.PRIVATE:
+        response["Access-Control-Allow-Origin"] = "*"
+    if request.GET.get("download"):
+        response["Content-Disposition"] = f'attachment; filename="{film.slug}-{code}.mp4"'
+    return response
+
+
+@require_GET
 def film_asset(request, slug: str, name: str):
     field = {"film.mp4": "video", "captions.vtt": "captions", "chapters.vtt": "chapters", "social.mp4": "social_clip",
              "preview.gif": "preview_gif", "poster.jpg": "poster"}.get(name)
@@ -518,6 +547,8 @@ def media(request, path: str):
     if not full.startswith(root + os.sep):
         raise Http404()
     rel = os.path.relpath(full, root).replace(os.sep, "/")
+    if "/dubs/" in rel.casefold():
+        raise Http404()  # Dub media requires a current language track and its workspace permissions.
     m = re.match(r"films/(film_[a-z0-9]+)/", rel)
     if m:
         film = Film.objects.filter(public_id=m.group(1)).select_related("brand").first()

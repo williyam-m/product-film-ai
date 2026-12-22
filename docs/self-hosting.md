@@ -74,7 +74,7 @@ colours and fonts from the website.
 |---|---|
 | `server` | The API, the web app, share pages and embeds (gunicorn on port 8010). Also hands out the `pfa` agent: `/install.sh` installs the wheel this image was built with, from `/dist/`. |
 | `render-worker` | The Temporal worker that renders films: voices the lines, plans camera and cursor, renders video chunks in parallel, mixes the soundtrack, publishes. |
-| `celery` | Short background jobs on RabbitMQ: reading a brand's website, crawling docs, webhooks. |
+| `celery` | Background jobs on RabbitMQ for local dubs, website reading, docs crawling and webhooks. |
 | `beat` | Celery's scheduler: sends scheduled posts every minute, reads connected docs again every day, expires stale requests and runner jobs, empties the trash after 30 days. |
 | `migrate` | Applies database migrations, then exits. Every other product-film-ai service waits for it. |
 | `db` | Postgres 16: accounts, films, versions, comments, posts. |
@@ -267,3 +267,18 @@ they run the install line.
 | CSRF errors after signing in | Behind a proxy, set `DJANGO_BEHIND_PROXY=true` and send `X-Forwarded-Proto`. |
 | A brand's website or docs cannot be read | The server refuses private addresses by default: `PFA_ALLOW_PRIVATE_FETCH=true` for an internal site. |
 | An agent cannot install the tools | It needs Python 3.11+ and ffmpeg; `pfa doctor` on that machine says what is missing. |
+
+
+## Local translated voices
+
+The API lists installed voices and the Celery worker runs the voice and FFmpeg commands.
+Install the same voices on both and share the data volume. The Docker image contains
+eSpeak NG. Standalone macOS installs can use system voices. Restart the API and workers
+after changing voices. Dubbing does not call the online Edge service. `PFA_TTS` still
+controls the original film. A language without a matching voice remains available for text.
+
+Each language can retain one released MP4 and one newer preview per cut, in addition to
+cached speech and temporary mixing files. Budget approximately one master-sized file per
+retained dub and monitor the data volume. If a job is interrupted, check the Celery log,
+then use **Cancel dub** and render again. Previously released audio stays available.
+Follow the [voice release guide](publishing.md#dub-a-film) to check the result.

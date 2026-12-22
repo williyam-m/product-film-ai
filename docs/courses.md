@@ -28,8 +28,9 @@ that you can redistribute the recorded interface, audio and screenshots to the i
 The course includes the published sequence, videos, searchable text, captions, illustrated
 guides and any available screenshot tours. Each numbered folder under `lessons/` also
 contains Markdown, a plain transcript and SRT and VTT subtitles. A language selection
-changes the available lesson text. Audio, screenshots and the path introduction stay
-as recorded or written. Unsaved changes, draft versions and workspace comments stay behind.
+changes the available lesson text and selects the released dub for each lesson that has one.
+A translation without a voice keeps the original soundtrack. A missing released audio file
+blocks export. Screenshots and the path introduction stay as recorded or written. Unsaved changes, draft versions and workspace comments stay behind.
 
 The player works without a product-film-ai login or network connection. It sends no
 analytics to the originating server. The local player saves positions and completed lessons
@@ -79,7 +80,7 @@ release unchanged. After a mismatch, review the differences and export a fresh p
 replace the one distributed to learners.
 
 The ID represents published metadata including the path, brand name, cut IDs, video sizes
-and selected translations. It assumes that rendered cuts are immutable. It cannot authenticate
+and selected translations including their published voice IDs. It assumes that rendered cuts are immutable. It cannot authenticate
 a ZIP, detect changes to same-sized media in storage, verify playback or detect a newer
 player template. Re-export to pick up player improvements.
 

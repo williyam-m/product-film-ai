@@ -20,7 +20,7 @@ from rest_framework.throttling import UserRateThrottle
 
 from accounts.services import brands_for, require_publisher
 
-from . import guides, languages, paths
+from . import dubs, guides, languages, paths
 from .models import LearningPath
 
 
@@ -85,7 +85,8 @@ def _build(stream, path, report, films, translated):
             # MP4 is already compressed. Copy it in chunks and verify its length before sending anything.
             entry = ZipInfo(folder + "film.mp4")
             entry.file_size = lesson["video_bytes"]
-            with version.video.storage.open(version.video.name, "rb") as source, bundle.open(entry, "w") as target:
+            name = dubs.filename(film, version.pk, lesson["dub"]) if lesson.get("dub") else version.video.name
+            with version.video.storage.open(name, "rb") as source, bundle.open(entry, "w") as target:
                 copyfileobj(source, target, 256 * 1024)
             if entry.file_size != lesson["video_bytes"]:
                 raise OSError("Video changed during export")

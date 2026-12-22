@@ -718,6 +718,9 @@ def cmd_films_impact(ctx: Ctx, a) -> int:
               ("Video", "Available" if data["video_available"] else "Missing or unreadable"),
               ("Languages lost", ", ".join(data["lost_languages"]) or "None"),
               ("Languages added", ", ".join(data["added_languages"]) or "None"),
+              ("Dubbed audio", ", ".join(data.get("dubbed", [])) or "None"),
+              ("Voices lost", ", ".join(data.get("lost_dubs", [])) or "None"),
+              ("Missing dub files", ", ".join(data.get("missing_dubs", [])) or "None"),
               ("Tour", "Available" if cut["tour"] else "Unavailable"),
               ("Viewer button", f"{action['label']} → {action['url']}" if action else "None"),
               ("Open threads", data["open_threads"]), ("Docs sections", data["docs_sections"]),
@@ -872,17 +875,26 @@ def cmd_films_download(ctx: Ctx, a) -> int:
         v = ctx.api.get(f"versions/{vid}")
     else:
         v = _shown_version(f) or {}
-    if a.what in ("guide", "social-srt", "social-vtt"):
+    if a.lang and not re.fullmatch(r"[a-z]{2}(-[a-zA-Z]{2,4})?", a.lang):
+        raise CliError("Choose a language code such as es or pt-BR.")
+    if a.what == "video" and a.lang:
+        if v.get("status") != "ready":
+            raise CliError("Choose a ready version with a published voice.")
+        endpoint = f"versions/{v['id']}/languages/{a.lang}"
+        dub_id = ctx.api.get(endpoint).get("published_dub")
+        if not isinstance(dub_id, str) or not re.fullmatch(r"[a-f0-9]{32}", dub_id):
+            raise CliError("This version has no published dub for that language. Review and publish a voice in Studio.")
+        url = f"/api/v1/{endpoint}/{dub_id}.mp4?released=1"
+        ext = f"{a.lang}.v{v['number']}.mp4"
+    elif a.what in ("guide", "social-srt", "social-vtt"):
         asset = "guide.zip" if a.what == "guide" else a.what.replace("-", ".")
         url = _q(f"/api/v1/versions/{v['id']}/{asset}", lang=a.lang) if v.get("status") == "ready" else None
         ext = f"v{v.get('number')}.{asset}"
         if a.lang:
-            if not re.fullmatch(r"[a-z]{2}(-[a-zA-Z]{2,4})?", a.lang):
-                raise CliError("Choose a language code such as es or pt-BR.")
             ext = f"{a.lang}.{ext}"
     else:
         if a.lang:
-            raise CliError("Use --lang with --what guide, social-vtt or social-srt for localized guides and subtitles.")
+            raise CliError("Use --lang with video, guide, social-vtt or social-srt.")
         field, ext = DOWNLOADS[a.what]
         url = v.get(field)
     if not url:
@@ -2156,7 +2168,7 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     s = _p(fs, "download", common, "Download the MP4, social clip, GIF, poster or captions.", cmd_films_download)
     s.add_argument("film")
     s.add_argument("--what", choices=[*DOWNLOADS, "guide", "social-srt", "social-vtt"], default="video")
-    s.add_argument("--lang", help="Published language code for the guide or social subtitles, e.g. es or pt-BR.")
+    s.add_argument("--lang", help="Published language for a dubbed video, guide or social subtitles, e.g. es or pt-BR.")
     s.add_argument("--version", help="v3 or 3 (default: what the studio shows)")
     s.add_argument("-o", "--out", "--to", dest="out", help="File or folder.")
 

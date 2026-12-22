@@ -84,32 +84,34 @@ async def _edge(text: str, voice: str, out: Path) -> None:
     raise TTSError(f"edge-tts failed: {last}")
 
 
-def _say(text: str, voice: str, out: Path) -> None:
+def _say(text: str, voice: str, out: Path, native: bool = False) -> None:
     say = shutil.which("say")
     if not say:
         raise TTSError("macOS say is not available.")
-    v = SAY_VOICE.get(voice[:5], "Samantha")
+    v = voice if native else SAY_VOICE.get(voice[:5], "Samantha")
     # Let say choose its native AIFF encoding. Some macOS versions reject LEF32
     # in AIFF. decode_audio already converts any sample rate to 48 kHz float.
     args = ["-r", "185", "-o", str(out)]
-    res = subprocess.run([say, "-v", v, *args], input=text.encode(), capture_output=True)
-    if res.returncode != 0:
-        res = subprocess.run([say, *args], input=text.encode(), capture_output=True)
+    res = subprocess.run([say, "-v", v, *args], input=text.encode(), capture_output=True, timeout=45)
+    if res.returncode != 0 and not native:
+        res = subprocess.run([say, *args], input=text.encode(), capture_output=True, timeout=45)
     if res.returncode != 0 or not out.exists():
         raise TTSError("say failed")
 
 
-def _espeak(text: str, voice: str, out: Path) -> None:
+def _espeak(text: str, voice: str, out: Path, native: bool = False) -> None:
     exe = shutil.which("espeak-ng") or shutil.which("espeak")
     if not exe:
         raise TTSError("espeak is not available.")
-    res = subprocess.run([exe, "-v", "en-us", "-s", "165", "-w", str(out), "--stdin"], input=text.encode(), capture_output=True)
+    v = voice if native else "en-us"
+    res = subprocess.run([exe, "-v", v, "-s", "165", "-w", str(out), "--stdin"], input=text.encode(), capture_output=True, timeout=45)
     if res.returncode != 0:
         raise TTSError("espeak failed")
 
 
 class Narrator:
-    def __init__(self, cache_dir: Path, engine: str = "auto"):
+    def __init__(self, cache_dir: Path, engine: str = "auto", *, native: bool = False):
+        self.native = native
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.engine = engine
@@ -121,7 +123,8 @@ class Narrator:
         return ["edge", "say", "espeak", "silent"]
 
     def _key(self, engine: str, voice: str, text: str) -> str:
-        return hashlib.sha256(f"{engine}|{voice}|{text}".encode()).hexdigest()[:24]
+        namespace = "native:" if self.native else ""
+        return hashlib.sha256(f"{namespace}{engine}|{voice}|{text}".encode()).hexdigest()[:24]
 
     def voice_line(self, text: str, voice: str) -> Line:
         errors = []
@@ -143,9 +146,9 @@ class Narrator:
                 if engine == "edge":
                     asyncio.run(_edge(text, voice, raw))
                 elif engine == "say":
-                    _say(text, voice, raw)
+                    _say(text, voice, raw, self.native)
                 elif engine == "espeak":
-                    _espeak(text, voice, raw)
+                    _espeak(text, voice, raw, self.native)
                 audio = _normalize(_trim(decode_audio(raw)))
                 if len(audio) < SR * 0.2:
                     raise TTSError("The voice came back empty.")
@@ -153,7 +156,7 @@ class Narrator:
                 audio.astype(np.float32).tofile(entry)
                 entry.replace(cached)
                 return Line(audio, engine)
-            except (TTSError, MediaError, OSError) as exc:
+            except (TTSError, MediaError, OSError, subprocess.TimeoutExpired) as exc:
                 errors.append(f"{engine}: {exc}")
                 log.warning("TTS engine %s failed: %s", engine, exc)
                 # Once retries are exhausted, stop paying the outage cost per line.

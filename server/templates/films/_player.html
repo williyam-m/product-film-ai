@@ -130,6 +130,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (copy) copy.onclick = async () => {
     const url = new URL("{{ film.share_url|escapejs }}");
     {% if code %}url.searchParams.set("lang", "{{ code|escapejs }}");{% endif %}
+    {% if has_dub and not dubbed %}url.searchParams.set("audio", "original");{% endif %}
     url.searchParams.set("t", v.currentTime.toFixed(2));
     try {
       await navigator.clipboard.writeText(url.href);

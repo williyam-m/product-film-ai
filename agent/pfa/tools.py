@@ -321,12 +321,15 @@ class Toolbox:
         return json.dumps(data, ensure_ascii=False), None
 
     async def film_save_translation(self, version_id: int, language: str, revision: int, title: str,
-                                    lines: dict[str, str], chapters: dict[str, str]) -> Result:
+                                    lines: dict[str, str], chapters: dict[str, str], voice: str | None = None) -> Result:
         content = {"title": title, "lines": lines, "chapters": chapters}
-        saved = await asyncio.to_thread(self._call, self.api.post, f"versions/{version_id}/languages/{language}",
-                                        {"action": "save", "revision": revision, "content": content})
+        body = {"action": "save", "revision": revision, "content": content}
+        if voice:
+            body.update(action="dub", voice=voice)
+        saved = await asyncio.to_thread(self._call, self.api.post, f"versions/{version_id}/languages/{language}", body)
+        next_step = "Check film_translation for the private dub and timing report. " if voice else ""
         return (f"Saved {language} draft for {saved['film']} v{saved['number']}, revision {saved['revision']}. "
-                "Open Languages in Studio to review and publish."), None
+                f"{next_step}Open Languages in Studio to review and publish."), None
 
     async def film_share(self, film_id: str, publish: bool = False) -> Result:
         out = await asyncio.to_thread(self._call, self.api.post, f"films/{film_id}/share", {"publish": publish})

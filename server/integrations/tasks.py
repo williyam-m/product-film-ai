@@ -258,3 +258,10 @@ def expire_stale_requests() -> int:
     b = DeviceAuthorization.objects.filter(status="pending", expires_at__lt=now).update(status="expired")
     DeviceAuthorization.objects.filter(created_at__lt=now - timedelta(days=2)).delete()
     return a + b
+
+
+@shared_task(ignore_result=True)
+def dub_translation(track_id: int, dub_id: str):
+    from films.dubs import run
+
+    run(track_id, dub_id)

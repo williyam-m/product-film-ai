@@ -229,6 +229,9 @@ class LanguageTrack(models.Model):
     revision = models.PositiveIntegerField(default=0)
     draft = models.JSONField(default=dict)
     published = models.JSONField(null=True, blank=True)
+    # A job belongs to the draft lines. Only an explicit release can switch the viewer's audio.
+    dub = models.JSONField(default=dict, blank=True)
+    published_dub = models.CharField(max_length=32, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

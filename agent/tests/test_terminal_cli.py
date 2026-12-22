@@ -430,3 +430,18 @@ def test_record_brief_and_non_rendering_edit_check(fake, capsys):
                                         "beats": {"b1": {"trim_end": 0.75}}, "product_name": "Slate",
                                         "palette": "monochrome", "payoff": "b2", "headline": "One review"}}
     assert not any(path.endswith("/versions") for _, path, _ in api.calls)
+
+
+def test_video_download_pins_only_the_published_dub(fake, tmp_path, monkeypatch):
+    film = {**FILM, "latest_version": {"id": 7, "status": "ready", "number": 2, "video_url": "http://x/master.mp4"}}
+    track = {"published_dub": "", "dub": {"id": "a" * 32, "status": "ready"}}
+    fake({("GET", "films/film_abc"): film, ("GET", "versions/7/languages/es"): track})
+    downloads = []
+    monkeypatch.setattr(Api, "download", lambda self, url, dest: downloads.append((url, dest)) or 5)
+    args = ("films", "download", "film_abc", "--to", str(tmp_path), "--lang")
+    assert run(*args, "../es") == 2
+    assert run(*args, "es") == 2
+    assert not downloads
+    track["published_dub"] = "b" * 32
+    assert run(*args, "es") == 0
+    assert downloads == [("/api/v1/versions/7/languages/es/" + "b" * 32 + ".mp4?released=1", tmp_path / "s1.es.v2.mp4")]

@@ -216,10 +216,11 @@ switch to that cut. Explicit changes to visibility or film metadata via `PATCH` 
 
 For a [publication review](publishing.md#review-a-replacement-or-rollback), fetch the impact
 of the numeric version ID. Compare `live` (possibly null) and `candidate`. The response includes
-`video_available`, `visibility`, `languages`, `lost_languages`, `added_languages`, `open_threads`,
+`video_available`, `visibility`, `languages`, `lost_languages`, `added_languages`, `dubbed`,
+`lost_dubs`, `missing_dubs`, `open_threads`,
 `docs_sections`, `path_count` and up to eight affected live `paths` with lesson numbers.
 Studio sends the returned `review` ID on publication. A changed report yields HTTP 409
-with `review_changed`. Fetch a fresh report and review it again. A missing candidate video
+with `review_changed`. Fetch a fresh report and review it again. A missing candidate video or released dub
 on an otherwise matching review yields HTTP 400 with `video_missing`. Omitting `review`
 preserves the original publication behavior for existing integrations.
 
@@ -236,8 +237,9 @@ cannot use these routes.
 | Route | Response or request |
 | --- | --- |
 | `GET /versions/{id}/languages` | Supported `languages` keyed by code, saved `tracks` with revision and status, and the step image count `images`. |
-| `GET /versions/{id}/languages/{code}` | `version, number, film, code, revision, published, changed, source, draft, suggestions`. A new language starts at revision 0. |
-| `POST /versions/{id}/languages/{code}` | Send the current `revision`, an `action` and, for save or publish, a complete replacement `content` object. Returns the updated track. |
+| `GET /versions/{id}/languages/{code}` | `version, number, film, code, revision, published, changed, source, draft, suggestions, seconds, voices, dub, published_dub, published_lines`. A new language starts at revision 0. |
+| `POST /versions/{id}/languages/{code}` | Send the current `revision`, an `action` and, for save, dub or publish, a complete replacement `content` object. Returns the updated track. |
+| `GET /versions/{id}/languages/{code}/{dubId}.mp4` | Preview the ready draft or released MP4. Add `?released=1` to require the currently released ID or `?download=1` for an attachment. Supports byte ranges. |
 | `GET /versions/{id}/guide.zip` | Download a [portable guide](publishing.md#take-a-copy-with-you) for this cut. Add `?lang=es` for its published Spanish text. |
 
 For example, given a version with step `b1` and a chapter on that step, send this body to
@@ -261,6 +263,27 @@ fields. To publish, send `action` set to `publish`, the new revision and the ful
 Use `revert` to replace a draft with its published text or `unpublish` to withdraw the track
 while keeping the draft. Both take only an action and revision. A stale revision returns HTTP
 409 with code `translation_changed`. Fetch the current track and merge before trying again.
+
+#### Review and release a voice
+
+1. Read the language. `seconds` maps step IDs to shot durations. `voices` maps installed IDs to
+   labels. With an empty map, use text only. A complete draft can request a private dub by
+   sending the same body as above with `"action": "dub"` and a top-level `"voice": "espeak:es"`
+   or another listed ID. This saves a revision. The job cannot publish.
+2. Read the language again while `dub.status` is `queued` or `rendering`. `dub.done` counts
+   measured steps. Use `cancelDub` with the current revision to abandon a stuck job.
+   A worker failure produces `failed` and `dub.error`. A timing failure produces `overflow`.
+   Inspect `dub.steps[stepId]` for speech `seconds`, shot `window` and `speed`. A null speed
+   means the step needs rewriting. Worker progress leaves the revision unchanged.
+3. For `ready`, preview the MP4 using `dub.id`. To release it, submit `action` set to `publish`,
+   the current revision, the matching content and `dubId` set to that ID. Publishing text alone
+   never promotes a private voice. Existing released narration survives unchanged lines.
+   Send `removeDub: true` to explicitly revert to original audio on publication.
+   `published_dub` is the released ID or an empty string. `published_lines` contains only the
+   script lines for that released voice, or null. Editing spoken text invalidates its draft preview.
+4. Share the film or embed URL with `?lang=es`. An optional `&audio=original` keeps the original
+   soundtrack. Direct dubbed MP4 URLs require the current cut, release ID and film access.
+   Old URLs stop working after withdrawal or replacement.
 
 ### Interpret statistics
 

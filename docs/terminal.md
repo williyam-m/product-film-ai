@@ -112,6 +112,11 @@ pfa films download film_k3v9q2xd --what social-vtt --to out/
 pfa films download film_k3v9q2xd --what social-srt --lang es --to out/
 ```
 
+For a [released voice](publishing.md#dub-a-film), run
+`pfa films download film_k3v9q2xd --lang es --version v3 --to out/`. The command requires
+a published Spanish dub on that cut. It fails if only the draft or captions are available.
+Use `pfa films impact film_k3v9q2xd v3` to check which voices a release will add or lose.
+
 Social subtitles follow the selected version's clip time. Specify a released language or omit
 `--lang` for the original. Use `--version v3` to pin a download to a cut.
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ChartNoAxesColumn, ChevronLeft, Compass, Clapperboard, FileText, History, Languages, MessageSquare, Mic, Palette, Redo2, RotateCw, Share2, Undo2 } from "lucide-react";
 import { ClipPreview, DirectionPanel } from "../components/Direction";
@@ -65,6 +65,16 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   const video = useRef<HTMLVideoElement>(null);
   const [captionPreview, setCaptionPreview] = useState<HTMLDivElement | null>(null);
   const pendingSeek = useRef<number | null>(null);
+  const [dubSrc, setDubSrc] = useState<string | null>(null);
+  const resume = useRef<{ time: number; play: boolean } | null>(null);
+  const switchAudio = useCallback((src: string | null, play?: boolean) => {
+    const player = video.current;
+    if (player) {
+      resume.current = { time: player.ended ? 0 : player.currentTime, play: play ?? !player.paused };
+      player.pause();
+    }
+    setDubSrc(src);
+  }, []);
   const latest = f.latest_version;
   const live = f.published_version;
   const shown = viewing ?? (latest?.status === "ready" ? latest : live ?? latest);
@@ -122,7 +132,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
     setReview(v);
   };
   const downloads = [
-    ["MP4", shown?.video_url], ["Social clip", shown?.social_url], ["GIF", shown?.gif_url],
+    [dubSrc ? "Original MP4" : "MP4", shown?.video_url], ["Social clip", shown?.social_url], ["GIF", shown?.gif_url],
     ["Poster", shown?.poster_url], ["Captions", shown?.captions_url], ["Chapters", shown?.chapters_url],
     ["Guide ZIP", shown?.status === "ready" ? `/api/v1/versions/${shown.id}/guide.zip` : null],
   ] as const;
@@ -182,17 +192,19 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
               <video
                 ref={video}
                 key={shown.id}
-                src={rel(shown.video_url)}
+                src={dubSrc ?? rel(shown.video_url)}
                 poster={rel(shown.poster_url)}
                 controls
                 playsInline
                 onLoadedMetadata={() => {
                   if (pendingSeek.current !== null) seek(pendingSeek.current);
+                  else if (resume.current) seek(resume.current.time, resume.current.play);
+                  resume.current = null;
                   pendingSeek.current = null;
                 }}
                 onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
               >
-                {shown.captions_url && <track kind="captions" src={rel(shown.captions_url)} srcLang="en" label="English" />}
+                {!dubSrc && shown.captions_url && <track kind="captions" src={rel(shown.captions_url)} srcLang="en" label="English" />}
               </video>
             ) : null}
             {!shown?.video_url && (
@@ -246,7 +258,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
             <span className="muted mono">{fmtTime(t)} / {fmtTime(duration)}</span>
             {older && <button className="btn small" onClick={() => watch(null)}>Back to latest</button>}
           </div>
-          {silent.length > 0 && shown?.style.voice !== "none" &&
+          {!dubSrc && silent.length > 0 && shown?.style.voice !== "none" &&
             <div className="notice" role="status">No narrator audio for {silent.join(", ")}. Check the voice engine or record in Booth.</div>}
           <div className="row wrap downloads">
             {shown?.social_url && <ClipPreview cut={shown} src={rel(shown.social_url)!} pause={() => video.current?.pause()} />}
@@ -329,7 +341,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
           )}
           {tab === "look" && <fieldset disabled={locked}><LookPanel style={style} kind={take?.kind ?? f.kind} onChange={setStyle} /></fieldset>}
           {tab === "languages" && (shown?.status === "ready" ?
-            <LanguagesPanel key={shown.id} film={f} cut={shown} seek={seek} active={activeSeg?.beat_id} preview={captionPreview} /> :
+            <LanguagesPanel key={shown.id} switchAudio={switchAudio} film={f} cut={shown} seek={seek} active={activeSeg?.beat_id} preview={captionPreview} /> :
             <p>Finish rendering a cut to translate it.</p>)}
           {tab === "comments" && <CommentsPanel version={shown} filmId={filmId} t={t} line={activeSeg?.say} watch={watch} />}
           {tab === "booth" && take && !locked && <BoothPanel film={f} edits={edits} onDone={() => { setBoothChanged(true); void refresh(); }} />}

@@ -1,17 +1,24 @@
 <select id="language" aria-label="Language" dir="auto">
   <option value="">Original</option>
-  {% for lang in languages %}<option value="{{ lang.code }}" lang="{{ lang.code }}"{% if lang.code == code %} selected{% endif %}>{{ lang.label }}</option>{% endfor %}
+  {% for lang in languages %}<option value="{{ lang.code }}" lang="{{ lang.code }}"{% if lang.code == code %} selected{% endif %}>{{ lang.label }}{% if lang.dub %} · Voice{% endif %}</option>{% endfor %}
 </select>
 <script>
-  document.getElementById("language").addEventListener("change", event => {
+  function selectLanguage(code, original) {
     const url = new URL(location.href), video = document.getElementById("video");
     if (video && video.readyState) {
       url.searchParams.delete("s");
       url.searchParams.set("t", video.currentTime.toFixed(2));
     }
-    const code = event.target.value;
+    if (original) url.searchParams.set("audio", "original");
+    else url.searchParams.delete("audio");
     if (code) url.searchParams.set("lang", code);
     else url.searchParams.delete("lang");
     location.assign(url.href);
+  }
+  document.getElementById("language").addEventListener("change", event => selectLanguage(event.target.value, false));
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("original-audio")?.addEventListener("change", event => {
+      selectLanguage(document.getElementById("language").value, event.target.checked);
+    });
   });
 </script>

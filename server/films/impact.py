@@ -8,7 +8,7 @@ import json
 from django.db import connection
 from rest_framework.exceptions import APIException
 
-from . import guides, languages
+from . import dubs, guides, languages
 from .models import Film, LanguageTrack, LearningPath, Version
 
 
@@ -52,7 +52,12 @@ def review(film: Film, cut: Version):
     live = film.published_version
     paths = _paths(film)
     tracks = LanguageTrack.objects.filter(version_id__in=[film.published_version_id, cut.id], published__isnull=False)
-    released = {(version_id, code): content for version_id, code, content in tracks.values_list("version_id", "code", "published")}
+    released = {(vid, code): (content, dub) for vid, code, content, dub in tracks.values_list(
+        "version_id", "code", "published", "published_dub",
+    )}
+    old_audio = {lang for (vid, lang), (_, dub) in released.items() if dub and vid == film.published_version_id}
+    new_audio = {lang for (vid, lang), (_, dub) in released.items() if dub and vid == cut.id}
+    missing = sorted(code for code in new_audio if not dubs.available(film, cut, released[cut.id, code][1]))
     before = {code for vid, code in released if vid == film.published_version_id}
     after = {code for vid, code in released if vid == cut.id}
     try:
@@ -63,7 +68,8 @@ def review(film: Film, cut: Version):
         "film": film.public_id, "visibility": film.visibility,
         "live": _summary(film, live, film.title) if live else None,
         "candidate": _summary(film, cut, publication_title(film, cut)),
-        "video_available": available, "languages": sorted(after),
+        "video_available": available and not missing, "missing_dubs": missing, "languages": sorted(after),
+        "dubbed": sorted(new_audio), "lost_dubs": sorted(old_audio - new_audio),
         "lost_languages": sorted(before - after), "added_languages": sorted(after - before),
         "path_count": len(paths), "paths": paths[:8], "docs_sections": film.docs_sections.count(),
         "open_threads": film.comments.filter(version=cut, parent=None, resolved=False).count(),

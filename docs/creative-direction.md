@@ -97,38 +97,20 @@ image. Short phrases use estimated boundaries within the spoken line, without wo
 alignment. Export the clip's own VTT or SRT from **Preview**. Published translations can
 also be downloaded by language through the [CLI](terminal.md#the-studio). For switchable
 languages, render with **Sidecar only** to avoid two sets of captions. Check translated
-text, type size and line breaks with a native speaker. Translation does not dub the audio.
+text, type size and line breaks with a native speaker. [Review a translated voice](publishing.md#dub-a-film)
+separately before release.
 
-## Product strategy and competitive gaps
+## Check the finished film
 
-The first customer to optimize for is a software team shipping frequent changes. A marketer
-needs the benefit in the first few seconds. A support lead needs the exact steps to stay
-accurate next release. Both can approve different cuts of one reviewed recording.
-The strategic advantage to test is the time from a product change to a corrected film,
-guide, short clip and practice tour under the team's own control.
+- **Watch the first five seconds with the sound off.** Can you identify the result
+  and the product that delivers it?
+- **Play the short clip on a phone.** Make sure the active control is easy to
+  find and the final caption stays on screen long enough to read.
+- **Follow the published steps in the current product.** Check that button labels,
+  totals and confirmation messages still match the recording.
+- **[Review a replacement](publishing.md#review-a-replacement-or-rollback)
+  before switching the live film.** Check the languages, linked lessons and action button.
+  [Recheck exported courses](courses.md) after changing a cut.
 
-Vendor documentation describes the following capabilities. It does not measure relative
-output quality, conversion rates or market share.
-
-| Reference | What an editor can do | Implication for this project |
-| --- | --- | --- |
-| [Screen Studio](https://screen.studio/guide/aspect-ratio) | Adapt recordings to vertical and square canvases with cursor-following zoom. | Retain workflow context and give the active control a separate legible close-up. Evaluate comprehension on a real phone. |
-| [Tella](https://help.tella.com/help/editing/edit-a-video) | Cut clips, change layouts and crops, and apply automatic or manual zoom. | Automatic framing needs an escape hatch. Individual zoom switches help, but a manual focus path and adjustable shot boundaries remain gaps. |
-| [Trupeer](https://www.trupeer.ai/video/) | Edit voice through the script and use brand kits, avatars and localization. | Keep voice, captions and visual evidence in sync. Published subtitles help international teams. Reviewed multi-language narration remains an opportunity. |
-| [Arcade](https://www.arcade.software/post/ai-video-product-storytelling) | Create branded scenes and motion graphics from prompts and use MCP tooling. | Use agent context to demonstrate real product behavior. Offer explainers for invisible system activity only when the editor can check the underlying data. |
-
-The [learning-path analysis](product-strategy.md) covers interactive demo libraries and
-training products. This release prioritizes the recorded product, narration, motion,
-accessibility and publishing loop. Advanced compositing, character animation, synthetic
-3D scenes, background replacement and rotoscoping would require separate authoring tools.
-
-| Decision to test next | Experiment | Primary measure and guardrail |
-| --- | --- | --- |
-| When should a launch open with the result? | Randomly assign consenting participants to title-first or result-first exports of the same film. Keep copy, distribution and duration comparable. | Correctly describe the benefit after five seconds. Also measure completion and task success. |
-| Is the vertical detail panel useful? | Ask phone viewers to reproduce the same task on comparable versions with and without the panel. | First-attempt success and time to locate the control. Track misclicks and caption comprehension. |
-| Is the editing loop faster? | Time a real release change through review, re-recording and replacement of every affected output. | Median time to approved publication and the number of incorrect steps found in review. |
-| Can the worker pool meet demand? | Replay representative short, long and HiDPI takes against a staging queue with increasing concurrency. | Queue delay, p95 render time per minute, peak memory, retries and missing output rate. |
-
-Studio reports playback events. It does not randomly assign viewers or measure purchases.
-Changing the opening, audience and distribution together makes causal attribution impossible.
-Use the [counting rules](api.md#interpret-statistics) before drawing conclusions.
+After release, use Studio's **Stats** to find steps where viewers stop watching.
+Repeat plays count separately. See [how Studio counts playback](api.md#interpret-statistics).

@@ -71,6 +71,7 @@ api = [
     path("versions/<int:version_id>/impact", editions.publication_impact),
     path("versions/<int:version_id>/languages", editions.index),
     path("versions/<int:version_id>/languages/<str:code>", editions.translation),
+    path("versions/<int:version_id>/languages/<str:code>/<str:dub_id>.mp4", editions.preview_dub),
     # prompts, runners, posts
     path("record/direction", fv.direction_options),
     path("record/prompt", fv.record_prompt),
@@ -102,6 +103,7 @@ urlpatterns = [
     path("f/<str:slug>/guide", public.guide),
     path("f/<str:slug>/tour/<int:version_id>/<int:number>.jpg", public.guide_image, {"tour": True}),
     path("f/<str:slug>/steps/<int:version_id>/<int:number>.jpg", public.guide_image),
+    path("f/<str:slug>/dub/<str:code>/<str:dub_id>.mp4", public.dub_asset),
     path("f/<str:slug>/<str:name>", public.film_asset),
     path("embed.js", public.embed_js),
     path("embed/placements", public.embed_placements),

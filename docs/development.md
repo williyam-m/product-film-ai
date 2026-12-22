@@ -198,3 +198,26 @@ compose.yaml      the self-hosted stack; Dockerfile builds its one image
 - Python: ruff (`ruff.toml`), 140 columns, typed where it helps. TypeScript: strict, 2-space indent
   (`.editorconfig`).
 - Commits: one logical change each, a subject line in the imperative, and a body that says why.
+
+## Verify local dubbing
+
+Use two terminals with a disposable data directory and an unused port. This exercise
+uploads the repository's Acme example, creates a film and a path and changes their
+published translations. It refuses a nonempty film library. It requires Playwright,
+FFmpeg and an installed Spanish voice in macOS or eSpeak NG. A silent original keeps
+the fixture offline. The translated soundtrack still uses real local speech.
+
+```bash
+# Terminal 1
+PFA_VAR_DIR="$(mktemp -d)" PFA_TTS=silent PFA_BRAND_FONTS=false PFA_PORT=8099 scripts/local.sh
+```
+
+```bash
+# Terminal 2
+.venv/bin/python scripts/e2e_dubs.py http://localhost:8099
+```
+
+The exercise checks an overlong line and its correction, private playback and byte ranges,
+the master and dub stream hashes, publication, original audio with translated text, downloads,
+embedded and offline playback, cancellation, withdrawal and an agent-prepared private draft.
+Set `PFA_DUB_SCREENSHOTS` to an existing directory for desktop and narrow-screen screenshots.

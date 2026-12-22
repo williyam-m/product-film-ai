@@ -36,6 +36,7 @@ the second receives a conflict. Copy your edits, reload the saved path and merge
   to a different moment after a new cut.
 - The language menu combines published translations across the path. Lessons without the
   selected translation fall back to their original text and carry an **Original** label.
+  Lessons with a [released voice](publishing.md#dub-a-film) in that language play it automatically.
   The path title and introduction remain as authored.
 - Finishing a video or tour, or using **Mark complete**, checks off the lesson. The viewer
   remembers the last lesson, each video's position and completed version IDs in local browser storage.

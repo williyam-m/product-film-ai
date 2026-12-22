@@ -3,10 +3,10 @@
 **Record product walkthroughs with your coding agent and keep them current as you ship.**
 Capture a browser, Electron app or terminal on your own machine. Turn one recording into a
 narrated video, an illustrated guide and, for supported apps, a clickable tour. Translate the
-walkthrough with your team and group films into searchable learning paths. Check for stale lessons
-and translation gaps before sharing. Links follow each published cut. The open-source server
-renders the video. The script comes from the model you already use in Claude Code, GitHub Copilot,
-Cursor or Codex.
+walkthrough with your team, dub it with local voices and group films into searchable learning paths.
+Check for stale lessons and translation gaps before sharing. Links follow each published cut.
+The open-source server renders the video. The script comes from the model you already use
+in Claude Code, GitHub Copilot, Cursor or Codex.
 
 ```text
 You:    /mcp__product-film-ai__record_film  the invoice reminders we just shipped
@@ -442,8 +442,9 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 - **Read guide** opens a checklist with step images and links back to the video. Print it or
   download the ZIP for offline HTML, Markdown, JPEGs, SRT, WebVTT and a timed transcript.
 - **Languages** lets editors and their coding agents prepare translations in 42 languages and
-  regional variants. Preview the text against playback, publish it separately and reuse matching
-  lines on later cuts. [Publish a guide, tour or translation](docs/publishing.md).
+  regional variants. [Dub a film with a local voice](docs/publishing.md#dub-a-film) where available.
+  Check which lines fit, compare the audio at the same moment and release a translated MP4
+  without re-encoding the picture. A draft stays private until an editor publishes it.
 - Search a timed transcript, jump between steps, pause after each step, download the text
   or copy a link to the moment you need. Share privately within the workspace, by unlisted link
   or publicly. Public and unlisted films support embeds, oEmbed, unfurls and Markdown.
@@ -532,11 +533,12 @@ More in [docs/architecture.md](docs/architecture.md).
 
 ## Documentation
 
-|                                         |                                                                                                 |
+| Guide | What it covers |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [Learning paths](docs/learning-paths.md) | Ordered walkthroughs, sharing, release checks and viewer progress |
-| [Product strategy](docs/product-strategy.md) | Competitor research, design decisions and open questions |
-| [Publishing](docs/publishing.md) | Interactive tours, illustrated guides, translated subtitles and offline downloads |
+| [Direct a product film](docs/creative-direction.md) | Creative briefs, framing, trimming and social clips |
+| [Publishing](docs/publishing.md) | Interactive tours, illustrated guides, translated subtitles, local dubbing and offline downloads |
+| [Offline courses](docs/courses.md) | Export, SCORM completion and release checks |
 | [Self-hosting](docs/self-hosting.md)     | Compose, domains and HTTPS, email, settings, backups, upgrades, scaling                         |
 | [Coding agents](docs/coding-agents.md)   | Each agent's setup, slash commands, the recording flow, the shell route, runners                |
 | [The terminal](docs/terminal.md)         | Every web app page and MCP tool as a `pfa` command, Super mode output, `--json` for scripts |

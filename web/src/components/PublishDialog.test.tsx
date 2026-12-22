@@ -67,3 +67,12 @@ it("offers direct links to fix issues and blocks a missing video", async () => {
   expect(inspect).toHaveBeenCalledWith("comments");
   expect(fetchMock).toHaveBeenCalledOnce();
 });
+
+it("blocks missing dub files and sends the editor to Languages for repair", async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { ...report, video_available: false, missing_dubs: ["fr"], lost_dubs: ["de"] }));
+  const { inspect } = show();
+  expect(await screen.findByText(/Missing audio for French/)).toBeTruthy();
+  expect(screen.queryByText("Confirm publication")).toBeNull();
+  fireEvent.click(screen.getByText("Repair audio"));
+  expect(inspect).toHaveBeenCalledWith("languages");
+});

@@ -113,6 +113,26 @@ def _directed_camera(layout: Layout, framing: dict, fraction: float):
     return _camera_canvas(layout, scale, cx, cy)
 
 
+def _action_time(step, footage_len):
+    return min(step.t_act if step.t_act is not None else step.t_start + 0.3, footage_len)
+
+
+def sound_events(manifest: Manifest, tl: Timeline):
+    """Reconstruct only the interaction sounds, without planning any camera frames."""
+    beats = {b.id: b for b in manifest.beats}
+    clicks, keys = [], []
+    for seg in tl.beats():
+        length = seg.footage_end - seg.footage_start
+        for st in beats[seg.beat_id].steps:
+            at = seg.out_start + _action_time(st, length)
+            if st.action in CLICK_ACTIONS and st.point:
+                clicks.append((at, *st.point))
+            keys.extend(seg.out_start + k for k in st.keystrokes if k <= length)
+            if st.key_display:
+                keys.append(at)
+    return clicks, sorted(keys)
+
+
 def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dict) -> Plan:
     n = max(1, int(math.ceil(tl.duration * fps)))
     beats = {b.id: b for b in manifest.beats}
@@ -122,8 +142,7 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
 
     # ---- targets: (t_out_start, scale, x_css, y_css) step function
     targets: list[tuple[float, float, float, float]] = [(0.0, 1.0, vw / 2, vh / 2)]
-    clicks: list[tuple[float, float, float]] = []
-    keys: list[float] = []
+    clicks, keys = sound_events(manifest, tl)
     keycaps: list[tuple[float, float, str]] = []
     callouts: list[tuple[float, float, str, dict | None]] = []
     highlights: list[tuple[float, float, dict]] = []
@@ -139,23 +158,15 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
         footage_len = seg.footage_end - seg.footage_start
         interests: list[tuple[float, dict]] = []
         for st in beat.steps:
-            t_act = st.t_act if st.t_act is not None else st.t_start + 0.3
-            t_act = min(t_act, footage_len)
+            t_act = _action_time(st, footage_len)
             if st.box:
                 interests.append((t_act, st.box.model_dump()))
             if st.point and show_cursor:
                 waypoints.append((base + t_act, st.point[0], st.point[1]))
                 if st.action != "type":
                     pointer_end[beat.id] = base + t_act + 0.45
-            if st.action in CLICK_ACTIONS:
-                if st.point:
-                    clicks.append((base + t_act, st.point[0], st.point[1]))
-            for k in st.keystrokes:
-                if k <= footage_len:
-                    keys.append(base + k)
             if st.key_display:
                 keycaps.append((base + t_act, min(base + t_act + 1.4, seg.out_end), st.key_display))
-                keys.append(base + t_act)
         focus = beat.focus.model_dump() if beat.focus else None
         # A trailing wait is not an interaction. A result recorded after an off-camera
         # wait is already on screen at the first frame of its beat.
@@ -255,7 +266,7 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
             # On a tight shot, a parked pointer obscures the words being typed or read.
             if seg.kind == "beat" and (seg.beat_id not in directed or t < pointer_end.get(seg.beat_id, 0)):
                 cursor[i] = pos
-    return Plan(camera, cursor, clicks, sorted(keys), keycaps, callouts, highlights)
+    return Plan(camera, cursor, clicks, keys, keycaps, callouts, highlights)
 
 
 def _lerp_path(a, b, t0, t1, t) -> tuple[float, float]:

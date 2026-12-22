@@ -220,3 +220,25 @@ sign-up approval.
 One Docker image runs the API (gunicorn), the render worker, the Celery worker and Celery beat;
 `compose.yaml` adds Postgres, Redis, RabbitMQ and Temporal's single-binary server. See
 [self-hosting.md](self-hosting.md).
+
+### Translated audio
+
+`films/editions.py` accepts a complete draft and a voice listed for its language. The same
+revision check applies to editors and coding agents. `films/dubs.py` schedules the job after
+commit, with a single background worker in eager local mode or a Celery task on a team server.
+Only the track ID and job ID enter the queue. The worker claims a queued ID once. Progress and
+completion use conditional writes on that ID so an old task cannot replace a newer preview.
+Cancellation invalidates the ID. Work already inside a speech or media command can take until
+that command returns to stop. An interrupted job can be cancelled and requested again.
+
+`rendering/engine/dubbing.py` uses the stored timeline and original sound events. It looks up
+each visible line in the native voice cache, checks its duration, fits it if necessary, then
+mixes a new soundtrack. FFmpeg copies the master video stream and encodes only the new audio.
+A ready preview ID remains separate from `published_dub`. Publication requires matching draft
+lines and the exact preview ID. Replacing either reference retires the old MP4 after commit
+when neither reference needs it. Timed links still use the master's shot boundaries.
+
+The public media route requires the current film, version, language and released ID on every
+request, including seeks. A missing file falls back to the original soundtrack on the next
+page load. The impact report blocks release of a cut with missing dubs. Course creation uses
+the released voice ID and file size in the checked release and verifies it again after copying.
