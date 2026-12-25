@@ -1,8 +1,9 @@
+import PageHeader from "../components/PageHeader";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CirclePlus, Code2, Download, FileArchive, Film, Link2, ListVideo, Plus, RefreshCw, Search, Trash2, X,
+  Code2, Download, FileArchive, Film, Link2, ListVideo, Plus, RefreshCw, Search, Trash2, X,
 } from "lucide-react";
 import { ago, api, ApiError, downloadCourse, fmtTime, type FilmSummary } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
@@ -75,17 +76,13 @@ function Status({ path }: { path: PathInfo }) {
 }
 
 function Catalog({ edit }: { edit: boolean }) {
-  const { brand } = useSession();
   const { data, status, input, pages, filtered } = useBrowse<PathInfo>("paths");
   return <div className="paths">
-    <div className="page-head">
-      <div><div className="kicker">{brand?.name}</div><h1>Learning paths</h1>
-        <p>Group films into an ordered series with one link and a searchable playlist.</p></div>
-      {edit && <Link className="btn primary big" to="/paths/new"><CirclePlus size={18} /> New path</Link>}
-    </div>
-    <div className="row between wrap path-filter">
-      <span className="muted">{data && data.total + (data.total === 1 ? " path" : " paths")}</span>{input}
-    </div>
+    <PageHeader title="Learning paths" description="Group films into an ordered series with one link and a searchable playlist.">
+      {input}
+      {edit && <Link className="btn primary big" to="/paths/new"><Plus size={18} /> New path</Link>}
+    </PageHeader>
+    <span className="sr-only" role="status">{data && data.total + (data.total === 1 ? " path" : " paths")}</span>
     {status}
     {data && !data.items.length && <div className="card empty">
       <ListVideo size={36} strokeWidth={1.5} />
@@ -349,7 +346,7 @@ function Editor({ path, edit, reload, saved }: {
   }
   return <div className="paths">
     <Link className="back-paths" to="/paths"><ArrowLeft size={15} /> Learning paths</Link>
-    <div className="page-head">
+    <div className="edit-head">
       <div><h1>{!path ? "New path" : edit ? "Edit path" : path.title}</h1>
         <p>{path && <Status path={path} />} {dirty ? "Unsaved changes" : path ? "Updated " + ago(path.updated_at) : "Save a draft to review before sharing."}</p></div>
       {edit && <div className="row wrap">

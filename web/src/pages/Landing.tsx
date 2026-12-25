@@ -1,6 +1,9 @@
 import { Link } from "react-router-dom";
 import ExampleFilm from "../components/ExampleFilm";
-import { Brandmark } from "../components/Shell";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, AudioLines, BookOpen, Check, ChevronDown, Clapperboard, FileText, MousePointerClick, Play } from "lucide-react";
+import Navigation, { Brandmark } from "../components/Navigation";
+import "./landing.css";
 import { useSession } from "../hooks";
 
 const FEATURES: [string, string][] = [
@@ -36,149 +39,184 @@ const FAQ = [
   ["What happens when the product changes?", "A push to a watched file or an update to a linked docs section can flag a film for review. Your agent can record a replacement. Publishing it updates the film, guide and learning paths that reference it."],
 ];
 
+const STEPS = [
+  ["Describe the goal", "Ask your coding agent to show a task, such as sending an invoice."],
+  ["Record locally", "Your agent drives a demo with sample data and writes a line of narration for each step."],
+  ["Review the take", "Check the recording on your machine before upload. In Studio, refine the voice, captions and camera."],
+  ["Publish and update", "Share the film, add it to a learning path or embed it in your docs. Future cuts keep the same link."],
+];
+
+const LINKS = [["how", "How it works"], ["features", "Features"], ["compare", "Formats"], ["faq", "FAQ"]];
+
+function Walkthrough() {
+  const [step, setStep] = useState(0);
+  return <div className="walkthrough" data-step={step}>
+    <div className="step-demo">
+      <img key={step} src={`/example/steps/${step + 1}.jpg`} loading="lazy" alt={`Acme Invoices demo, step ${step + 1}`} />
+    </div>
+    <div className="steps">
+      {STEPS.map(([title, description], i) => <div key={title}>
+        <button aria-expanded={i === step} aria-controls={`step-${i}`} onClick={() => setStep(i)}>
+          <span>0{i + 1}</span>{title}
+        </button>
+        <p hidden={step !== i} id={`step-${i}`}>{description}</p>
+      </div>)}
+    </div>
+  </div>;
+}
+
+function Showcase() {
+  return <div className="showcase">
+    <div className="wing script-wing" aria-hidden="true">
+      <div><strong><FileText /> Script <Check /></strong>
+        <small>Scene 03</small>Add a line item. The total updates as you type.
+      </div>
+      <div><strong><AudioLines /> Voiceover</strong><div className="wave">
+        {Array.from({ length: 36 }, (_, i) => <i key={i} style={{ height: 8 + (Math.sin(i * 3.8) + 1) * 15, animationDelay: i * -.15 + "s" }} />)}
+      </div></div>
+    </div>
+    <ExampleFilm />
+    <div className="wing guide-wing" aria-hidden="true">
+      <div><strong><BookOpen /> Illustrated guide <Check /></strong>
+        <img src="/example/steps/4.jpg" alt="" />
+        <small>Step 04</small>Share the payment link
+      </div>
+      <div><strong><MousePointerClick /> Interactive tour <Check /></strong></div>
+    </div>
+  </div>;
+}
+
+function Capabilities() {
+  const [group, setGroup] = useState(0);
+  return <section className="features section container" id="features">
+    <div className="kicker">Workspace features</div>
+    <h2>From the first take to the next release</h2>
+    <div className="tabs" role="group" aria-label="Workspace features">
+      {["Record", "Direct", "Teach", "Launch"].map((label, i) =>
+        <button key={label} aria-pressed={group === i} onClick={() => setGroup(i)}>{label}</button>)}
+    </div>
+    <div className="feature-grid" key={group}>
+      {FEATURES.slice(group * 4, group * 4 + 4).map(([title, text], i) =>
+        <div key={title}><span>0{i + 1}</span><h3>{title}</h3><p>{text}</p></div>)}
+    </div>
+  </section>;
+}
+
 export default function Landing() {
   const { me } = useSession();
+  const page = useRef<HTMLDivElement>(null);
+  // Match the floating bar to the section behind its midpoint.
+  useEffect(() => {
+    const root = page.current!;
+    const sections = root.querySelectorAll(".ink");
+    const update = () => {
+      const dark = Array.from(sections).some(section => {
+        const { top, bottom } = section.getBoundingClientRect();
+        return top <= 44 && bottom >= 44;
+      });
+      root.classList.toggle("dark-nav", dark);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  const start = me ? "/films" : "/login?signup=1";
+  const links = LINKS.map(([id, title]) => <a key={id} href={"#" + id}>{title}</a>);
   return (
-    <div className="landing">
-      <header className="topbar">
-        <div className="inner">
-          <Brandmark />
-          <nav>
-            <a href="#how">How it works</a>
-            <a href="#features">Features</a>
-            <a href="#compare">Formats</a>
-            <a href="#faq">FAQ</a>
-            <a href="/skill.md">For agents</a>
-          </nav>
-          <span className="spacer" />
-          {me ? (
-            <Link className="btn primary" to="/films">Open your films</Link>
-          ) : (
-            <>
-              <Link className="btn ghost" to="/login">Sign in</Link>
-              <Link className="btn primary" to="/login?signup=1">Get started</Link>
-            </>
-          )}
-        </div>
-      </header>
-
-      <section className="hero container">
-        <div className="pitch">
-          <div className="kicker">Open source · Apache 2.0</div>
-          <h1>Product demos that keep up with your code.</h1>
-          <p className="lede">Ask your coding agent to record a walkthrough. Publish a narrated film, an interactive tour and a step-by-step guide. Keep the same links when you ship an update.</p>
-          <div className="cta">
-            <Link className="btn primary big" to={me ? "/films" : "/login?signup=1"}>{me ? "Open your films" : "Make a film"}</Link>
-            <a className="btn big" href="https://github.com/williyam-m/product-film-ai#quick-start">Self-hosting guide ↗</a>
+    <div className="landing" ref={page}>
+      <Navigation actions={<div className="auth-links">
+        {!me && <Link className="btn ghost" to="/login">Sign in</Link>}
+        <Link className="btn primary" to={start}>{me ? "Open films" : "Get started"}<ArrowRight size={16} /></Link>
+      </div>}>
+        {links}
+        <a href="/skill.md">For agents</a>
+      </Navigation>
+      <main>
+        <section className="hero">
+          <div className="pitch container">
+            <div className="kicker"><Clapperboard size={16} /> Open source · Apache 2.0</div>
+            <h1>Product demos that<br /> keep up with your code.</h1>
+            <p>Ask your coding agent to record a walkthrough. Turn one take into a narrated film, an interactive tour and a step-by-step guide.</p>
+            <div className="cta">
+              <Link className="btn primary big" to={start}>{me ? "Open your films" : "Make a film"} <ArrowRight size={18} /></Link>
+              <a className="btn big" href="https://github.com/williyam-m/product-film-ai#quick-start">Self-hosting guide <ArrowUpRight size={17} /></a>
+            </div>
           </div>
-          <div className="agents">Claude Code · GitHub Copilot · Cursor · Codex · MCP</div>
-        </div>
-        <div className="showcase">
-          <div className="demo-label">Made with product-film-ai <span>48 seconds</span></div>
-          <ExampleFilm />
-        </div>
-        <details className="example-session">
-          <summary>See the recording commands</summary>
-          <div className="terminal" aria-label="Example coding agent session">
-            <div className="bar"><i /><i /><i /></div>
-            <div><span className="dim">~/acme $</span> claude</div>
-            <div>&gt; Use product-film-ai to make a launch film of the invoice feature I just built</div>
-            <div><span className="tool">product-film-ai · film_check</span> <span className="dim">data local · keys in test mode · port 5199 free</span></div>
-            <div><span className="tool">product-film-ai · film_start</span> <span className="dim">web · persona: 3 swaps · outbound guard on</span></div>
-            <div><span className="tool">film_beat</span> <span className="say">"Open a new invoice and pick Northwind."</span></div>
-            <div><span className="tool">film_beat</span> <span className="say">"Add a line item. The total updates as you type."</span></div>
-            <div><span className="tool">film_beat</span> <span className="say">"Send it, and Northwind gets a payment link."</span> <span className="dim">payoff</span></div>
-            <div><span className="tool">film_review</span> <span className="dim">3 lines · no secrets on screen · code 3f9c2a71be04</span></div>
-            <div><span className="tool">film_upload</span> <span className="dim">voiced, rendered in 21s →</span> <span style={{ color: "#fff" }}>/f/ab12cd34</span></div>
+          <Showcase />
+          <div className="agents container">
+            {["Claude Code", "GitHub Copilot", "Cursor", "Codex", "MCP"].map(name => <span key={name}>{name}</span>)}
           </div>
-        </details>
-      </section>
-
-      <section className="section white" id="how">
-        <div className="container">
-          <div className="head">
+        </section>
+        <section id="how" className="section ink">
+          <div className="container">
             <div className="kicker">How it works</div>
             <h2>From a feature request to a published walkthrough</h2>
+            <Walkthrough />
+            <details className="example-session">
+              <summary>See the recording commands <ChevronDown size={17} /></summary>
+              <div className="terminal" aria-label="Example coding agent session">
+                <div className="bar"><i /><i /><i /></div>
+                <div><span className="dim">~/acme $</span> claude</div>
+                <div>&gt; Use product-film-ai to make a launch film of the invoice feature I just built</div>
+                <div><span className="tool">product-film-ai · film_check</span> <span className="dim">data local · keys in test mode · port 5199 free</span></div>
+                <div><span className="tool">product-film-ai · film_start</span> <span className="dim">web · persona: 3 swaps · outbound guard on</span></div>
+                <div><span className="tool">film_beat</span> <span className="say">"Open a new invoice and pick Northwind."</span></div>
+                <div><span className="tool">film_beat</span> <span className="say">"Add a line item. The total updates as you type."</span></div>
+                <div><span className="tool">film_beat</span> <span className="say">"Send it, and Northwind gets a payment link."</span> <span className="dim">payoff</span></div>
+                <div><span className="tool">film_review</span> <span className="dim">3 lines · no secrets on screen · code 3f9c2a71be04</span></div>
+                <div><span className="tool">film_upload</span> <span className="dim">voiced, rendered in 21s →</span> <span style={{ color: "#fff" }}>/f/ab12cd34</span></div>
+              </div>
+            </details>
+            <div className="safety">
+              <div>
+                <div className="kicker">Before upload</div>
+                <h2>Review what leaves your machine</h2>
+                <p>Run a read-only safety check. Record with a demo identity, then review the footage and scan results on your machine. Inspect images and sensitive screens yourself. The scanner can only check text it can read.</p>
+              </div>
+              <div className="terminal">
+                <div>[ok] Repo <span className="dim">main · clean</span></div>
+                <div>[ok] Data <span className="dim">demo database · local</span></div>
+                <div>[ok] Ports <span className="dim">dev server left alone</span></div>
+                <div>[ok] Tools <span className="dim">ffmpeg · chromium</span></div>
+                <div><span className="tool">Secret scan</span> <span className="say">No secrets found in reviewed text.</span></div>
+              </div>
+            </div>
           </div>
-          <div className="steps">
-            <div><div className="n">1</div><h3>Describe the goal</h3><p className="muted">Ask your agent to show a real task, such as sending an invoice.</p></div>
-            <div><div className="n">2</div><h3>Record locally</h3><p className="muted">The agent drives a demo instance with sample data and writes a line for each step.</p></div>
-            <div><div className="n">3</div><h3>Review the take</h3><p className="muted">Check the recording before upload. Your server renders the film with voice, captions and brand styling.</p></div>
-            <div><div className="n">4</div><h3>Publish and update</h3><p className="muted">Share a link, embed the film in your docs or add it to a learning path.</p></div>
-          </div>
-        </div>
-      </section>
-
-      <section className="section" id="features">
-        <div className="container">
-          <div className="head">
-            <div className="kicker">Workspace features</div>
-            <h2>Record, review and share with your team</h2>
-          </div>
-          <div className="features">
-            {FEATURES.map(([t, d]) => (
-              <div key={t}><b>{t}</b><p>{d}</p></div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section ink">
-        <div className="container grid2" style={{ alignItems: "center", gap: 40 }}>
-          <div>
-            <div className="kicker">Before upload</div>
-            <h2>Review what leaves your machine</h2>
-            <p style={{ color: "#c9c5b6" }}>
-              Run a read-only safety check. Record with a demo identity, then review the footage and scan results
-              on your machine. The scanner checks text it can read, so inspect images and sensitive screens yourself.
-            </p>
-          </div>
-          <div className="terminal" style={{ background: "#0f0e0a" }}>
-            <div>[ok   ] Repo     <span className="dim">branch main · clean</span></div>
-            <div>[ok   ] Data     <span className="dim">sqlite:///tmp/acme_demo.db · on this machine</span></div>
-            <div>[check] Server keys <span className="dim">STRIPE_SECRET_KEY in .env (test mode)</span></div>
-            <div>[ok   ] Ports    <span className="dim">dev :3000 left alone · demo :5199</span></div>
-            <div>[ok   ] Tools    <span className="dim">ffmpeg · chromium</span></div>
-            <div style={{ marginTop: 8 }}><span className="tool">Secret scan</span> <span className="say">no secrets or env values on screen</span></div>
-          </div>
-        </div>
-      </section>
-
-      <section className="section white" id="compare">
-        <div className="container">
-          <div className="head">
+        </section>
+        <Capabilities />
+        <section className="section formats" id="compare">
+          <div className="container">
             <div className="kicker">Formats</div>
             <h2>Choose how people learn</h2>
+            <table className="t compare">
+              <thead><tr><th>Format</th><th>Viewer goal</th><th>What they get</th></tr></thead>
+              <tbody>
+                {COMPARE.map(([format, goal, features]) => (
+                  <tr key={format}><th scope="row">{format}</th><td>{goal}</td><td>{features}</td></tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <table className="t compare">
-            <thead><tr><th>Format</th><th>Viewer goal</th><th>What they get</th></tr></thead>
-            <tbody>
-              {COMPARE.map(([format, goal, features]) => (
-                <tr key={format}><th scope="row">{format}</th><td>{goal}</td><td>{features}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="section white faq" id="faq">
-        <div className="container" style={{ maxWidth: 860 }}>
+        </section>
+        <section className="section faq container" id="faq">
           <div className="kicker">FAQ</div>
           <h2>Common questions</h2>
           {FAQ.map(([q, a]) => (
-            <details key={q}><summary>{q}</summary><p>{a}</p></details>
+            <details key={q}><summary>{q}<ChevronDown size={20} /></summary><p>{a}</p></details>
           ))}
+        </section>
+      </main>
+      <footer className="ink site">
+        <div className="container">
+          <Brandmark />
+          <nav>{links}<a href="/llms.txt">llms.txt</a><a href="/skill.md">skill.md</a></nav>
+          <Link className="btn big" to={start}>{me ? "Open your films" : "Make a film"} <Play size={15} /></Link>
         </div>
-      </section>
-
-      <footer className="site">
-        <div className="container row between wrap">
-          <div>
-            <div className="tag">Make something people want. Then show them.</div>
-            <div>product-film-ai · open source · <a href="/llms.txt">llms.txt</a> · <a href="/skill.md">skill.md</a></div>
-          </div>
-          <Link className="btn primary" to={me ? "/films" : "/login?signup=1"}>Make a film</Link>
-        </div>
+        <div aria-hidden="true">product-film-ai.</div>
       </footer>
     </div>
   );

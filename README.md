@@ -563,5 +563,7 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[Apache License 2.0](LICENSE). The bundled fonts (Inter, Source Serif 4, JetBrains Mono) are
-under the SIL Open Font License; their licences sit next to them.
+[Apache License 2.0](LICENSE). The interface uses Manrope, Chakra Petch and Inter.
+The film renderer bundles Inter, Source Serif 4 and JetBrains Mono. All are under the
+SIL Open Font License. See the [interface licences](web/public/fonts) and
+[renderer licences](server/rendering_assets/fonts).

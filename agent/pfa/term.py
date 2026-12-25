@@ -1,10 +1,10 @@
 """Terminal output for ``pfa``: Super mode (the default), plain text, or JSON.
 
 **Super mode** paints with the web app's design tokens (``web/src/styles.css``), so the terminal
-reads like the product: YC orange for kickers, ids, actions and progress; status pills in the web
-app's soft fills (the same labels and classes as ``StatusPill.tsx``); warm muted grey for anything
+reads like the product: orange for kickers, ids, actions and progress; status pills in the web
+app's soft fills (the same labels and classes as ``StatusPill.tsx``); muted grey for anything
 secondary; bold headlines. Body text keeps the terminal's own colour, so it reads on dark and light
-themes alike. Fonts are the terminal's: the web app's serif and sans have no terminal equivalent.
+themes alike. The terminal supplies the typeface.
 
 **Plain** is the same layout without colour (pipes, ``NO_COLOR``, ``TERM=dumb``, ``--plain``).
 **JSON** prints the API's answer as is (``--json``), for scripts and coding agents.
@@ -25,23 +25,23 @@ from datetime import UTC, datetime
 
 # The web app's design tokens (web/src/styles.css :root).
 PALETTE = {
-    "orange": "#fb651e",
-    "orange_dark": "#e2540f",
-    "orange_soft": "#fff1e8",
-    "ink": "#16140f",
-    "ink_2": "#3a372f",
-    "muted": "#8a8575",
-    "line": "#e6e4dc",
-    "line_2": "#d8d5ca",
-    "cream": "#f5f5ee",
-    "paper": "#fdfdf8",
-    "green": "#1f8f4e",
-    "green_soft": "#e8f6ea",
-    "red": "#d0021b",
-    "red_soft": "#fde8e8",
-    "amber": "#b77400",
-    "amber_soft": "#fdf3dc",
-    "pill": "#efede5",
+    "orange": "#ff6235",
+    "orange_dark": "#ae360d",
+    "orange_soft": "#ffede4",
+    "ink": "#29292c",
+    "ink_2": "#48474d",
+    "muted": "#67666c",
+    "line": "#e7e7e8",
+    "line_2": "#d5d5d7",
+    "cream": "#faf9f8",
+    "paper": "#faf9f8",
+    "green": "#166043",
+    "green_soft": "#def7e9",
+    "red": "#a52c30",
+    "red_soft": "#ffedec",
+    "amber": "#79500e",
+    "amber_soft": "#fff2d4",
+    "pill": "#ededef",
 }
 
 # StatusPill.tsx: what each status says, and which pill colour it wears.

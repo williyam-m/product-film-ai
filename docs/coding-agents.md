@@ -97,7 +97,7 @@ film_app_note_save  how it started the app, so the next film starts the same way
 ```
 
 The agent tells you where it is with `film_status` (continuing, waiting for you, or blocked, and
-why), which shows on the Films page under **Agents at work**.
+why), which shows on the Films page under **Agent activity**.
 
 Good to know:
 

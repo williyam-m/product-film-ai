@@ -265,11 +265,11 @@ def test_super_mode_paints_with_the_web_apps_tokens(monkeypatch):
     monkeypatch.setenv("COLORTERM", "truecolor")
     term.configure()
     assert term.mode() == "super"
-    assert term.accent("x") == "\x1b[38;2;251;101;30mx\x1b[0m"  # --orange #fb651e
-    assert term.muted("x") == "\x1b[38;2;138;133;117mx\x1b[0m"  # --muted #8a8575
+    assert term.accent("x") == "\x1b[38;2;255;98;53mx\x1b[0m"  # --orange #ff6235
+    assert term.muted("x") == "\x1b[38;2;103;102;108mx\x1b[0m"  # --muted #67666c
     ready = term.pill("ready")  # .pill.ready: --green on --green-soft
-    assert "38;2;31;143;78" in ready and "48;2;232;246;234" in ready and "Ready" in ready
-    assert "Waiting for you" in term.pill("waiting") and "38;2;183;116;0" in term.pill("waiting")  # amber, as StatusPill
+    assert "38;2;22;96;67" in ready and "48;2;222;247;233" in ready and "Ready" in ready
+    assert "Waiting for you" in term.pill("waiting") and "38;2;121;80;14" in term.pill("waiting")  # amber, as StatusPill
     assert term.visible_len(term.pill("ready")) == len(" ● Ready ")
 
 
@@ -278,7 +278,7 @@ def test_super_mode_falls_back_to_256_colours(monkeypatch):
     monkeypatch.delenv("COLORTERM", raising=False)
     monkeypatch.setenv("TERM_PROGRAM", "xterm")
     term.configure()
-    assert term.accent("x") == "\x1b[38;5;202mx\x1b[0m"
+    assert term.accent("x") == "\x1b[38;5;203mx\x1b[0m"
     assert term.xterm256(0xF5, 0xF5, 0xEE) == 255
 
 

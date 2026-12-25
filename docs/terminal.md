@@ -20,11 +20,11 @@ In a terminal, `pfa` starts in **Super mode**, which uses the web app's design t
 
 | Web app | In the terminal |
 |---|---|
-| `--orange` `#fb651e` kickers, ids and actions | Bold orange upper-case kickers, orange ids and links |
+| `--orange` `#ff6235` accents | Bold orange upper-case kickers, orange ids and links |
 | `.pill.ready`, `.pill.rendering`, `.pill.stale`, `.pill.failed` | The same pill text and background colours, with the same labels as `StatusPill` ("Ready", "Waiting for you", "Out of date"…) |
-| `--muted` `#8a8575` secondary text | Muted grey for headings, times and hints |
+| `--muted` `#67666c` secondary text | Muted grey for headings, times and hints |
 | `--line-2` rules, `pre.code` blocks | Light rules under headings and tables; code blocks with an orange bar on the left |
-| Serif headlines | Bold headlines. The terminal draws every font, so the web app's serif and sans fonts do not apply. |
+| Manrope headlines | Bold headlines in your terminal font. |
 | Brand colours on Brand & look | Colour swatches next to each hex value |
 
 Body text keeps your terminal's own foreground colour, so it reads well on both light and dark
@@ -50,7 +50,7 @@ and its JSON schema).
 | Films | `pfa films` · `--stale` · `--trash` · `--review` · `--failed` · `--search TEXT` · `--kind web` · `--sort views` · `--page 1 --limit 24` |
 | [Learning paths](learning-paths.md) | `pfa paths` · `pfa films --shareable` · `pfa paths create --title "Setup" --films ID ID` · `pfa paths show ID` · `pfa paths check ID [--draft] [--lang es]` · `pfa paths publish ID --revision N` |
 | [Offline and SCORM courses](courses.md) | `pfa paths export ID [--lang es] [--release HASH] [--to course.zip]` · `pfa paths check ID --against course.zip` |
-| Agents at work | `pfa activity` (`--all` includes finished requests) |
+| Agent activity | `pfa activity` (`--all` includes finished requests) |
 | Record a film (dialog) | `pfa record [--feature ID] [--film ID] [--docs\|--missing] [--notes …] [--own-login] [--copy] [--run claude\|codex\|copilot]` |
 | Studio | `pfa films show <film>` and the commands in [The studio](#the-studio) |
 | Features | `pfa features` · `features add "Title" --routes /a,/b --description …` · `features delete <id>` |

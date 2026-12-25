@@ -1,6 +1,8 @@
+import { Layers, Plus, Video } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ago, type Feature } from "../api";
+import PageHeader from "../components/PageHeader";
 import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { useLoad, useSession } from "../hooks";
@@ -28,47 +30,48 @@ export default function Features() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1>Features</h1>
-          <p>What your product does, and which parts have a film. Merged pull requests land here through the GitHub webhook; agents add the features they build.</p>
-        </div>
-      </div>
-      <form className="card stack" onSubmit={add} style={{ marginBottom: 20 }}>
-        <h3>Add a feature</h3>
-        <div className="grid2">
-          <label className="field">Title<input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Send an invoice" /></label>
-          <label className="field">Likely routes (comma separated)<input className="input" value={routes} onChange={(e) => setRoutes(e.target.value)} placeholder="/invoices/new" /></label>
-        </div>
-        <label className="field">Description<textarea className="textarea" value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
-        {error && <div className="notice err">{error}</div>}
-        <div><button className="btn primary">Add feature</button></div>
-      </form>
-      <div className="card">
-        <table className="t">
-          <thead><tr><th>Feature</th><th>Source</th><th>Films</th><th /></tr></thead>
-          <tbody>
-            {data.data?.features.map((f) => (
-              <tr key={f.id}>
-                <td><b>{f.title}</b><div className="muted mono" style={{ fontSize: 12 }}>{f.id} {f.routes.join(" ")}</div></td>
-                <td className="muted">{f.source}{f.external_ref && <> · <a href={f.external_ref} target="_blank" rel="noreferrer">PR</a></>}<div>{ago(f.created_at)}</div></td>
-                <td>
-                  {f.films.length === 0 ? <span className="muted">No film yet</span> : f.films.map((x) => (
-                    <div key={x.id} className="row" style={{ gap: 6 }}><Link to={`/studio/${x.id}`}>{x.title}</Link><StatusPill status={x.status} /></div>
-                  ))}
-                </td>
-                <td style={{ textAlign: "right" }}>
-                  <button className="btn small primary" onClick={() => setRecord(f)}>{f.films.length ? "Record another" : "Record a film"}</button>{" "}
-                  <button className="btn small ghost" onClick={async () => { await api(`features/${f.id}`, { method: "DELETE" }); void data.reload(); }}>Delete</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data.data?.features.length === 0 && <div className="empty">No features yet.</div>}
-        {data.data && data.data.docsSectionsWithoutFilm > 0 && (
-          <p className="muted" style={{ marginTop: 12 }}>{data.data.docsSectionsWithoutFilm} docs sections still need a film. See <Link to="/docs">Docs</Link>.</p>
-        )}
+      <PageHeader title="Features" description="Track which features have a film. Your agent and GitHub webhook can add new features here." />
+      <div className="collection">
+        <form className="card stack composer" onSubmit={add}>
+          <h3><Plus size={19} /> Add a feature</h3>
+          <label className="field">Title<input className="input" required value={title} onChange={e => setTitle(e.target.value)} placeholder="Send an invoice" /></label>
+          <label className="field">Likely routes (comma separated)<input className="input" value={routes} onChange={e => setRoutes(e.target.value)} placeholder="/invoices/new" /></label>
+          <label className="field">Description<textarea className="textarea" value={desc} onChange={e => setDesc(e.target.value)} /></label>
+          {error && <div className="notice err" role="alert">{error}</div>}
+          <button className="btn primary">Add feature</button>
+        </form>
+        <section className="stack">
+          {data.error && <div role="alert" className="notice err">{data.error}</div>}
+          {data.loading && <p role="status">Loading features…</p>}
+          {data.data?.features.length === 0 && <div className="card empty"><Layers size={32} /><h3>No features yet</h3></div>}
+          {data.data?.features.map(f => (
+            <article key={f.id} className="card stack">
+              <div className="row between wrap">
+                <h3>{f.title}</h3>
+                <span className="muted">{f.source}{f.external_ref && <> · <a href={f.external_ref} target="_blank" rel="noreferrer">PR</a></>} · {ago(f.created_at)}</span>
+              </div>
+              {f.description && <div>{f.description}</div>}
+              <div className="mono muted">{f.id} {f.routes.join(" ")}</div>
+              {f.films.map(x => <div key={x.id} className="row wrap"><Video size={16} />
+                <Link to={`/studio/${x.id}`}>{x.title}</Link><StatusPill status={x.status} />
+              </div>)}
+              <div className="row wrap item-tools">
+                <span className="muted">{f.films.length === 0 ? "No film yet" : `${f.films.length} ${f.films.length === 1 ? "film" : "films"}`}</span>
+                <span className="spacer" />
+                <button className="btn small" onClick={() => setRecord(f)}>{f.films.length ? "Record another" : "Record a film"}</button>
+                <button className="btn small danger ghost" onClick={async () => {
+                  try {
+                    await api(`features/${f.id}`, { method: "DELETE" });
+                    void data.reload();
+                  } catch (e) { setError((e as Error).message); }
+                }}>Delete</button>
+              </div>
+            </article>
+          ))}
+          {data.data && data.data.docsSectionsWithoutFilm > 0 && (
+            <p className="muted">{data.data.docsSectionsWithoutFilm} docs sections still need a film. See <Link to="/docs">Docs</Link>.</p>
+          )}
+        </section>
       </div>
       {record && <RecordDialog featureIds={[record.id]} title={record.title} onClose={() => setRecord(null)} />}
     </div>

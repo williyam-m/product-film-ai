@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, CirclePlus, Eye, Film, Link2, MessageSquare, Search, Trash2 } from "lucide-react";
+import {
+  ArrowDownWideNarrow, ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Eye,
+  Film, LayoutGrid, Link2, List, MessageSquare, Monitor, Plus, Search, Trash2, type LucideIcon,
+} from "lucide-react";
 import { api, ago, fmtTime, type FilmSummary, type RecordRequest } from "../api";
 import RecordDialog from "../components/RecordDialog";
 import StatusPill from "../components/StatusPill";
 import { copy, useInterval, useLoad, useSession } from "../hooks";
+import PageHeader from "../components/PageHeader";
 import ExampleFilm from "../components/ExampleFilm";
+import "./films.css";
 
 const filters = { all: "All films", review: "For review", stale: "Out of date", failed: "Failed", trash: "Trash" };
 type Library = { items: FilmSummary[]; total: number; page: number; limit: number };
@@ -31,11 +36,12 @@ function FilmCard({ film: f, trash, restore }: { film: FilmSummary; trash: boole
   const { toast, me } = useSession();
   const [copied, setCopied] = useState(false);
   const studio = `/studio/${f.id}`;
-  const label = `${f.kind} · ${f.visibility} · ${ago(f.updated_at)}`;
+  const kind = f.kind === "electron" ? "Desktop" : f.kind === "web" ? "Web" : "Terminal";
   const thumb = (
     <div className="thumb">
       {f.poster_url ? <img loading="lazy" alt="" src={new URL(f.poster_url, window.location.href).pathname} /> : <Film size={34} />}
       <StatusPill status={f.status} />
+      {!trash && <span className="open-studio"><ArrowRight size={20} /></span>}
       {f.duration > 0 && <span className="dur">{fmtTime(f.duration)}</span>}
     </div>
   );
@@ -44,19 +50,23 @@ function FilmCard({ film: f, trash, restore }: { film: FilmSummary; trash: boole
       {trash ? thumb : <Link to={studio} aria-label={`Open ${f.title}`}>{thumb}</Link>}
       <div className="body">
         {trash ? <strong>{f.title}</strong> : <Link to={studio} className="title">{f.title}</Link>}
-        <span className="muted">{label}</span>
+        <div className="film-meta">
+          <span><Monitor size={14} /> {kind}</span>
+          <span>{f.visibility}</span>
+          <time dateTime={f.updated_at} title={new Date(f.updated_at).toLocaleString()}>{ago(f.updated_at)}</time>
+        </div>
         {f.status === "rendering" && f.progress && <div>
           <div className="progress"><div style={{ width: Math.round(f.progress.progress * 100) + "%" }} /></div>
           <span className="muted">{f.progress.stage || "Queued"}</span>
         </div>}
         {trash ? me?.role !== "viewer" && <button className="btn small" onClick={restore}>Restore</button> : (
-          <div className="row film-actions">
+          <div className="film-actions">
             <span className="row"><Eye size={15} /> {f.views} {f.views === 1 ? "view" : "views"}</span>
-            {!!f.comments_open && <Link to={studio + "?tab=comments"} className="row" title="Open comments">
+            {!!f.comments_open && <Link to={studio + "?tab=comments"} className="row" aria-label={`${f.comments_open} open comments`} title="Open comments">
               <MessageSquare size={14} /> {f.comments_open}
             </Link>}
             <span className="spacer" />
-            {f.published && <button className="btn ghost small" onClick={async () => {
+            {f.published && <button className="btn small" onClick={async () => {
               if (!await copy(f.share_url)) return toast("Could not copy the link. Open Share in Studio.");
               setCopied(true);
               window.setTimeout(() => setCopied(false), 2200);
@@ -76,7 +86,21 @@ function what(r: RecordRequest): string {
   return r.features.join(", ");
 }
 
-
+function FilterSelect({ label, icon: Icon, value, change, choices }: {
+  label: string;
+  icon: LucideIcon;
+  value: string;
+  change: (value: string) => void;
+  choices: Record<string, string>;
+}) {
+  return <label className="filter-select">
+    <Icon size={16} />
+    <span>{choices[value] ?? Object.values(choices)[0]}</span><ChevronDown size={14} />
+    <select aria-label={label} value={value} onChange={e => change(e.target.value)}>
+      {Object.entries(choices).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+    </select>
+  </label>;
+}
 
 export default function Films() {
   const { brand, me, toast } = useSession();
@@ -85,11 +109,12 @@ export default function Films() {
   const [recording, setRecording] = useState(false);
   const canEdit = me?.role !== "viewer";
   const filter = params.get("filter") || "all";
+  const list = params.get("view") === "list";
   const update = (key: string, value: string) => {
     setParams(old => {
       const next = new URLSearchParams(old);
       if (value) next.set(key, value); else next.delete(key);
-      if (key !== "page") next.delete("page");
+      if (key !== "page" && key !== "view") next.delete("page");
       return next;
     }, { replace: true });
   };
@@ -126,17 +151,16 @@ export default function Films() {
 
   return (
     <div className="library">
-      <div className="page-head">
-        <div>
-          <div className="kicker">{brand?.name}</div>
-          <h1>Films</h1>
-        </div>
-        {canEdit && <button className="btn primary big" onClick={() => setRecording(true)}><CirclePlus size={18} /> Record a film</button>}
-      </div>
+      <PageHeader title="Film library">
+        <label className="search"><Search size={19} />
+          <input className="input" type="search" placeholder="Search films" aria-label="Search films" value={search} onChange={e => setSearch(e.target.value)} />
+        </label>
+        {canEdit && <button className="btn primary big" onClick={() => setRecording(true)}><Plus size={18} /> Record a film</button>}
+      </PageHeader>
       {active.length > 0 && (
         <details className="card activity" open={active.some(r => r.state !== "continuing" || Date.now() - Date.parse(r.updated_at) < 300000)}>
           <summary>Agent activity · {active.length} recent updates</summary>
-          <table className="t">
+          <table className="t responsive-table">
             <tbody>
               {active.map((r) => (
                 <tr key={r.id}>
@@ -166,37 +190,36 @@ export default function Films() {
         </details>
       )}
 
-      <div className="row wrap filters">
-        <div className="tabs">
+      <div className="library-tools">
+        <div className="tabs" role="group" aria-label="Filter by status">
           {Object.entries(filters).map(([key, label]) => (
-            <button key={key} aria-pressed={filter === key} className={filter === key ? "on" : ""} onClick={() => update("filter", key)}>
+            <button key={key} aria-pressed={filter === key} onClick={() => update("filter", key)}>
               {key === "trash" && <Trash2 size={14} />} {label}
+              {filter === key && data && <span className="total" aria-hidden="true">{data.total}</span>}
             </button>
           ))}
         </div>
-        <label className="search"><Search size={17} />
-          <input className="input" type="search" placeholder="Search titles and scripts" aria-label="Search films" value={search} onChange={e => setSearch(e.target.value)} />
-        </label>
-      </div>
-      <div className="row wrap library-sort">
-        <span className="muted" role="status">{data ? `${data.total} ${data.total === 1 ? "film" : "films"}` : films.loading ? "Loading…" : ""}</span>
-        <span className="spacer" />
-        <select aria-label="Film type" value={kind} onChange={e => update("kind", e.target.value)}>
-          <option value="">All types</option><option value="web">Web</option><option value="electron">Desktop</option><option value="terminal">Terminal</option>
-        </select>
-        <select aria-label="Sort films" value={q.get("sort")!} onChange={e => update("sort", e.target.value)}>
-          <option value="recent">Last updated</option><option value="created">Newest first</option><option value="views">Most viewed</option><option value="title">Title A–Z</option>
-        </select>
+        <span className="sr-only" role="status">{data ? `${data.total} ${data.total === 1 ? "film" : "films"}` : films.loading ? "Loading…" : ""}</span>
+        <div className="library-options">
+          <FilterSelect label="Film type" icon={Film} value={kind} change={value => update("kind", value)}
+            choices={{ "": "All types", web: "Web", electron: "Desktop", terminal: "Terminal" }} />
+          <FilterSelect label="Sort films" icon={ArrowDownWideNarrow} value={q.get("sort")!} change={value => update("sort", value)}
+            choices={{ recent: "Last updated", created: "Newest first", views: "Most viewed", title: "Title A–Z" }} />
+          <div className="layout-switch" role="group" aria-label="Library layout">
+            <button aria-label="Grid view" aria-pressed={!list} onClick={() => update("view", "")}><LayoutGrid size={17} /></button>
+            <button aria-label="List view" aria-pressed={list} onClick={() => update("view", "list")}><List size={18} /></button>
+          </div>
+        </div>
       </div>
       {films.error && <div className="notice err">{films.error} <button className="btn small" onClick={films.reload}>Retry</button></div>}
       {data && !data.items.length && (
         term || kind || data.page > 1 ? <div className="card empty">
-          <h3>No matching films</h3><button className="btn" onClick={() => { setSearch(""); setParams({ filter }); }}>Clear filters</button>
+          <h3>No matching films</h3><button className="btn" onClick={() => { setSearch(""); setParams(list ? { filter, view: "list" } : { filter }); }}>Clear filters</button>
         </div> : filter === "all" && canEdit ? <FirstFilm record={() => setRecording(true)} /> :
           <div className="card empty"><h3>{filter === "trash" ? "Trash is empty" : filter === "stale" ? "Everything is up to date" :
             filter === "review" ? "No films waiting for review" : filter === "failed" ? "No failed renders" : "No films yet"}</h3></div>
       )}
-      <div className="film-grid">
+      <div className={list ? "film-list" : "film-grid"}>
         {data?.items.map(f => <FilmCard key={f.id} film={f} trash={filter === "trash"} restore={() => restore(f.id)} />)}
       </div>
       {data && data.total > data.limit && <nav className="row pagination" aria-label="Pages">

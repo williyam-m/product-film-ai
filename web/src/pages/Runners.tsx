@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ago, type Feature, type FilmSummary, type Runner, type RunnerJob } from "../api";
@@ -108,12 +109,7 @@ export default function Runners() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1>Runners</h1>
-          <p>Record films from anywhere. A runner is any machine (a Mac mini, a Linux box, a CI VM) with your repo and a coding agent. It picks up requests, out-of-date films and merged pull requests, and records them with its own agent, nobody at the keyboard.</p>
-        </div>
-      </div>
+      <PageHeader title="Runners" description="Connect a machine with your repo and a coding agent to record requests, refresh films and cover merged pull requests." />
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="card stack">
           <h3>Machines</h3>
@@ -183,7 +179,7 @@ pfa runner --agent-cmd 'my-agent --prompt {prompt}'`}</pre>
 
       <div className="card" style={{ marginTop: 20 }}>
         <h3>Jobs</h3>
-        <table className="t">
+        <table className="t responsive-table">
           <thead><tr><th>Job</th><th>Status</th><th>Step</th><th>Film</th><th /></tr></thead>
           <tbody>
             {jobs.data?.map((j) => (

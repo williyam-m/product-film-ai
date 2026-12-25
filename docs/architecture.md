@@ -211,9 +211,10 @@ the pull request the same way, so one pull request gets one film.
 
 React 19, TypeScript and Vite. In production Django serves the built app (WhiteNoise) from the
 same address as the API, and the app uses the session cookie and CSRF. In development the Vite
-dev server (port 5273) proxies the API. Pages: Films, Studio, Features, Docs, Launch planner,
-Runners, Brand & look, Connect your agent, Settings, plus sign-in, device approval and agent
-sign-up approval.
+dev server (port 5273) proxies the API. The navigation bar links to Films, Learning paths,
+Features, Docs and Launch planner. Open a film to enter Studio. The workspace menu contains
+Brand & look, Connect your agent, Runners, Settings and the workspace and brand selectors.
+Sign-in, device approval and agent sign-up approval share an authorization screen layout.
 
 ## Deployment
 

@@ -1,3 +1,4 @@
+import "../test/dialog";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -23,8 +24,6 @@ function show() {
 beforeEach(() => {
   document.cookie = "csrftoken=abc";
   vi.stubGlobal("fetch", fetchMock);
-  HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
-  HTMLDialogElement.prototype.close ??= function () { this.open = false; };
 });
 
 afterEach(() => {

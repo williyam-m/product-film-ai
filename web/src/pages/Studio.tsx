@@ -1,3 +1,4 @@
+import "./studio.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ChartNoAxesColumn, ChevronLeft, Compass, Clapperboard, FileText, History, Languages, MessageSquare, Mic, Palette, Redo2, RotateCw, Share2, Undo2 } from "lucide-react";
@@ -138,7 +139,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
   ] as const;
   return (
     <div className="editor">
-      <div className="page-head">
+      <div className="edit-head">
         <div>
           <Link className="back" to="/films"><ChevronLeft size={15} /> Films</Link>
           <h1>{older ? viewing.title || f.title : title}</h1>
@@ -178,89 +179,84 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
         {latest.stage || "Queued"} · {Math.round(latest.progress * 100)}%
         <div className="progress"><div style={{ width: latest.progress * 100 + "%" }} /></div>
       </div>}
-      <div className="tabs studio-tabs" aria-label="Studio tools">
-        {tabs.filter(([key]) => canEdit || (key !== "booth" && key !== "direct")).map(([key, Icon]) => (
-          <button key={key} aria-pressed={tab === key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
-            <Icon size={16} />{key[0].toUpperCase() + key.slice(1)}
-          </button>
-        ))}
-      </div>
       <div className="studio">
         <div className="preview">
-          <div className="player-box">
-            {shown?.video_url ? (
-              <video
-                ref={video}
-                key={shown.id}
-                src={dubSrc ?? rel(shown.video_url)}
-                poster={rel(shown.poster_url)}
-                controls
-                playsInline
-                onLoadedMetadata={() => {
-                  if (pendingSeek.current !== null) seek(pendingSeek.current);
-                  else if (resume.current) seek(resume.current.time, resume.current.play);
-                  resume.current = null;
-                  pendingSeek.current = null;
-                }}
-                onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
-              >
-                {!dubSrc && shown.captions_url && <track kind="captions" src={rel(shown.captions_url)} srcLang="en" label="English" />}
-              </video>
-            ) : null}
-            {!shown?.video_url && (
-              <div className="overlay">
-                {latest?.status === "failed" ? (
-                  <div><b>The render failed.</b><div style={{ fontSize: 13, opacity: .8, maxWidth: 520 }}>{latest.error.slice(-300)}</div></div>
-                ) : (
-                  <div style={{ width: 320 }}>
-                    <div className="serif" style={{ fontSize: 26, color: "#fff" }}>{latest?.stage || "Queued"}</div>
-                    <div className="progress" style={{ marginTop: 10 }}><div style={{ width: `${Math.round((latest?.progress ?? 0) * 100)}%` }} /></div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          <div
-            className="timeline"
-            role="slider"
-            aria-label="Timeline"
-            aria-valuemin={0}
-            aria-valuemax={duration}
-            aria-valuenow={Math.min(t, duration)}
-            aria-valuetext={fmtTime(t)}
-            tabIndex={0}
-            onKeyDown={e => {
-              const positions: Record<string, number> = { ArrowLeft: t - 1, ArrowRight: t + 1, Home: 0, End: duration };
-              if (Object.hasOwn(positions, e.key)) { e.preventDefault(); seek(positions[e.key], false); }
-            }}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              seek(((e.clientX - r.left) / r.width) * duration);
-            }}
-          >
-            {segments.map((s, i) => (
-              <div
-                key={i}
-                className={`seg ${s.kind !== "beat" ? "card" : ""} ${activeSeg === s ? "active" : ""} ${s.payoff ? "payoff" : ""}`}
-                style={{ left: `${(s.out_start / duration) * 100}%`, width: `calc(${((s.out_end - s.out_start) / duration) * 100}% - 2px)` }}
-                title={s.say || s.kind}
-              >
-                {s.kind === "beat" ? s.say : s.kind === "title" ? "Title" : "End"}
-              </div>
-            ))}
-            <div className="head" style={{ left: `${(t / duration) * 100}%` }} />
-          </div>
-          <div ref={setCaptionPreview} />
-          <div className="row wrap preview-meta">
-            <span>Take {shown?.take_number} · v{shown?.number}</span>
-            {shown?.status === "ready" && shown.id !== live?.id && <span className="pill">Off air</span>}
-            <span className="spacer" />
-            <span className="muted mono">{fmtTime(t)} / {fmtTime(duration)}</span>
-            {older && <button className="btn small" onClick={() => watch(null)}>Back to latest</button>}
+          <div className="monitor">
+            <div className="player-box">
+              {shown?.video_url ? (
+                <video
+                  ref={video}
+                  key={shown.id}
+                  src={dubSrc ?? rel(shown.video_url)}
+                  poster={rel(shown.poster_url)}
+                  controls
+                  playsInline
+                  onLoadedMetadata={() => {
+                    if (pendingSeek.current !== null) seek(pendingSeek.current);
+                    else if (resume.current) seek(resume.current.time, resume.current.play);
+                    resume.current = null;
+                    pendingSeek.current = null;
+                  }}
+                  onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+                >
+                  {!dubSrc && shown.captions_url && <track kind="captions" src={rel(shown.captions_url)} srcLang="en" label="English" />}
+                </video>
+              ) : null}
+              {!shown?.video_url && (
+                <div className="overlay">
+                  {latest?.status === "failed" ? (
+                    <div><b>The render failed.</b><div style={{ fontSize: 13, opacity: .8, maxWidth: 520 }}>{latest.error.slice(-300)}</div></div>
+                  ) : (
+                    <div className="render-summary">
+                      <div className="render-stage">{latest?.stage || "Queued"}</div>
+                      <div className="progress" style={{ marginTop: 10 }}><div style={{ width: `${Math.round((latest?.progress ?? 0) * 100)}%` }} /></div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <div
+              className="timeline"
+              role="slider"
+              aria-label="Timeline"
+              aria-valuemin={0}
+              aria-valuemax={duration}
+              aria-valuenow={Math.min(t, duration)}
+              aria-valuetext={fmtTime(t)}
+              tabIndex={0}
+              onKeyDown={e => {
+                const positions: Record<string, number> = { ArrowLeft: t - 1, ArrowRight: t + 1, Home: 0, End: duration };
+                if (Object.hasOwn(positions, e.key)) { e.preventDefault(); seek(positions[e.key], false); }
+              }}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                seek(((e.clientX - r.left) / r.width) * duration);
+              }}
+            >
+              {segments.map((s, i) => (
+                <div
+                  key={i}
+                  className={`seg ${s.kind !== "beat" ? "bookend" : ""} ${activeSeg === s ? "active" : ""} ${s.payoff ? "payoff" : ""}`}
+                  style={{ left: `${(s.out_start / duration) * 100}%`, width: `calc(${((s.out_end - s.out_start) / duration) * 100}% - 2px)` }}
+                  title={s.say || s.kind}
+                >
+                  {s.kind === "beat" ? s.say : s.kind === "title" ? "Title" : "End"}
+                </div>
+              ))}
+              <div className="head" style={{ left: `${(t / duration) * 100}%` }} />
+            </div>
+            <div ref={setCaptionPreview} />
+            <div className="row wrap preview-meta">
+              <span>Take {shown?.take_number} · v{shown?.number}</span>
+              {shown?.status === "ready" && shown.id !== live?.id && <span className="pill">Off air</span>}
+              <span className="spacer" />
+              <span className="muted mono">{fmtTime(t)} / {fmtTime(duration)}</span>
+              {older && <button className="btn small" onClick={() => watch(null)}>Back to latest</button>}
+            </div>
           </div>
           {!dubSrc && silent.length > 0 && shown?.style.voice !== "none" &&
             <div className="notice" role="status">No narrator audio for {silent.join(", ")}. Check the voice engine or record in Booth.</div>}
-          <div className="row wrap downloads">
+          <div className="row wrap downloads" role="group" aria-label="Film downloads">
             {shown?.social_url && <ClipPreview cut={shown} src={rel(shown.social_url)!} pause={() => video.current?.pause()} />}
             {downloads.map(([label, url]) => url && <a key={label} className="btn small" href={rel(url)} download
               onClick={label === "Guide ZIP" ? e => void downloadGuide(e, toast) : undefined}>{label}</a>)}
@@ -281,6 +277,13 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
           </div>}
         </div>
 
+        <div className="tabs studio-tabs" role="group" aria-label="Studio tools">
+          {tabs.filter(([key]) => canEdit || (key !== "booth" && key !== "direct")).map(([key, Icon]) => (
+            <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+              <Icon size={16} />{key[0].toUpperCase() + key.slice(1)}
+            </button>
+          ))}
+        </div>
         <div className="inspector">
           {older && (tab === "script" || tab === "direct" || tab === "look" || tab === "booth") && <div className="notice">
             Editing is paused. The settings below belong to the latest take.

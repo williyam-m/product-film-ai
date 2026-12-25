@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, CheckCircle2, Globe2, History, ListVideo, X } from "lucide-react";
 import { api, ApiError, fmtTime, type Version } from "../api";
-import { useLoad } from "../hooks";
+import { useLoad, useModal } from "../hooks";
 import "./publish.css";
 
 type Summary = Pick<Version, "id" | "number" | "title" | "duration"> & {
@@ -93,17 +93,12 @@ export default function PublishDialog({ filmId, cut, close, inspect, published }
   filmId: string; cut: Pick<Version, "id" | "number">; close: () => void;
   inspect: (tab: "languages" | "comments") => void; published: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModal();
   const report = useLoad<Impact>("versions/" + cut.id + "/impact");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [changed, setChanged] = useState(false);
   const data = report.data;
-  useEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
 
   const publish = async () => {
     if (!data || busy || changed || !data.video_available) return;

@@ -1,0 +1,55 @@
+/* Inline in the page so downloaded lessons and guides also work offline. */
+:root {
+  --ink:#29292c; --muted:#626168; --paper:#faf9f8; --line:#24222b20;
+  --green:#166043; --accent:#ac380e; --wash:#ffede4; --brand:#ff6235;
+  --sky:radial-gradient(ellipse 58% 80% at 10% 0,#ffcbcd,transparent),
+        radial-gradient(ellipse 57% 80% at 96% 16%,#ffdbb9,transparent),
+        linear-gradient(#ffefe8, var(--paper));
+  --shadow:0 10px 34px -16px #3b292426;
+  --sans:Inter,system-ui,sans-serif;
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body {
+  margin:0; font:15px/1.55 var(--sans); letter-spacing:-.012em; color:var(--ink);
+  background-color:var(--paper); background-image:var(--sky); background-size:100% 640px;
+  background-repeat:no-repeat; overflow-wrap:anywhere;
+}
+a { color:inherit; text-underline-offset:4px }
+button,select,input,.watch,.try,.action {
+  max-width:100%; padding:10px 15px; border:1px solid var(--line); border-radius:99px;
+  color:var(--ink); background:white; font:550 14px/1.4 var(--sans);
+  transition:background .2s, border-color .2s, box-shadow .2s;
+}
+button,select,.watch,.try,.action { cursor:pointer; text-decoration:none }
+button:disabled { opacity:.5; cursor:default }
+button:enabled:hover,select:hover { border-color:#29292c80 }
+:focus-visible { outline:3px solid #465bba; outline-offset:3px }
+header {
+  width:min(92%,1160px); margin:22px auto 0; padding:10px 14px 10px 21px;
+  background:#ffffff70; border:1px solid var(--line); border-radius:40px;
+  font-size:14px;
+}
+header :is(b,strong), .brand { font-size:18px; letter-spacing:-.035em }
+header a { text-decoration:none }
+header a:hover { text-decoration:underline }
+h1 { font:780 clamp(28px,3.5vw,46px)/1.1 var(--sans); letter-spacing:-.045em; text-wrap:balance }
+h2 { letter-spacing:-.025em }
+.eyebrow { font-size:12px; letter-spacing:.06em; text-transform:uppercase; font-weight:650; color:var(--accent) }
+aside,article,.card,.stage { border:1px solid var(--line); background:white; border-radius:20px; box-shadow:var(--shadow) }
+.embed header { margin:8px auto 0; width:96% }
+@media(max-width:700px) {
+  header { padding:13px 16px; margin-top:13px; border-radius:22px }
+  button,select,.watch,.try,.action { padding:9px 11px; font-size:13px }
+  input[type=search] { font-size:16px }
+}
+@media(prefers-reduced-motion:no-preference) and (min-height:500px) {
+  main { animation:enter .4s ease-out }
+  @keyframes enter { from { opacity:0; transform:translateY(7px) } }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { transition:none !important; animation:none !important; scroll-behavior:auto !important }
+}
+{% if monochrome %}
+:root { --ink:#101010; --paper:#fafafa; --muted:#555; --accent:#101010; --brand:#101010; --wash:#f4f4f4; --sky:linear-gradient(#ebebeb,#fafafa); accent-color:var(--ink) }
+{% endif %}

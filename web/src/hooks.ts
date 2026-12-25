@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Brand, type Me } from "./api";
 
 export function useLoad<T>(path: string | null, deps: unknown[] = []) {
@@ -21,7 +21,8 @@ export function useLoad<T>(path: string | null, deps: unknown[] = []) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ...deps]);
-  useEffect(() => {
+  // Clear the previous result before painting a new set of filters or a different workspace.
+  useLayoutEffect(() => {
     setLoading(!!path);
     setError(null);
     setData(null);
@@ -70,4 +71,15 @@ export async function copy(text: string): Promise<boolean> {
     ta.select();
     try { return document.execCommand("copy"); } catch { return false; } finally { ta.remove(); }
   }
+}
+
+/** Close before React removes the dialog so the browser can restore trigger focus. */
+export function useModal() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  return dialog;
 }

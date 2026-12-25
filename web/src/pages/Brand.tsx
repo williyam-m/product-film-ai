@@ -1,3 +1,5 @@
+import { BookOpen, Clapperboard, GitBranch, Palette, Plug, RefreshCw, Save } from "lucide-react";
+import PageHeader from "../components/PageHeader";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, MUSIC, VOICES, type Brand as BrandT, type FilmStyle, type LookSource, type Runner } from "../api";
@@ -67,15 +69,23 @@ export default function Brand() {
   const hook = `${me?.publicUrl ?? location.origin}/api/v1/integrations/github/${b.id}`;
 
   return (
-    <div>
-      <div className="page-head">
-        <div><h1>Brand & look</h1><p>Every film is cut in your brand. We learn your colours and fonts from your product while it records, and from your website; anything you set here wins.</p></div>
-        <button className="btn primary" onClick={save}>Save</button>
+    <div className="brand-page">
+      <PageHeader title="Brand & look" description="Set your film defaults. Your choices take priority over colours and fonts detected in your product or website." />
+      <div className="brand-tools">
+        <nav aria-label="Brand sections">
+          <a href="#identity">Identity</a>
+          <a href="#defaults">Film defaults</a>
+          <a href="#updates">Updates</a>
+          <a href="#integrations">Integrations</a>
+          <a href="#github">GitHub</a>
+          <a href="#embeds">Embeds</a>
+        </nav>
+        <button className="btn primary" onClick={save}><Save size={16} /> Save</button>
       </div>
       {error && <div className="notice err" style={{ marginBottom: 12 }}>{error}</div>}
       <div className="grid2" style={{ alignItems: "start" }}>
-        <div className="card stack">
-          <h3>Brand</h3>
+        <div className="card stack" id="identity">
+          <h3><Palette size={19} /> Brand</h3>
           <label className="field">Name<input className="input" value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
           <div className="row" style={{ alignItems: "flex-end" }}>
             <label className="field" style={{ flex: 1 }}>Website<input className="input" type="url" value={b.website} onChange={(e) => setB({ ...b, website: e.target.value })} placeholder="https://acme.com" /></label>
@@ -109,8 +119,8 @@ export default function Brand() {
           <label className="check"><input type="checkbox" checked={b.badge} onChange={(e) => setB({ ...b, badge: e.target.checked })} />“Made with product-film-ai” on the end card</label>
         </div>
 
-        <div className="card stack">
-          <h3>Film defaults</h3>
+        <div className="card stack" id="defaults">
+          <h3><Clapperboard size={19} /> Film defaults</h3>
           <label className="field">Narrator<select className="select" value={st.voice} onChange={(e) => setStyle({ voice: e.target.value })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
           <div className="grid2">
             <label className="field">Music<select className="select" value={st.music} onChange={(e) => setStyle({ music: e.target.value })}>{MUSIC.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
@@ -124,8 +134,8 @@ export default function Brand() {
           <label className="check"><input type="checkbox" checked={st.zoom !== "off"} onChange={(e) => setStyle({ zoom: e.target.checked ? "auto" : "off" })} />Auto zoom</label>
         </div>
 
-        <div className="card stack">
-          <h3>Keep films current</h3>
+        <div className="card stack" id="updates">
+          <h3><RefreshCw size={19} /> Keep films current</h3>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>
             A film goes out of date when a push touches the code it watches or a docs section it shows changes. A <Link to="/runners">runner</Link> can record the new take with its own coding agent, nobody at the keyboard.
           </p>
@@ -142,8 +152,8 @@ export default function Brand() {
           {noRunner && (b.auto_refresh !== "off" || b.pr_films) && <div className="notice">No runner yet: start <code>pfa runner</code> on a machine with your repo, or nothing is recorded.</div>}
         </div>
 
-        <div className="card stack">
-          <h3>Integrations</h3>
+        <div className="card stack" id="integrations">
+          <h3><Plug size={19} /> Integrations</h3>
           <label className="field">Repos for this brand (git remotes, one per line)
             <textarea className="textarea mono" value={b.repo_remotes.join("\n")} onChange={(e) => setB({ ...b, repo_remotes: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })} placeholder="git@github.com:acme/app.git" />
           </label>
@@ -152,8 +162,8 @@ export default function Brand() {
           <label className="field">Post webhook (Zapier, Make, n8n, Buffer…)<input className="input" type="url" value={b.post_webhook_url} onChange={(e) => setB({ ...b, post_webhook_url: e.target.value })} /></label>
         </div>
 
-        <div className="card stack">
-          <h3>GitHub webhook</h3>
+        <div className="card stack" id="github">
+          <h3><GitBranch size={19} /> GitHub webhook</h3>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>In your repo: Settings → Webhooks → Add webhook, content type <code>application/json</code>, events <b>push</b> and <b>pull requests</b>. Pushes that touch a film's watched paths flag it; merged pull requests become features (and films, when turned on above).</p>
           <label className="field">Payload URL
             <div className="row"><input className="input mono" readOnly value={hook} /><button className="btn small" onClick={async () => { await copy(hook); toast("Copied"); }}>Copy</button></div>
@@ -163,8 +173,8 @@ export default function Brand() {
           </label>
         </div>
 
-        <div className="card stack">
-          <h3>Docs embeds</h3>
+        <div className="card stack" id="embeds">
+          <h3><BookOpen size={19} /> Docs embeds</h3>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>One script tag on your docs site places every docs film under its heading and keeps it current. The key only lists this brand's published, non-private docs films.</p>
           <pre className="code" style={{ fontSize: 11.5 }}>{`<script async src="${me?.publicUrl ?? location.origin}/embed.js" data-key="${b.embed_key}"></script>`}</pre>
           <div><Link className="btn small" to="/docs">Open docs films</Link></div>

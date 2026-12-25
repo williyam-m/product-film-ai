@@ -15,14 +15,18 @@ const item = { id: "film_1", title: "Invoices", kind: "web", status: "ready", up
 const page = (items: unknown[]) => reply(200, { items, total: items.length, page: 1, limit: 24 });
 
 it("separates the first visit from a fruitless script search", async () => {
-  const fetchMock = vi.fn(async () => page([]));
+  let finish!: (r: unknown) => void;
+  const search = new Promise(resolve => { finish = resolve; });
+  const fetchMock = vi.fn(async (url: string) => url.includes("search=") ? search : page([]));
   library(fetchMock);
   expect(await screen.findByLabelText("Example product film")).toBeTruthy();
   expect(screen.getByText("Take the tour").getAttribute("href")).toBe("/example/tour.html");
   expect(screen.getByText("Read guide").getAttribute("href")).toBe("/example/index.html");
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "unknown" } });
+  await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining("search=unknown")));
+  expect(screen.queryByText("No matching films")).toBeNull();
+  finish(page([]));
   expect(await screen.findByText("No matching films")).toBeTruthy();
-  expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining("search=unknown"));
   fireEvent.click(screen.getByText("Clear filters"));
   expect(await screen.findByText("Make your first film")).toBeTruthy();
 });
@@ -58,4 +62,19 @@ it("loads example cuts on demand and keeps the same action when switching to ver
   expect(clip.querySelector("track")?.src).toContain("acme-vertical");
   fireEvent(dialog, new Event("close"));
   expect(dialog.querySelector("video")).toBeNull();
+});
+
+it("switches layouts without losing the current results or sort", async () => {
+  const fetchMock = vi.fn(async () => page([item]));
+  library(fetchMock);
+  await screen.findByText("Invoices");
+  fireEvent.change(screen.getByLabelText("Sort films"), { target: { value: "views" } });
+  await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining("sort=views")));
+  fireEvent.click(screen.getByRole("button", { name: "List view" }));
+  expect(screen.getByRole("button", { name: "List view" }).getAttribute("aria-pressed")).toBe("true");
+  expect((screen.getByLabelText("Sort films") as HTMLSelectElement).value).toBe("views");
+  expect(screen.getByText("Invoices").getAttribute("href")).toBe("/studio/film_1");
+  fireEvent.click(screen.getByRole("button", { name: "Grid view" }));
+  expect(screen.getByRole("button", { name: "Grid view" }).getAttribute("aria-pressed")).toBe("true");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });

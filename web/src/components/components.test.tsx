@@ -1,3 +1,4 @@
+import "../test/dialog";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -76,7 +77,7 @@ describe("RecordDialog", () => {
     expect(screen.getByText(/includes a 14-day token scoped to this brand/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Claude Code" }));
-    await vi.waitFor(() => expect(s.toast).toHaveBeenCalledWith("Copied for Claude Code"));
+    expect(await screen.findByText("Copied for Claude Code")).toBeTruthy();
     // Shell-quoted so the prompt survives as one argument, apostrophes and all.
     expect(writeText).toHaveBeenCalledWith(`claude 'Use product-film-ai to record a narrated product film of it'\\''s invoices.'`);
     fireEvent.click(screen.getByRole("button", { name: "GitHub Copilot (VS Code)" }));
@@ -94,11 +95,11 @@ describe("RecordDialog", () => {
   it("closes on Escape and on the backdrop, not on the dialog", () => {
     const onClose = vi.fn();
     render(<WithSession value={session()}><RecordDialog onClose={onClose} /></WithSession>);
-    fireEvent.click(screen.getByRole("dialog"));
+    fireEvent.click(screen.getByRole("heading"));
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel"));
     expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("dialog").parentElement!);
+    fireEvent.click(screen.getByRole("dialog"));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
@@ -118,6 +119,20 @@ describe("Shell", () => {
     fireEvent.change(screen.getByLabelText("Workspace"), { target: { value: "9" } });
     await vi.waitFor(() => expect(s.refresh).toHaveBeenCalled());
     expect(currentWorkspace()).toBe("9");
+  });
+
+  it("exposes the workspace tools and returns focus on Escape", () => {
+    shell(session({ me: me([{ id: 5, name: "Acme", role: "owner" }]) }));
+    const toggle = screen.getByRole("button", { name: "Toggle navigation" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    fireEvent.pointerDown(screen.getByRole("main"));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("has no switcher with one workspace", () => {

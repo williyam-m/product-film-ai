@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ago, type DocsSection, type DocsTodo, type DocsTodoItem, type SectionState } from "../api";
@@ -100,18 +101,14 @@ export default function Docs() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1>Docs films</h1>
-          <p>product-film-ai reads your docs, finds the sections that show something being done in the app, and your agent records them. Embeds name their section, so they always play the newest take at the right line.</p>
-        </div>
-        <button className="btn primary big" disabled={!toRecord.length} onClick={() => setDialog({ all: true })}>Record them with my agent</button>
-      </div>
+      <PageHeader title="Docs films" description="Find sections that need a walkthrough. Each embed follows the latest take and starts at the relevant step.">
+        <button className="btn primary" disabled={!toRecord.length} onClick={() => setDialog({ all: true })}>Record them with my agent</button>
+      </PageHeader>
 
-      <form className="card row wrap" onSubmit={connect} style={{ marginBottom: 20 }}>
-        <input className="input" style={{ flex: 1, minWidth: 260 }} type="url" required placeholder="https://docs.yourproduct.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Docs address" />
+      <form className="card row wrap docs-connect" onSubmit={connect}>
+        <input className="input" style={{ flex: 1, minWidth: "min(260px, 100%)" }} type="url" required placeholder="https://docs.yourproduct.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Docs address" />
         <button className="btn primary">Connect docs</button>
-        <span className="muted" style={{ fontSize: 13 }}>Any static docs site; Mintlify, GitBook and Docusaurus via llms.txt or sitemap.xml.</span>
+        <span className="muted" style={{ fontSize: 13 }}>Connect a static site, Mintlify, GitBook or Docusaurus using llms.txt or sitemap.xml.</span>
         {error && <div className="notice err" style={{ width: "100%" }}>{error}</div>}
       </form>
 
@@ -205,7 +202,7 @@ export default function Docs() {
           {pages.map((p) => (
             <div key={p.url} style={{ marginTop: 14 }}>
               <div className="row"><b>{p.title}</b><a className="muted" style={{ fontSize: 12 }} href={p.url} target="_blank" rel="noreferrer">{p.url}</a></div>
-              <table className="t">
+              <table className="t responsive-table">
                 <tbody>
                   {p.sections.map((s) => (
                     <tr key={s.id}>

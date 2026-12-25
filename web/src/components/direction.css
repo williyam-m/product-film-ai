@@ -1,4 +1,4 @@
-.brief { padding:14px 16px; background:var(--cream); border:1px solid var(--line); border-radius:12px }
+.brief { padding:14px 16px; background:var(--paper); border:1px solid var(--line); border-radius:12px }
 .brief summary { cursor:pointer; font-weight:600 }
 .brief summary small { color:var(--muted); font-weight:400; margin-left:6px }
 .brief-fields { margin-top:16px }
@@ -22,12 +22,12 @@
 .style-picker .showcase i:nth-child(2) { inset:19% 17% 12% 29%; background:white; transform:rotate(6deg) }
 .style-picker .showcase i:nth-child(3) { width:27%; left:41%; top:48%; height:14%; background:#9b83ec; transform:rotate(6deg) }
 .format-picker { margin:10px 0 2px }
-.format-picker i { height:24px; border:1.5px solid; border-radius:3px; background:var(--cream) }
+.format-picker i { height:24px; border:1.5px solid; border-radius:3px; background:var(--paper) }
 .format-picker small { color:var(--muted); font-variant-numeric:tabular-nums }
 .storyboard { border-top:1px solid var(--line); padding-top:18px; font-size:13px }
 .plan-summary,.plan-summary span,.storyboard button span,.social-preview h3 { display:flex; align-items:center; gap:7px }
 .plan-summary { gap:16px; font-weight:600; margin:12px 0; flex-wrap:wrap }
-.storyboard > div:not(.plan-summary) { border-left:3px solid var(--line); padding:6px 10px; margin-bottom:9px; background:var(--cream); border-radius:0 8px 8px 0 }
+.storyboard > div:not(.plan-summary) { border-left:3px solid var(--line); padding:6px 10px; margin-bottom:9px; background:var(--paper); border-radius:0 8px 8px 0 }
 .storyboard > div.in-clip:not(.plan-summary) { border-left-color:var(--orange) }
 .storyboard button { width:100%; background:transparent; border:0; display:block; text-align:left; cursor:pointer; padding:5px 0; overflow-wrap:anywhere }
 .storyboard button:hover { color:var(--orange-dark) }
@@ -38,10 +38,6 @@
 .social-preview::backdrop { background:#0f1016b8 }
 .social-preview video { display:block; max-height:65dvh; width:auto; max-width:100%; margin:12px auto; border-radius:10px; background:#121318 }
 .social-preview h3 { margin:0 }
-@media(max-width:800px) {
-  .shell .editor .studio-tabs:has(button:nth-child(9)) { grid-template-columns:repeat(3,minmax(0,1fr)) }
-  .shell .editor .studio-tabs:has(button:nth-child(9)) button { flex-direction:row }
-}
 @media(max-width:480px) { .brief .grid2 { grid-template-columns:minmax(0,1fr) } }
 .direction-identity { display:flex; align-items:center; gap:8px; font-weight:600; margin-top:12px; overflow-wrap:anywhere }
 .direction-identity i { width:16px; height:16px; border-radius:5px; flex-shrink:0; border:1px solid var(--line) }

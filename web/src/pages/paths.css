@@ -1,17 +1,14 @@
 .paths { overflow-wrap:anywhere }
-.path-filter { padding:0 0 12px }
-.path-filter .search { margin:0 }
 .paths .empty h2 { margin:10px 0; color:var(--ink) }
 .paths .empty p { max-width:52ch; margin:10px auto 18px }
 .path-grid,.path-layout { display:grid; gap:20px; align-items:start; margin:0; padding:0; border:0; min-width:0 }
-.path-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)) }
+.path-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)) }
 .path-layout { grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr) }
-.paths .path-item { display:flex; flex-direction:column; padding:0; border-radius:14px; overflow:hidden; align-self:stretch }
-.path-item > a { text-decoration:none; padding:0 18px; flex:1 }
+.paths .path-item { display:flex; flex-direction:column; padding:7px; transition:transform .35s var(--ease),box-shadow .35s; align-self:stretch }
+.path-item > a { text-decoration:none; padding:0 12px; flex:1 }
 .path-item > a:hover { color:var(--orange-dark) }
-.path-cover { display:grid; place-items:center; position:relative; margin:0 -18px 15px; background:#eeedea; aspect-ratio:2.2; overflow:hidden }
-.path-cover img { width:100%; height:100%; position:absolute; object-fit:cover }
-.path-cover span { position:absolute; left:12px; bottom:12px; display:flex; align-items:center; gap:8px; border-radius:7px; background:#191b20ee; color:white; padding:6px 10px; font-size:12px }
+.path-cover { margin:0 -12px 16px; aspect-ratio:2.2 }
+.path-cover span { position:absolute; left:12px; bottom:12px; display:flex; align-items:center; gap:8px; border-radius:99px; background:#191b20ee; color:white; padding:6px 10px; font-size:12px }
 .paths .path-item h2 { font-size:20px; margin:12px 0 19px }
 .paths .path-item a:hover h2 { color:inherit }
 .path-share { gap:7px }
@@ -19,9 +16,9 @@
 .path-item .path-share .btn { font-size:12px; padding:7px 8px; gap:4px }
 .path-item .notice { margin:0 14px 12px }
 .paths .muted,.paths small { font-size:13px; color:var(--muted) }
-.paths .back-paths { display:inline-flex; align-items:center; font-size:13px; font-weight:550; gap:7px; text-decoration:none; margin-bottom:20px; color:var(--muted) }
+.paths .back-paths { display:inline-flex; align-items:center; font-size:13px; font-weight:550; gap:7px; text-decoration:none; margin:32px 0 16px; color:var(--muted) }
 .paths .back-paths:hover { color:var(--ink) }
-.path-layout .card { overflow:visible }
+.path-layout .card { padding:clamp(16px,2vw,24px) }
 .path-layout h2 { font-size:18px }
 .paths .live-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:20px; border-left:4px solid var(--green) }
 .live-bar .kicker { color:var(--green); margin:0 0 3px }
@@ -34,7 +31,7 @@
 .pick-lesson,.path-lesson { display:grid; gap:12px; text-align:start; align-items:center; padding:12px 0; border:0; border-bottom:1px solid var(--line); background:white; grid-template-columns:74px minmax(0,1fr) 20px; width:100%; overflow-wrap:anywhere }
 .pick-lesson { cursor:pointer }
 .pick-lesson:disabled { color:var(--muted); cursor:default }
-.pick-lesson:enabled:hover { color:var(--orange-dark); background:var(--cream) }
+.pick-lesson:enabled:hover { color:var(--orange-dark); background:var(--paper) }
 .pick-lesson:last-child,.path-lesson:last-child { border-bottom:none }
 .path-lesson { grid-template-columns:21px 74px minmax(0,1fr) auto }
 .path-lesson a,.pick-lesson strong { font-weight:600; text-decoration:none; font-size:14px; line-height:1.32 }
@@ -48,18 +45,18 @@
 .sequence .row { margin-bottom:7px }
 .sequence h2 { margin:0 }
 .sequence .empty { padding:30px 0 16px }
-.path-stats dl { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin:20px 0 0 }
+.path-stats dl { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:20px 0 0 }
+.path-stats dl div { background:var(--paper); padding:12px; border-radius:var(--radius) }
 .path-stats dt { color:var(--muted); font-size:12px }
 .path-stats dd { font-size:22px; font-weight:600; margin:2px 0 0 }
 .release-check h2 { margin:0 }
 .release-check p { margin:9px 0 14px }
 .release-check .select { flex:1 1 115px; font-size:13px }
 .path-layout .release-check .stack,.release-check .notice.err { margin-top:14px; gap:10px }
-@media(max-width:1140px) {
+@media(max-width:960px) {
   .path-layout { grid-template-columns:minmax(0,1fr) }
 }
 @media(max-width:700px) {
-  .paths .path-item { padding:0 }
   .path-lesson { grid-template-columns:14px 52px minmax(0,1fr); gap:8px }
   .lesson-tools { grid-column:3; justify-self:end }
   .lesson-tools .btn { padding:10px }
@@ -80,6 +77,6 @@
 .completion-track div { background:var(--green); height:100%; border-radius:inherit }
 .course-export { margin-top:8px }
 .course-export .row:first-child { flex-wrap:wrap; gap:8px }
-.course-export .row:first-child span { font-size:11px; font-weight:650; border-radius:5px; background:var(--cream); color:var(--muted); padding:3px 6px }
+.course-export .row:first-child span { font-size:11px; font-weight:650; border-radius:5px; background:var(--paper); color:var(--muted); padding:3px 6px }
 .course-export .notice.err { margin:8px 0 0 }
 .course-export .btn.ghost { color:var(--ink-2) }

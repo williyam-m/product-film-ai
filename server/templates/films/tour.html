@@ -6,24 +6,18 @@
   {% if noindex or embed %}<meta name="robots" content="noindex">{% endif %}
   <title>{{ title }} · Interactive tour</title>
   <style>
-    :root { --ink:#1c1d20; --line:#e3e2df; --accent:#bf420f }
-    * { box-sizing:border-box } [hidden] { display:none !important }
-    body { background:#faf9f7; color:var(--ink); margin:0; font:15px/1.5 system-ui,sans-serif; overflow-wrap:anywhere }
-    a { color:inherit; text-underline-offset:4px }
-    button,select,.action { font:600 14px system-ui; padding:10px 15px; border:1px solid var(--line); border-radius:9px; background:white; color:var(--ink); cursor:pointer; text-decoration:none }
-    button:disabled { opacity:.4; cursor:default }
-    :focus-visible { outline:3px solid #074ff5; outline-offset:2px }
+    {% include "films/_viewer.css" %}
     header,.row,.steps,.buttons { display:flex; align-items:center; gap:12px }
-    header { border-bottom:1px solid var(--line); padding:17px 5%; background:white; flex-wrap:wrap; font-size:14px }
+    header { flex-wrap:wrap }
     header b { margin-right:auto; font-size:17px }
     main { margin:0 auto; width:min(1060px,92%,max(720px,calc((100dvh - 310px) * 16 / 9))); padding:28px 0 36px }
-    h1 { font:500 clamp(28px,3.6vw,44px)/1.16 Georgia,serif; letter-spacing:-.03em; margin:0 0 18px }
-    .card { background:white; border-radius:17px; border:1px solid var(--line); overflow:hidden; box-shadow:0 7px 22px #1c1d2006 }
-    #stage { width:100%; aspect-ratio:16/9; position:relative; background:#f2f1ef; overflow:hidden; margin:auto }
+    h1 { margin:0 0 23px; text-align:center }
+    .card { overflow:hidden }
+    #stage { width:100%; aspect-ratio:16/9; position:relative; background:var(--paper); overflow:hidden; margin:auto }
     img { width:100%; height:100%; display:block; object-fit:contain }
     .steps { gap:3px; background:#e2e3e6 }
     .steps span { height:4px; flex:1; background:#dededd }
-    .steps span.done { background:var(--accent) }
+    .steps span.done { background:var(--brand) }
     #spot { position:absolute; width:48px; height:48px; border-radius:50%; background:transparent; border:none; transform:translate(-50%,-50%); padding:0; display:grid; place-items:center }
     #spot:before { content:''; width:clamp(10px,1.5vw,18px); aspect-ratio:1; border-radius:50%; border:3px solid #fa591e; background:#fc622911; box-shadow:0 0 0 2px white,0 0 0 6px #ec51184a,0 2px 9px #0004 }
     #spot:after { content:''; position:absolute; inset:10px; border-radius:50%; border:2px solid #f85823; animation:pulse 1.65s infinite }
@@ -53,9 +47,6 @@
     .embed button,.embed .action { padding:7px 9px; font-size:12px }
     @media(max-width:500px) { .embed #counter { font-size:11px } .embed .buttons { gap:3px } }
     {% if monochrome %}
-    :root { --ink:#0a0a0a; --accent:#0a0a0a; --wash:#f4f4f4; --line:#e4e4e7; --muted:#555 }
-    body { background:#fafafa }
-    h1 { font-family:Inter,system-ui,sans-serif; font-weight:600 }
     #stage,#failure { background:#f4f4f4 }
     #spot:before,#spot:after { border-color:var(--ink); background:#0001; box-shadow:0 0 0 2px white }
     #spot:hover:before { background:#0003 }
@@ -92,7 +83,7 @@
         </div>
       </div>
     </div>
-    {% if not embed %}<footer>Follow the orange rings or use the arrow keys. This tour uses screenshots. No changes are made to the app.</footer>{% endif %}
+    {% if not embed %}<footer>Follow the highlighted controls or use the arrow keys. This tour uses screenshots. No changes are made to the app.</footer>{% endif %}
     <noscript>JavaScript is needed for the tour. <a href="{% if offline %}index.html{% else %}{{ watch }}/guide{% endif %}">Read the guide</a></noscript>
   </main>
   {{ slides|json_script:"slides" }}

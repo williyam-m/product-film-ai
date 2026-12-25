@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { api } from "../api";
 import { CreativeBrief, type Brief } from "./Direction";
-import { copy, useSession } from "../hooks";
+import { copy, useModal, useSession } from "../hooks";
 
 interface PromptOut { prompt: string; requestId: string; token: string | null; install: string }
 type Mode = "film" | "docs" | "missing";
@@ -40,7 +41,7 @@ export default function RecordDialog({
   title?: string;
   mode?: Mode;
 }) {
-  const { brand, toast, me } = useSession();
+  const { brand, me } = useSession();
   const [out, setOut] = useState<PromptOut | null>(null);
   const [planning, setPlanning] = useState(false);
   const [brief, setBrief] = useState<Brief>({});
@@ -48,6 +49,17 @@ export default function RecordDialog({
   const [ownLogin, setOwnLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const dialog = useModal();
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (out) dialog.current!.scrollTop = 0;
+  }, [out]);
+
+  const copyPrompt = async (value: string, label: string) => {
+    const ok = await copy(value);
+    setFeedback(ok ? label : "Could not access the clipboard. Select and copy the prompt above.");
+  };
 
   const make = async () => {
     setBusy(true);
@@ -64,22 +76,19 @@ export default function RecordDialog({
     }
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const heading = title ? (film ? `A new take of “${title}”` : `Film “${title}”`) : film ? "Record a new take" : HEADINGS[mode];
 
   return (
-    <div className="backdrop" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="Record a film" onClick={(e) => e.stopPropagation()}>
-        <div className="kicker">Record {mode === "film" ? "a film" : "films"}</div>
+    <dialog ref={dialog} className="record" aria-label="Record a film" onCancel={onClose}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="dialog">
+        <div className="row between">
+          <div className="kicker">Record {mode === "film" ? "a film" : "films"}</div>
+          <button className="btn ghost small" aria-label="Close" onClick={onClose}><X size={18} /></button>
+        </div>
         <h2>{heading}</h2>
         <p className="muted">
-          Paste the prompt into the coding agent you already use. It records a throwaway copy of your app on your machine, writes the
-          voiceover with its own model, and uploads a take that passed every check. product-film-ai voices and renders it.
+          Paste the prompt into your coding agent. It records a local demo and writes the script. After review, product-film-ai adds the voiceover and renders your film.
         </p>
         {!out ? (
           <div className="stack">
@@ -110,25 +119,26 @@ export default function RecordDialog({
           <div className="stack">
             <pre className="code" data-testid="prompt">{out.prompt}</pre>
             <div className="row wrap">
-              <button className="btn primary" onClick={async () => { await copy(out.prompt); toast("Prompt copied"); }}>Copy prompt</button>
+              <button className="btn primary" onClick={() => copyPrompt(out.prompt, "Prompt copied")}>Copy prompt</button>
               <span className="muted" style={{ fontSize: 13 }}>Request {out.requestId}{out.token ? " · includes a 14-day token scoped to this brand" : ""}</span>
             </div>
             <div className="agent-buttons">
               {AGENTS.map((a) => (
-                <button key={a.id} className="btn small" onClick={async () => { await copy(a.cmd(out.prompt)); toast(`Copied for ${a.label}`); }}>
+                <button key={a.id} className="btn small" onClick={() => copyPrompt(a.cmd(out.prompt), `Copied for ${a.label}`)}>
                   {a.label}
                 </button>
               ))}
             </div>
+            {feedback && <div role="status" className="notice">{feedback}</div>}
             <p className="muted" style={{ fontSize: 13, margin: 0 }}>
               Claude Code and Codex: the button copies a terminal command. Copilot and Cursor: paste the prompt into agent chat.
               In Claude Code or Copilot with the tools installed you can also type <code>/record_film</code> (the server's slash commands).
-              Follow the agent's progress on the Films page under “Agents at work”.
+              Follow the agent's progress on the Films page under “Agent activity”.
             </p>
             <div className="row"><button className="btn" onClick={onClose}>Done</button></div>
           </div>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }

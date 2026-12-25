@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import PageHeader from "../components/PageHeader";
 import { api } from "../api";
 
 export default function Device() {
@@ -15,9 +16,8 @@ export default function Device() {
     }
   };
   return (
-    <div style={{ maxWidth: 520 }}>
-      <h1>Sign in a machine</h1>
-      <p className="muted">A terminal ran <code>pfa login</code>. Approve only if the code below matches the one it shows.</p>
+    <div className="device">
+      <PageHeader title="Sign in a machine" description={<>A terminal ran <code>pfa login</code>. Approve only if the code below matches the one it shows.</>} />
       <div className="card stack">
         <input className="input mono" style={{ fontSize: 26, letterSpacing: ".2em", textAlign: "center" }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} aria-label="Device code" />
         {state ? <div className={`notice ${state === "approved" ? "ok" : ""}`}>{state === "approved" ? "Approved. You can close this tab; the terminal is signed in." : state}</div> : (

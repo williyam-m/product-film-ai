@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useState } from "react";
 import { api, ago, chooseWorkspace, type Token } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
@@ -101,11 +102,11 @@ export default function Settings() {
 
   return (
     <div>
-      <div className="page-head"><div><h1>Settings</h1><p>{me?.workspace.name} · you are {me?.role}</p></div></div>
+      <PageHeader title="Settings" description={<>{me?.workspace.name} · {me?.role}</>} />
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="card stack">
           <h3>Team</h3>
-          <table className="t">
+          <table className="t responsive-table">
             <tbody>
               {members.data?.map((m) => {
                 const self = m.user === me?.id;
@@ -139,7 +140,7 @@ export default function Settings() {
         <div className="card stack">
           <h3>Tokens</h3>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>Personal tokens act as you. Prompt tokens are scoped to one brand, expire in 14 days, and their re-records wait for someone to publish. GitHub Action keys can only queue pull-request films.</p>
-          <table className="t">
+          <table className="t responsive-table">
             <tbody>
               {tokens.data?.filter((t) => t.kind !== "ci").map((t) => (
                 <tr key={t.id}>
@@ -171,7 +172,7 @@ export default function Settings() {
               )}
               {!canPublish && <p className="muted" style={{ fontSize: 13 }}>Owners and editors make keys.</p>}
               {(ciKeys.data?.length ?? 0) > 0 && (
-                <table className="t">
+                <table className="t responsive-table">
                   <tbody>
                     {ciKeys.data?.map((t) => (
                       <tr key={t.id}>

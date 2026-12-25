@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { BookOpen, Download, MonitorPlay, MousePointerClick, Smartphone, X } from "lucide-react";
+import { BookOpen, Download, Play, MonitorPlay, MousePointerClick, Smartphone, X } from "lucide-react";
 import demo from "../../../docs/film/product-film-ai.mp4?url";
-import poster from "../../../docs/film/poster.jpg?url";
+import poster from "../assets/studio.jpg?url";
+import "./example.css";
 import captions from "../../../docs/film/captions.vtt?url";
 import landscape from "../../../docs/film/acme-launch.mp4?url";
 import landscapeText from "../../../docs/film/acme-launch.vtt?url";
@@ -19,6 +20,7 @@ export default function ExampleFilm() {
   const main = useRef<HTMLVideoElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [started, setStarted] = useState(false);
   const [format, setFormat] = useState<Format>();
   const position = useRef(0);
   const playing = useRef(true);
@@ -49,9 +51,18 @@ export default function ExampleFilm() {
 
   return <>
     <figure className="example-film">
-      <video ref={main} controls playsInline preload="none" poster={poster} src={demo} aria-label="Example product film">
-        <track kind="captions" srcLang="en" label="English" src={captions} />
-      </video>
+      <div className="example-screen">
+        <video ref={main} controls={started} playsInline preload="none" poster={poster} src={demo} aria-label="Example product film"
+          onPlay={() => setStarted(true)} onEnded={() => setStarted(false)}>
+          <track kind="captions" srcLang="en" label="English" src={captions} />
+        </video>
+        {!started && <button className="demo-play" onClick={() => {
+          setStarted(true);
+          void main.current?.play().catch(() => { /* Native controls remain available. */ });
+        }}>
+          <span><Play size={18} fill="currentColor" /> Watch film · 0:48</span>
+        </button>}
+      </div>
       <figcaption>
         <div className="sample-options"><strong>Try Acme Invoices</strong>{options}</div>
         <a href="/example/tour.html" target="_blank" rel="noopener noreferrer"><MousePointerClick size={15} /> Take the tour</a>
