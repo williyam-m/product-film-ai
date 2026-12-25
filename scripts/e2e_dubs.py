@@ -95,7 +95,6 @@ def verify(client, info):
         browser = pw.chromium.launch()
         ctx = browser.new_context(base_url=str(client.base_url), viewport={"width": 1440, "height": 960})
         page = ctx.new_page()
-        page.on("dialog", lambda d: d.accept())
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(15000)
@@ -154,6 +153,7 @@ def verify(client, info):
         page.locator(".dub-panel").scroll_into_view_if_needed()
         shot("dub-mobile")
         click("Publish with voice")
+        page.get_by_role("dialog").get_by_role("button", name="Publish", exact=True).click()
         page.get_by_text("Voice published", exact=True).wait_for()
         env = {**os.environ, "PFA_HOME": folder, "PFA_API_URL": str(client.base_url).rstrip("/"), "PFA_TOKEN": "", "PFA_BRAND_ID": ""}
         subprocess.run([sys.executable, "-m", "pfa", "films", "download", info["id"], "--lang", "es", "--to", folder],
@@ -205,11 +205,14 @@ def verify(client, info):
         click("Cancel dub")
         page.get_by_text("Dub cancelled", exact=True).wait_for()
         click("Restore published text")
+        page.get_by_role("dialog").get_by_role("button", name="Restore", exact=True).click()
         expect(first).to_have_value("Abre una factura.")
         click("Publish with original audio")
+        page.get_by_role("dialog").get_by_role("button", name="Publish", exact=True).click()
         page.get_by_text("Translation published", exact=True).wait_for()
         assert client.get(public).status_code == 404 and client.get(archive).status_code == 409
         click("Unpublish translation")
+        page.get_by_role("dialog").get_by_role("button", name="Unpublish", exact=True).click()
         page.get_by_text("Translation hidden", exact=True).wait_for()
         assert client.get(share + "/captions.vtt?lang=es").status_code == 404
         assert not errors, errors

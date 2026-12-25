@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     port: 5273,
     // The landing page imports the same example cuts and subtitles as the README.
-    fs: { allow: [".", "../docs/film"] },
+    fs: { allow: [".", "../docs/film", "../agent/pfa/assets/ui"] },
     proxy: {
       "/api": api,
       "/media": api,

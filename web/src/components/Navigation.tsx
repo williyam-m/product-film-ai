@@ -1,3 +1,4 @@
+import { Button } from "../ui/controls";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -54,11 +55,11 @@ export default function Navigation({ children, actions, menu, label }: {
     <Brandmark />
     <nav className="mast-links" aria-label="Main">{children}</nav>
     {actions}
-    <button className={menu ? "menu-toggle" : "menu-toggle compact-only"} ref={trigger}
+    <Button variant="plain" className={menu ? "menu-toggle" : "menu-toggle compact-only"} ref={trigger}
       aria-label="Toggle navigation" aria-expanded={open} aria-controls="navigation-panel" onClick={() => setOpen(!open)}>
       {label}
       <span className="compact-only">{open ? <X size={18} /> : <Menu size={18} />}</span>
-    </button>
+    </Button>
     <div id="navigation-panel" className="menu-panel" hidden={!open}>
       <nav className="compact-only" aria-label="Main">{children}</nav>
       {menu}

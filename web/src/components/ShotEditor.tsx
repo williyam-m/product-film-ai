@@ -1,3 +1,4 @@
+import { Button, Slider } from "../ui/controls";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Scan, X } from "lucide-react";
 import type { BeatEdit, FocusBox, TakeBeat } from "../api";
@@ -17,11 +18,11 @@ export default function ShotEditor(props: Props) {
   const [open, setOpen] = useState(false);
   const { beat, edit } = props;
   return <>
-    <button type="button" className="btn small" disabled={edit.hidden} aria-label={`Frame and trim ${beat.id}`} aria-haspopup="dialog"
+    <Button type="button" size="small" disabled={edit.hidden} aria-label={`Frame and trim ${beat.id}`} aria-haspopup="dialog"
       onClick={() => { props.pause(); setOpen(true); }}>
       <Scan size={15} />{edit.framing ? "Custom framing" : "Frame and trim"}
       {!!edit.trim_end && <small>−{edit.trim_end.toFixed(2)}s</small>}
-    </button>
+    </Button>
     {open && <Editor {...props} close={() => setOpen(false)} />}
   </>;
 }
@@ -56,7 +57,7 @@ function Editor({ beat, edit, src, apply, close }: Props & { close: () => void }
   }
   return <dialog className="shot-editor" aria-label={`Frame and trim ${beat.id}`} ref={dialog} onClose={close}>
     <div className="row between"><h3>Frame and trim · {beat.id}</h3>
-      <button className="btn small ghost" aria-label="Close framing" onClick={() => dialog.current?.close()}><X size={16}/></button></div>
+      <Button size="small" variant="ghost" aria-label="Close framing" onClick={() => dialog.current?.close()}><X size={16}/></Button></div>
     <p>Drag around the detail to keep in focus. The camera leaves room for captions. Use the sliders for fine adjustments.</p>
     {error && <p role="alert">Could not open the original recording. Check the source file and reload.</p>}
     <div className="shot-stage" onPointerDown={e => {
@@ -69,26 +70,26 @@ function Editor({ beat, edit, src, apply, close }: Props & { close: () => void }
       {box && <i style={{ left: box.x * 100 + "%", top: box.y * 100 + "%", width: box.w * 100 + "%", height: box.h * 100 + "%" }}/>}
     </div>
     <label>Inspect frame · {time.toFixed(2)}s
-      <input type="range" min={0} step="any" value={time} max={Math.max(0, duration - trim - 0.04)}
+      <Slider min={0} step="any" value={time} max={Math.max(0, duration - trim - 0.04)}
         onChange={e => seek(Number(e.target.value))} /></label>
     <div className="shot-settings">
       {values.map(([key, label]) => <label key={key}>{label} · {Math.round((box || center)[key] * 100)}%
-        <input type="range" min={key === "w" || key === "h" ? 1 : 0} max={100}
+        <Slider min={key === "w" || key === "h" ? 1 : 0} max={100}
           value={Math.round((box || center)[key] * 100)} onChange={e => resize(key, Number(e.target.value))} /></label>)}
     </div>
     {!!beat.max_trim && <label>Remove from end · {Number(trim.toFixed(3))}s
-      <input type="range" min={0} step="0.001" aria-valuetext={trim.toFixed(3) + " seconds"} max={beat.max_trim} value={trim} onChange={e => {
+      <Slider min={0} step="0.001" aria-valuetext={trim.toFixed(3) + " seconds"} max={beat.max_trim} value={trim} onChange={e => {
         const end = Number(e.target.value);
         setTrim(end);
         seek(Math.max(0, duration - end - 0.04));
       }} /></label>}
     <p>Trimming keeps every interaction. If the narration runs longer, the last frame holds.</p>
     <div className="row between wrap">
-      <button className="btn small" onClick={() => setBox(null)} disabled={!box}>Use automatic framing</button>
-      <button className="btn primary" disabled={error || !ready} onClick={() => {
+      <Button size="small" onClick={() => setBox(null)} disabled={!box}>Use automatic framing</Button>
+      <Button variant="primary" disabled={error || !ready} onClick={() => {
         apply({ framing: box, trim_end: trim, ...(box ? { zoom: "auto" } : {}) });
         dialog.current?.close();
-      }}>Apply to draft</button>
+      }}>Apply to draft</Button>
     </div>
   </dialog>;
 }

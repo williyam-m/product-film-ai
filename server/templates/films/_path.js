@@ -196,8 +196,8 @@
     if (completed.delete(lessons[index].cut)) update();
     else complete();
   };
-  byId("reset").onclick = () => {
-    if (!window.confirm("Clear your progress for this path on this device?")) return;
+  byId("reset").onclick = async () => {
+    if (!await confirmAction("Clear your progress for this path on this device?", "Reset progress")) return;
     completed.clear();
     for (const cut of Object.keys(positions)) delete positions[cut];
     index = -1;
@@ -212,7 +212,7 @@
       await navigator.clipboard.writeText(url);
       byId("copy").lastElementChild.textContent = "Link copied";
       setTimeout(() => byId("copy").lastElementChild.textContent = "Copy lesson link", 1800);
-    } catch { window.prompt("Copy lesson link", url); }
+    } catch { void showCopy("Copy lesson link", url); }
   };
   language?.addEventListener("change", () => location.assign(navigate(link(true))));
   document.querySelector(".layout").hidden = false;

@@ -29,6 +29,7 @@ def write_review_page(path: Path, manifest: Manifest, findings: list[dict], bloc
         if not blocking
         else "<div class='verdict fail'>Blocked: " + esc("; ".join(blocking)) + "</div>"
     )
+    ui = Path(__file__).parent / "assets" / "ui"
     page = f"""<!doctype html><html lang="en"><head><meta charset=utf-8>
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Review · {esc(manifest.title)}</title>
 <style>
@@ -62,12 +63,18 @@ td{{padding:0;border:none}}
 td:nth-child(2){{grid-row:2;grid-column:1/-1}}
 td:last-child:after{{content:' steps'}}
 }}
+{(ui / "slider.css").read_text()}
+{(ui / "media.css").read_text()}
 </style></head><body><main>
 <div class=k>product-film-ai · local review</div><h1>{esc(manifest.title)}</h1>
 <p>{len(manifest.beats)} lines · {sum(len(b.steps) for b in manifest.beats)} steps · {manifest.footage_duration:.1f}s of footage ·
 {manifest.persona_swaps} persona swap(s) · {manifest.guard.blocked} outbound request(s) blocked</p>
 {verdict}
-<video src="footage.mp4" playsinline controls poster="poster.jpg"></video>
+<div><video src="footage.mp4" playsinline controls poster="poster.jpg" aria-label="Raw footage"></video></div>
+<script type="module">
+{(ui / "media.js").read_text()}
+bindMedia(document.querySelector("video"));
+</script>
 <p class=cap>Raw footage. The server adds the voice, cursor, zoom, captions, cards and music.</p>
 <h2>Lines</h2><table><tr><th>Beat</th><th>Narration</th><th>Footage</th><th>Steps</th></tr>{rows}</table>
 <h2>Checks</h2><ul>{checks}</ul>

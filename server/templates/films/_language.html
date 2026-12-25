@@ -2,6 +2,10 @@
   <option value="">Original</option>
   {% for lang in languages %}<option value="{{ lang.code }}" lang="{{ lang.code }}"{% if lang.code == code %} selected{% endif %}>{{ lang.label }}{% if lang.dub %} · Voice{% endif %}</option>{% endfor %}
 </select>
+<script type="module">
+  {% include "ui/select.js" %}
+  bindSelect(document.getElementById("language"));
+</script>
 <script>
   function selectLanguage(code, original) {
     const url = new URL(location.href), video = document.getElementById("video");

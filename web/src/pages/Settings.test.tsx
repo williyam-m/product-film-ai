@@ -1,3 +1,4 @@
+import "../test/dialog";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chooseWorkspace, currentWorkspace, type Me } from "../api";
@@ -37,7 +38,6 @@ describe("Settings: the team", () => {
   beforeEach(() => {
     members = [FOUNDER, MATE];
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("confirm", vi.fn(() => true));
     document.cookie = "csrftoken=tok123";
   });
   afterEach(() => {
@@ -83,7 +83,8 @@ describe("Settings: the team", () => {
     const s = session({ me: me("owner") });
     render(<WithSession value={s}><Settings /></WithSession>);
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Remove mate@acme.test from Acme?"));
+    expect(screen.getByText(/Remove mate@acme.test from Acme/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
     await vi.waitFor(() => expect(screen.queryByText("mate@acme.test")).toBeNull());
     expect(s.toast).toHaveBeenCalledWith("Removed");
   });
@@ -99,6 +100,7 @@ describe("Settings: the team", () => {
     expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave workspace" }));
     await vi.waitFor(() => expect(s.refresh).toHaveBeenCalled());
     expect(currentWorkspace()).toBeNull(); // back to your own workspace
   });

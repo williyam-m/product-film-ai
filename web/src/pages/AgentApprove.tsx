@@ -1,3 +1,5 @@
+import { Notice } from "../ui/Surfaces";
+import { Button } from "../ui/controls";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -28,14 +30,14 @@ export default function AgentApprove() {
 
   return (
     <AuthPanel title="Approve your coding agent">
-      {error && <div className="notice err">{error}</div>}
+      {error && <Notice tone="error">{error}</Notice>}
       {info && !result && info.status === "pending" && (
         <>
           <p><b>{info.client || "A coding agent"}</b> asked to sign <b>{info.email}</b> up for product-film-ai and get a key to record films.</p>
-          <div className="row"><button className="btn primary" onClick={() => decide("approve")}>Approve</button><button className="btn" onClick={() => decide("deny")}>Deny</button></div>
+          <div className="row"><Button variant="primary" onClick={() => decide("approve")}>Approve</Button><Button onClick={() => decide("deny")}>Deny</Button></div>
         </>
       )}
-      {info && !result && info.status !== "pending" && <div className="notice">This request is {info.status}.</div>}
+      {info && !result && info.status !== "pending" && <Notice>This request is {info.status}.</Notice>}
       {result && <div className={`notice ${result === "approved" ? "ok" : ""}`}>{result === "approved" ? "Approved. Your agent picks up the key in a few seconds." : "Denied. Your agent was told to stop."}</div>}
     </AuthPanel>
   );

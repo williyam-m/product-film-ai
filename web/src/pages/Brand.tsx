@@ -1,3 +1,6 @@
+import { Card, Notice } from "../ui/Surfaces";
+import { ColorPicker } from "../ui/Pickers";
+import { Button, Checkbox, FileButton, Input, Select, TextArea } from "../ui/controls";
 import { BookOpen, Clapperboard, GitBranch, Palette, Plug, RefreshCw, Save } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import { useEffect, useState } from "react";
@@ -80,28 +83,28 @@ export default function Brand() {
           <a href="#github">GitHub</a>
           <a href="#embeds">Embeds</a>
         </nav>
-        <button className="btn primary" onClick={save}><Save size={16} /> Save</button>
+        <Button variant="primary" onClick={save}><Save size={16} /> Save</Button>
       </div>
-      {error && <div className="notice err" style={{ marginBottom: 12 }}>{error}</div>}
+      {error && <Notice tone="error" style={{ marginBottom: 12 }}>{error}</Notice>}
       <div className="grid2" style={{ alignItems: "start" }}>
-        <div className="card stack" id="identity">
+        <Card className="stack" id="identity">
           <h3><Palette size={19} /> Brand</h3>
-          <label className="field">Name<input className="input" value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
+          <label className="field">Name<Input value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
           <div className="row" style={{ alignItems: "flex-end" }}>
-            <label className="field" style={{ flex: 1 }}>Website<input className="input" type="url" value={b.website} onChange={(e) => setB({ ...b, website: e.target.value })} placeholder="https://acme.com" /></label>
-            <button className="btn" disabled={!b.website} onClick={async () => { await save(); await api(`brands/${b.id}/read`, { method: "POST" }); await refresh(); }}>Read from website</button>
+            <label className="field" style={{ flex: 1 }}>Website<Input type="url" value={b.website} onChange={(e) => setB({ ...b, website: e.target.value })} placeholder="https://acme.com" /></label>
+            <Button disabled={!b.website} onClick={async () => { await save(); await api(`brands/${b.id}/read`, { method: "POST" }); await refresh(); }}>Read from website</Button>
           </div>
-          {b.read_status !== "idle" && <div className={`notice ${b.read_status === "failed" ? "err" : b.read_status === "done" ? "ok" : ""}`}>Website read: {b.read_status}{b.read_error ? ` · ${b.read_error}` : ""}</div>}
+          {b.read_status !== "idle" && <Notice tone={b.read_status === "failed" ? "error" : b.read_status === "done" ? "success" : undefined}>Website read: {b.read_status}{b.read_error ? ` · ${b.read_error}` : ""}</Notice>}
           <div className="row">
             {b.logo_url ? <img src={new URL(b.logo_url, location.origin).pathname} alt="Logo" style={{ height: 48, background: "#fff", padding: 6, border: "1px solid var(--line)" }} /> : <span className="muted">No logo</span>}
-            <label className="btn small">Upload logo<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])} /></label>
+            <FileButton accept="image/png,image/jpeg,image/webp" onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])}>Upload logo</FileButton>
           </div>
           <div className="grid2">
             {(["primary", "accent", "background", "text"] as const).map((k) => (
               <div key={k} className="field">
                 <label htmlFor={`color-${k}`}>{k[0].toUpperCase() + k.slice(1)}</label>
-                <div className="row"><input type="color" value={shown("colors", k)} onChange={(e) => setLook("colors", k, e.target.value)} aria-label={`${k} colour`} />
-                  <input id={`color-${k}`} className="input mono" value={shown("colors", k)} onChange={(e) => setLook("colors", k, e.target.value)} /></div>
+                <div className="row"><ColorPicker name={`${k} colour`} value={shown("colors", k)} change={v => setLook("colors", k, v)} />
+                  <Input id={`color-${k}`} className="mono" value={shown("colors", k)} onChange={(e) => setLook("colors", k, e.target.value)} /></div>
                 <LookSourceLine text={source(`colors.${k}`)} onReset={isLocked(`colors.${k}`) ? () => unlock(`colors.${k}`) : undefined} />
               </div>
             ))}
@@ -110,75 +113,75 @@ export default function Brand() {
             {(["heading", "body"] as const).map((k) => (
               <div key={k} className="field">
                 <label htmlFor={`font-${k}`}>{k === "heading" ? "Heading font" : "Body font"}</label>
-                <input id={`font-${k}`} className="input" value={shown("fonts", k)} onChange={(e) => setLook("fonts", k, e.target.value)} placeholder="A Google Fonts family" />
+                <Input id={`font-${k}`} value={shown("fonts", k)} onChange={(e) => setLook("fonts", k, e.target.value)} placeholder="A Google Fonts family" />
                 <LookSourceLine text={source(`fonts.${k}`)} onReset={isLocked(`fonts.${k}`) ? () => unlock(`fonts.${k}`) : undefined} />
               </div>
             ))}
           </div>
           <div className="muted" style={{ fontSize: 13 }}>Title cards, captions, callouts and end cards follow these. Fonts load from Google Fonts; a font it does not have falls back to Inter and Source Serif 4.</div>
-          <label className="check"><input type="checkbox" checked={b.badge} onChange={(e) => setB({ ...b, badge: e.target.checked })} />“Made with product-film-ai” on the end card</label>
-        </div>
+          <label className="check"><Checkbox checked={b.badge} onChange={(e) => setB({ ...b, badge: e.target.checked })} />“Made with product-film-ai” on the end card</label>
+        </Card>
 
-        <div className="card stack" id="defaults">
+        <Card className="stack" id="defaults">
           <h3><Clapperboard size={19} /> Film defaults</h3>
-          <label className="field">Narrator<select className="select" value={st.voice} onChange={(e) => setStyle({ voice: e.target.value })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+          <label className="field">Narrator<Select value={st.voice} onChange={(e) => setStyle({ voice: e.target.value })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</Select></label>
           <div className="grid2">
-            <label className="field">Music<select className="select" value={st.music} onChange={(e) => setStyle({ music: e.target.value })}>{MUSIC.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
-            <label className="field">Background<select className="select" value={st.background} onChange={(e) => setStyle({ background: e.target.value })}><option value="brand">Brand gradient</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+            <label className="field">Music<Select value={st.music} onChange={(e) => setStyle({ music: e.target.value })}>{MUSIC.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</Select></label>
+            <label className="field">Background<Select value={st.background} onChange={(e) => setStyle({ background: e.target.value })}><option value="brand">Brand gradient</option><option value="light">Light</option><option value="dark">Dark</option></Select></label>
           </div>
           <FrameSelect value={st.frame} onChange={(frame) => setStyle({ frame })} />
           <DirectionControls style={st} onChange={setStyle} />
           {([["cursor", "Smooth cursor"], ["click_sounds", "Click sounds"], ["key_sounds", "Key sounds"], ["end_card", "End card"]] as [keyof FilmStyle, string][]).map(([k, l]) => (
-            <label key={k} className="check"><input type="checkbox" checked={!!st[k]} onChange={(e) => setStyle({ [k]: e.target.checked } as Partial<FilmStyle>)} />{l}</label>
+            <label key={k} className="check"><Checkbox checked={!!st[k]} onChange={(e) => setStyle({ [k]: e.target.checked } as Partial<FilmStyle>)} />{l}</label>
           ))}
-          <label className="check"><input type="checkbox" checked={st.zoom !== "off"} onChange={(e) => setStyle({ zoom: e.target.checked ? "auto" : "off" })} />Auto zoom</label>
-        </div>
+          <label className="check"><Checkbox checked={st.zoom !== "off"} onChange={(e) => setStyle({ zoom: e.target.checked ? "auto" : "off" })} />Auto zoom</label>
+        </Card>
 
-        <div className="card stack" id="updates">
+        <Card className="stack" id="updates">
           <h3><RefreshCw size={19} /> Keep films current</h3>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>
             A film goes out of date when a push touches the code it watches or a docs section it shows changes. A <Link to="/runners">runner</Link> can record the new take with its own coding agent, nobody at the keyboard.
           </p>
           <label className="field">When a film goes out of date
-            <select className="select" value={b.auto_refresh} onChange={(e) => setB({ ...b, auto_refresh: e.target.value as BrandT["auto_refresh"] })}>
+            <Select value={b.auto_refresh} onChange={(e) => setB({ ...b, auto_refresh: e.target.value as BrandT["auto_refresh"] })}>
               <option value="off">Flag it; we re-record by hand</option>
               <option value="docs">Re-record films in the docs on a runner</option>
               <option value="all">Re-record every film on a runner</option>
-            </select>
+            </Select>
           </label>
-          <label className="check"><input type="checkbox" checked={b.auto_refresh_publish} disabled={b.auto_refresh === "off"} onChange={(e) => setB({ ...b, auto_refresh_publish: e.target.checked })} />Publish re-recorded takes as soon as they are ready (otherwise they wait for you)</label>
-          <label className="check"><input type="checkbox" checked={b.pr_films} onChange={(e) => setB({ ...b, pr_films: e.target.checked })} />A film of every merged pull request (GitHub webhook or GitHub Action)</label>
+          <label className="check"><Checkbox checked={b.auto_refresh_publish} disabled={b.auto_refresh === "off"} onChange={(e) => setB({ ...b, auto_refresh_publish: e.target.checked })} />Publish re-recorded takes as soon as they are ready (otherwise they wait for you)</label>
+          <label className="check"><Checkbox checked={b.pr_films} onChange={(e) => setB({ ...b, pr_films: e.target.checked })} />A film of every merged pull request (GitHub webhook or GitHub Action)</label>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>The agent reads the change first and records nothing for refactors, tests or CI. The GitHub Action needs a key from <Link to="/settings">Settings</Link>.</p>
-          {noRunner && (b.auto_refresh !== "off" || b.pr_films) && <div className="notice">No runner yet: start <code>pfa runner</code> on a machine with your repo, or nothing is recorded.</div>}
-        </div>
+          {noRunner && (b.auto_refresh !== "off" || b.pr_films) && <Notice>No runner yet: start <code>pfa runner</code> on a machine with your repo, or nothing is recorded.</Notice>}
+        </Card>
 
-        <div className="card stack" id="integrations">
+        <Card className="stack" id="integrations">
           <h3><Plug size={19} /> Integrations</h3>
           <label className="field">Repos for this brand (git remotes, one per line)
-            <textarea className="textarea mono" value={b.repo_remotes.join("\n")} onChange={(e) => setB({ ...b, repo_remotes: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })} placeholder="git@github.com:acme/app.git" />
+            <TextArea className="mono" value={b.repo_remotes.join("\n")} onChange={(e) => setB({ ...b, repo_remotes: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })} placeholder="git@github.com:acme/app.git" />
           </label>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>Takes recorded in these repos are filed under this brand, and runners with them get its jobs.</p>
-          <label className="field">“Film ready” webhook (Slack-compatible)<input className="input" type="url" value={b.notify_webhook_url} onChange={(e) => setB({ ...b, notify_webhook_url: e.target.value })} placeholder="https://hooks.slack.com/…" /></label>
-          <label className="field">Post webhook (Zapier, Make, n8n, Buffer…)<input className="input" type="url" value={b.post_webhook_url} onChange={(e) => setB({ ...b, post_webhook_url: e.target.value })} /></label>
-        </div>
+          <label className="field">“Film ready” webhook (Slack-compatible)<Input type="url" value={b.notify_webhook_url} onChange={(e) => setB({ ...b, notify_webhook_url: e.target.value })} placeholder="https://hooks.slack.com/…" /></label>
+          <label className="field">Post webhook (Zapier, Make, n8n, Buffer…)<Input type="url" value={b.post_webhook_url} onChange={(e) => setB({ ...b, post_webhook_url: e.target.value })} /></label>
+        </Card>
 
-        <div className="card stack" id="github">
+        <Card className="stack" id="github">
           <h3><GitBranch size={19} /> GitHub webhook</h3>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>In your repo: Settings → Webhooks → Add webhook, content type <code>application/json</code>, events <b>push</b> and <b>pull requests</b>. Pushes that touch a film's watched paths flag it; merged pull requests become features (and films, when turned on above).</p>
           <label className="field">Payload URL
-            <div className="row"><input className="input mono" readOnly value={hook} /><button className="btn small" onClick={async () => { await copy(hook); toast("Copied"); }}>Copy</button></div>
+            <div className="row"><Input className="mono" readOnly value={hook} /><Button size="small" onClick={async () => { await copy(hook); toast("Copied"); }}>Copy</Button></div>
           </label>
           <label className="field">Secret
-            <div className="row"><input className="input mono" readOnly value={secret ?? "(owners and editors only)"} />{secret && <button className="btn small" onClick={async () => { await copy(secret); toast("Copied"); }}>Copy</button>}</div>
+            <div className="row"><Input className="mono" readOnly value={secret ?? "(owners and editors only)"} />{secret && <Button size="small" onClick={async () => { await copy(secret); toast("Copied"); }}>Copy</Button>}</div>
           </label>
-        </div>
+        </Card>
 
-        <div className="card stack" id="embeds">
+        <Card className="stack" id="embeds">
           <h3><BookOpen size={19} /> Docs embeds</h3>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>One script tag on your docs site places every docs film under its heading and keeps it current. The key only lists this brand's published, non-private docs films.</p>
           <pre className="code" style={{ fontSize: 11.5 }}>{`<script async src="${me?.publicUrl ?? location.origin}/embed.js" data-key="${b.embed_key}"></script>`}</pre>
           <div><Link className="btn small" to="/docs">Open docs films</Link></div>
-        </div>
+        </Card>
       </div>
     </div>
   );
@@ -188,7 +191,7 @@ function LookSourceLine({ text, onReset }: { text: string; onReset?: () => void 
   return (
     <span className="muted" style={{ fontSize: 12 }}>
       {text}
-      {onReset && <> · <button type="button" className="btn small" style={{ padding: "0 6px" }} onClick={onReset}>Use your product's</button></>}
+      {onReset && <> · <Button type="button" size="small" style={{ padding: "0 6px" }} onClick={onReset}>Use your product's</Button></>}
     </span>
   );
 }

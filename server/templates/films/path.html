@@ -8,7 +8,9 @@
   <meta property="og:title" content="{{ path.published.title }}">
   <meta property="og:description" content="{{ path.published.description }}">
   <meta property="og:site_name" content="{{ path.brand.name }}">
-  <style>{% include "films/_path.css" %}</style>
+  <style>{% include "films/_path.css" %}{% if offline %}{% include "ui/slider.css" %}
+    {% include "ui/media.css" %}{% endif %}
+  </style>
 </head>
 <body{% if embed %} class="embed"{% endif %}>
   <header>
@@ -73,6 +75,16 @@
   </main>
   {{ playlist|json_script:"playlist" }}
   {% if offline %}<script>{% include "films/_course.js" %}</script>{% endif %}
-  <script>{% include "films/_path.js" %}</script>
+  <script type="module">
+    {% include "ui/select.js" %}
+    {% include "ui/dialog.js" %}
+    {% if offline %}
+      {% include "ui/media.js" %}
+      bindMedia(document.getElementById("movie"));
+    {% endif %}
+    const picker = document.getElementById("language");
+    if (picker) bindSelect(picker);
+    {% include "films/_path.js" %}
+  </script>
 </body>
 </html>

@@ -1,3 +1,5 @@
+import { ButtonGroup, Card, Notice, Progress } from "../ui/Surfaces";
+import { Button, Disclosure, Input, Select } from "../ui/controls";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -23,7 +25,7 @@ function FirstFilm({ record }: { record: () => void }) {
         <h2>Make your first film</h2>
         <p>Tell your coding agent what to show. Review the recording on your machine, then edit the narration and publish from Studio.</p>
         <div className="row wrap">
-          <button className="btn primary" onClick={record}>Create a prompt <ArrowRight size={16} /></button>
+          <Button variant="primary" onClick={record}>Create a prompt <ArrowRight size={16} /></Button>
           <Link className="btn" to="/connect">Connect your agent</Link>
         </div>
       </div>
@@ -53,24 +55,24 @@ function FilmCard({ film: f, trash, restore }: { film: FilmSummary; trash: boole
         <div className="film-meta">
           <span><Monitor size={14} /> {kind}</span>
           <span>{f.visibility}</span>
-          <time dateTime={f.updated_at} title={new Date(f.updated_at).toLocaleString()}>{ago(f.updated_at)}</time>
+          <time dateTime={f.updated_at} data-hint={new Date(f.updated_at).toLocaleString()}>{ago(f.updated_at)}</time>
         </div>
         {f.status === "rendering" && f.progress && <div>
-          <div className="progress"><div style={{ width: Math.round(f.progress.progress * 100) + "%" }} /></div>
+          <Progress label="Render progress" value={f.progress.progress} />
           <span className="muted">{f.progress.stage || "Queued"}</span>
         </div>}
-        {trash ? me?.role !== "viewer" && <button className="btn small" onClick={restore}>Restore</button> : (
+        {trash ? me?.role !== "viewer" && <Button size="small" onClick={restore}>Restore</Button> : (
           <div className="film-actions">
             <span className="row"><Eye size={15} /> {f.views} {f.views === 1 ? "view" : "views"}</span>
-            {!!f.comments_open && <Link to={studio + "?tab=comments"} className="row" aria-label={`${f.comments_open} open comments`} title="Open comments">
+            {!!f.comments_open && <Link to={studio + "?tab=comments"} className="row" aria-label={`${f.comments_open} open comments`} data-hint="Open comments">
               <MessageSquare size={14} /> {f.comments_open}
             </Link>}
             <span className="spacer" />
-            {f.published && <button className="btn small" onClick={async () => {
+            {f.published && <Button size="small" onClick={async () => {
               if (!await copy(f.share_url)) return toast("Could not copy the link. Open Share in Studio.");
               setCopied(true);
               window.setTimeout(() => setCopied(false), 2200);
-            }}>{copied ? <Check size={15} /> : <Link2 size={15} />}{copied ? "Copied" : "Copy link"}</button>}
+            }}>{copied ? <Check size={15} /> : <Link2 size={15} />}{copied ? "Copied" : "Copy link"}</Button>}
           </div>
         )}
       </div>
@@ -96,9 +98,9 @@ function FilterSelect({ label, icon: Icon, value, change, choices }: {
   return <label className="filter-select">
     <Icon size={16} />
     <span>{choices[value] ?? Object.values(choices)[0]}</span><ChevronDown size={14} />
-    <select aria-label={label} value={value} onChange={e => change(e.target.value)}>
+    <Select aria-label={label} value={value} onChange={e => change(e.target.value)}>
       {Object.entries(choices).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
-    </select>
+    </Select>
   </label>;
 }
 
@@ -153,13 +155,12 @@ export default function Films() {
     <div className="library">
       <PageHeader title="Film library">
         <label className="search"><Search size={19} />
-          <input className="input" type="search" placeholder="Search films" aria-label="Search films" value={search} onChange={e => setSearch(e.target.value)} />
+          <Input type="search" placeholder="Search films" aria-label="Search films" value={search} onChange={e => setSearch(e.target.value)} />
         </label>
-        {canEdit && <button className="btn primary big" onClick={() => setRecording(true)}><Plus size={18} /> Record a film</button>}
+        {canEdit && <Button variant="primary" size="big" onClick={() => setRecording(true)}><Plus size={18} /> Record a film</Button>}
       </PageHeader>
       {active.length > 0 && (
-        <details className="card activity" open={active.some(r => r.state !== "continuing" || Date.now() - Date.parse(r.updated_at) < 300000)}>
-          <summary>Agent activity · {active.length} recent updates</summary>
+        <Disclosure className="card activity" open={active.some(r => r.state !== "continuing" || Date.now() - Date.parse(r.updated_at) < 300000)} heading={<>Agent activity · {active.length} recent updates</>}>
           <table className="t responsive-table">
             <tbody>
               {active.map((r) => (
@@ -187,18 +188,18 @@ export default function Films() {
               ))}
             </tbody>
           </table>
-        </details>
+        </Disclosure>
       )}
 
       <div className="library-tools">
-        <div className="tabs" role="group" aria-label="Filter by status">
+        <ButtonGroup label="Filter by status">
           {Object.entries(filters).map(([key, label]) => (
-            <button key={key} aria-pressed={filter === key} onClick={() => update("filter", key)}>
+            <Button variant="plain" key={key} aria-pressed={filter === key} onClick={() => update("filter", key)}>
               {key === "trash" && <Trash2 size={14} />} {label}
               {filter === key && data && <span className="total" aria-hidden="true">{data.total}</span>}
-            </button>
+            </Button>
           ))}
-        </div>
+        </ButtonGroup>
         <span className="sr-only" role="status">{data ? `${data.total} ${data.total === 1 ? "film" : "films"}` : films.loading ? "Loading…" : ""}</span>
         <div className="library-options">
           <FilterSelect label="Film type" icon={Film} value={kind} change={value => update("kind", value)}
@@ -206,26 +207,26 @@ export default function Films() {
           <FilterSelect label="Sort films" icon={ArrowDownWideNarrow} value={q.get("sort")!} change={value => update("sort", value)}
             choices={{ recent: "Last updated", created: "Newest first", views: "Most viewed", title: "Title A–Z" }} />
           <div className="layout-switch" role="group" aria-label="Library layout">
-            <button aria-label="Grid view" aria-pressed={!list} onClick={() => update("view", "")}><LayoutGrid size={17} /></button>
-            <button aria-label="List view" aria-pressed={list} onClick={() => update("view", "list")}><List size={18} /></button>
+            <Button variant="plain" aria-label="Grid view" aria-pressed={!list} onClick={() => update("view", "")}><LayoutGrid size={17} /></Button>
+            <Button variant="plain" aria-label="List view" aria-pressed={list} onClick={() => update("view", "list")}><List size={18} /></Button>
           </div>
         </div>
       </div>
-      {films.error && <div className="notice err">{films.error} <button className="btn small" onClick={films.reload}>Retry</button></div>}
+      {films.error && <Notice tone="error">{films.error} <Button size="small" onClick={films.reload}>Retry</Button></Notice>}
       {data && !data.items.length && (
-        term || kind || data.page > 1 ? <div className="card empty">
-          <h3>No matching films</h3><button className="btn" onClick={() => { setSearch(""); setParams(list ? { filter, view: "list" } : { filter }); }}>Clear filters</button>
-        </div> : filter === "all" && canEdit ? <FirstFilm record={() => setRecording(true)} /> :
-          <div className="card empty"><h3>{filter === "trash" ? "Trash is empty" : filter === "stale" ? "Everything is up to date" :
-            filter === "review" ? "No films waiting for review" : filter === "failed" ? "No failed renders" : "No films yet"}</h3></div>
+        term || kind || data.page > 1 ? <Card className="empty">
+          <h3>No matching films</h3><Button onClick={() => { setSearch(""); setParams(list ? { filter, view: "list" } : { filter }); }}>Clear filters</Button>
+        </Card> : filter === "all" && canEdit ? <FirstFilm record={() => setRecording(true)} /> :
+          <Card className="empty"><h3>{filter === "trash" ? "Trash is empty" : filter === "stale" ? "Everything is up to date" :
+            filter === "review" ? "No films waiting for review" : filter === "failed" ? "No failed renders" : "No films yet"}</h3></Card>
       )}
       <div className={list ? "film-list" : "film-grid"}>
         {data?.items.map(f => <FilmCard key={f.id} film={f} trash={filter === "trash"} restore={() => restore(f.id)} />)}
       </div>
       {data && data.total > data.limit && <nav className="row pagination" aria-label="Pages">
-        <button className="btn small" disabled={data.page <= 1} onClick={() => update("page", String(data.page - 1))}><ChevronLeft size={15} /> Previous</button>
+        <Button size="small" disabled={data.page <= 1} onClick={() => update("page", String(data.page - 1))}><ChevronLeft size={15} /> Previous</Button>
         {data.page} / {Math.ceil(data.total / data.limit)}
-        <button className="btn small" disabled={data.page * data.limit >= data.total} onClick={() => update("page", String(data.page + 1))}>Next <ChevronRight size={15} /></button>
+        <Button size="small" disabled={data.page * data.limit >= data.total} onClick={() => update("page", String(data.page + 1))}>Next <ChevronRight size={15} /></Button>
       </nav>}
       {recording && <RecordDialog onClose={() => setRecording(false)} />}
     </div>

@@ -1,0 +1,81 @@
+.row > .btn { flex-shrink: 0 }
+.btn, .tabs button, .layout-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 17px;
+  border: 1px solid var(--line-2);
+  border-radius: 99px;
+  color: var(--ink);
+  background: white;
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 500;
+  transition: background .2s, box-shadow .2s, color .2s, border-color .2s, transform .25s var(--ease);
+}
+.btn:hover:where(:not(:disabled)) { border-color: #25222d77; box-shadow: 0 3px 10px #2720200b }
+.btn:active:where(:not(:disabled)) { transform: scale(.97) }
+.btn.primary { background: var(--ink); color: white; border-color: transparent }
+.btn.primary:hover:where(:not(:disabled)) {
+  background: #101012; box-shadow: 0 5px 16px #16171d24; transform: translateY(-1px);
+}
+.btn.ghost { background: transparent; border-color: transparent }
+.btn.ghost:hover { background: #3431390a; box-shadow: none; border-color: transparent }
+.btn.small { font-size: 13px; padding: 7px 12px; gap: 6px }
+.btn.danger { color: var(--red) }
+.btn.big { padding: 14px 22px; min-height: 48px; font-size: 14px }
+.input, .select, .textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--control-size);
+  background-color: white;
+  border: 1px solid var(--control-edge);
+  border-radius: var(--control-radius);
+  font-weight: 400;
+  font-size: 14px;
+  padding: 10px 13px;
+  color: var(--ink);
+  transition: border-color .2s, box-shadow .2s;
+}
+:is(.input,.select,.textarea):focus { border-color: var(--control-active); outline: 0; box-shadow: var(--control-ring) }
+.textarea { resize: vertical; min-height: 88px }
+.field { gap: 7px; font-weight: 500; color: var(--ink-2); font-size: 13px }
+.check { cursor: pointer; gap: 9px; min-height: 26px; font-weight: 450 }
+.search { position: relative; display: flex; align-items: center; color: var(--muted) }
+.search svg { position: absolute; left: 16px; pointer-events: none }
+.search input { padding-inline-start: 44px; border-radius: 99px }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
+.tabs button, .layout-switch button { background: none; border: 0; font-size: 13px; color: var(--ink-2); padding: 10px 14px }
+.tabs button:hover, .layout-switch button:hover { background: #ffffffb3; color: var(--ink) }
+.tabs [aria-pressed=true], .layout-switch [aria-pressed=true] { background: var(--ink); color: white }
+
+.input:enabled:hover, .textarea:enabled:hover { border-color: #29292c75 }
+:is(.input,.textarea):read-only { background: #f5f4f4; color: var(--ink-2) }
+:is(.input,.textarea):user-invalid { border-color: var(--red) }
+.file-button { position: relative; cursor: pointer }
+.file-button:focus-within { outline: 3px solid #4a59ad; outline-offset: 3px }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+summary svg { transition: transform .24s var(--ease) }
+details[open] > summary svg { transform: rotate(180deg) }
+summary:hover { color: var(--orange-dark) }
+.btn.danger:hover:enabled { background: var(--red-soft) }
+@media (pointer: coarse) {
+  .check { min-height: 34px }
+  .btn.small, .tabs button, .layout-switch button { min-height: 40px }
+}
+@media(max-width: 740px) {
+  .input, .select, .textarea { font-size: 16px }
+  .agent-buttons { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .btn.big { padding: 13px 17px; font-size: 13px }
+  .btn { overflow-wrap: anywhere }
+  .btn.small { min-height: 40px }
+  .t :is(th,td) { padding: 10px 5px }
+}
+.tooltip {
+  position: fixed; z-index: 100; pointer-events: none;
+  width: max-content; max-width: min(300px, 92vw); padding: 7px 11px;
+  border-radius: 10px; box-shadow: var(--control-shadow); background: var(--ink); color: white;
+  font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; animation: unfold .14s ease-out;
+}

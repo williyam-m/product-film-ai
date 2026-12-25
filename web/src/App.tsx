@@ -1,3 +1,5 @@
+import { Notice } from "./ui/Surfaces";
+import { Button } from "./ui/controls";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api, ApiError, chooseWorkspace, currentWorkspace, type Me } from "./api";
@@ -24,9 +26,9 @@ class WorkspacePage extends Component<{ children: ReactElement }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
-    if (this.state.failed) return <div className="notice err" role="alert">
-      This page could not open. <button className="btn small" onClick={() => location.reload()}>Reload page</button>
-    </div>;
+    if (this.state.failed) return <Notice tone="error" role="alert">
+      This page could not open. <Button size="small" onClick={() => location.reload()}>Reload page</Button>
+    </Notice>;
     return <Suspense fallback={<p role="status">Loading…</p>}>{this.props.children}</Suspense>;
   }
 }

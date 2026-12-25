@@ -22,7 +22,6 @@ def main(origin: str, film: str):
         p.set_default_timeout(12000)
         errors = []
         p.on("pageerror", lambda e: errors.append(str(e)))
-        p.on("dialog", lambda d: d.accept())
         info = ctx.request.get(f"/api/v1/films/{film}").json()
         assert ctx.request.get("/api/v1/me").json()["localMode"]
         assert info["title"] == "Send your first invoice" and info["latest_version"]["number"] == 1
@@ -51,11 +50,13 @@ def main(origin: str, film: str):
         expect(p.locator(".caption-preview")).to_contain_text("Northwind")
         p.locator("video").evaluate("v => v.pause()")
         click("Publish translation")
+        p.get_by_role("dialog").get_by_role("button", name="Publish", exact=True).click()
         click("Copy language link")
         assert p.evaluate("navigator.clipboard.readText()") == localized
         title.fill("Draft only")
         click("Save translation")
         click("Restore published text")
+        p.get_by_role("dialog").get_by_role("button", name="Restore", exact=True).click()
         expect(title).to_have_value("Facturas paso a paso")
         with p.expect_download() as download:
             p.get_by_text("Guide ZIP · es", exact=True).click()
@@ -126,9 +127,11 @@ def main(origin: str, film: str):
         print("Interactive tour, keyboard controls, offline mode, embed and completion verified.")
         p.goto(f"/studio/{film}?tab=languages")
         click("Unpublish translation")
+        p.get_by_role("dialog").get_by_role("button", name="Unpublish", exact=True).click()
         p.get_by_text("Translation hidden", exact=True).wait_for()
         assert ctx.request.get(share + "/captions.vtt?lang=es").status == 404
         click("Publish translation")
+        p.get_by_role("dialog").get_by_role("button", name="Publish", exact=True).click()
         p.get_by_text("Translation published", exact=True).wait_for()
         assert ctx.request.get(share + "/captions.vtt?lang=es").ok
         assert not errors, errors

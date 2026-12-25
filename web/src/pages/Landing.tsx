@@ -1,7 +1,9 @@
+import { ButtonGroup } from "../ui/Surfaces";
+import { Button, Disclosure } from "../ui/controls";
 import { Link } from "react-router-dom";
 import ExampleFilm from "../components/ExampleFilm";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, AudioLines, BookOpen, Check, ChevronDown, Clapperboard, FileText, MousePointerClick, Play } from "lucide-react";
+import { ArrowRight, ArrowUpRight, AudioLines, BookOpen, Check, Clapperboard, FileText, MousePointerClick, Play } from "lucide-react";
 import Navigation, { Brandmark } from "../components/Navigation";
 import "./landing.css";
 import { useSession } from "../hooks";
@@ -56,9 +58,9 @@ function Walkthrough() {
     </div>
     <div className="steps">
       {STEPS.map(([title, description], i) => <div key={title}>
-        <button aria-expanded={i === step} aria-controls={`step-${i}`} onClick={() => setStep(i)}>
+        <Button variant="plain" aria-expanded={i === step} aria-controls={`step-${i}`} onClick={() => setStep(i)}>
           <span>0{i + 1}</span>{title}
-        </button>
+        </Button>
         <p hidden={step !== i} id={`step-${i}`}>{description}</p>
       </div>)}
     </div>
@@ -91,10 +93,10 @@ function Capabilities() {
   return <section className="features section container" id="features">
     <div className="kicker">Workspace features</div>
     <h2>From the first take to the next release</h2>
-    <div className="tabs" role="group" aria-label="Workspace features">
+    <ButtonGroup label="Workspace features">
       {["Record", "Direct", "Teach", "Launch"].map((label, i) =>
-        <button key={label} aria-pressed={group === i} onClick={() => setGroup(i)}>{label}</button>)}
-    </div>
+        <Button variant="plain" key={label} aria-pressed={group === i} onClick={() => setGroup(i)}>{label}</Button>)}
+    </ButtonGroup>
     <div className="feature-grid" key={group}>
       {FEATURES.slice(group * 4, group * 4 + 4).map(([title, text], i) =>
         <div key={title}><span>0{i + 1}</span><h3>{title}</h3><p>{text}</p></div>)}
@@ -156,8 +158,7 @@ export default function Landing() {
             <div className="kicker">How it works</div>
             <h2>From a feature request to a published walkthrough</h2>
             <Walkthrough />
-            <details className="example-session">
-              <summary>See the recording commands <ChevronDown size={17} /></summary>
+            <Disclosure className="example-session" heading="See the recording commands">
               <div className="terminal" aria-label="Example coding agent session">
                 <div className="bar"><i /><i /><i /></div>
                 <div><span className="dim">~/acme $</span> claude</div>
@@ -170,7 +171,7 @@ export default function Landing() {
                 <div><span className="tool">film_review</span> <span className="dim">3 lines · no secrets on screen · code 3f9c2a71be04</span></div>
                 <div><span className="tool">film_upload</span> <span className="dim">voiced, rendered in 21s →</span> <span style={{ color: "#fff" }}>/f/ab12cd34</span></div>
               </div>
-            </details>
+            </Disclosure>
             <div className="safety">
               <div>
                 <div className="kicker">Before upload</div>
@@ -206,7 +207,7 @@ export default function Landing() {
           <div className="kicker">FAQ</div>
           <h2>Common questions</h2>
           {FAQ.map(([q, a]) => (
-            <details key={q}><summary>{q}<ChevronDown size={20} /></summary><p>{a}</p></details>
+            <Disclosure key={q} heading={q}><p>{a}</p></Disclosure>
           ))}
         </section>
       </main>

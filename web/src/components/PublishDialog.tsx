@@ -1,8 +1,11 @@
+import { useModal } from "../ui/dialog";
+import { Notice } from "../ui/Surfaces";
+import { Button } from "../ui/controls";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, CheckCircle2, Globe2, History, ListVideo, X } from "lucide-react";
 import { api, ApiError, fmtTime, type Version } from "../api";
-import { useLoad, useModal } from "../hooks";
+import { useLoad } from "../hooks";
 import "./publish.css";
 
 type Summary = Pick<Version, "id" | "number" | "title" | "duration"> & {
@@ -44,12 +47,12 @@ function ImpactSummary({ data, inspect }: { data: Impact; inspect: (tab: "langua
         </> : <strong>Unpublished</strong>}
       </div>)}
     </div>
-    {!!data.missing_dubs?.length && <div className="notice err" role="alert">
+    {!!data.missing_dubs?.length && <Notice tone="error" role="alert">
       Missing audio for {names(data.missing_dubs)}. Render a new dub or publish these translations with original audio.
-      <button type="button" className="btn small" onClick={() => inspect("languages")}>Repair audio</button>
-    </div>}
+      <Button type="button" size="small" onClick={() => inspect("languages")}>Repair audio</Button>
+    </Notice>}
     {!data.video_available && !data.missing_dubs?.length &&
-      <div className="notice err" role="alert">This video is missing or unreadable. Restore it before publishing.</div>}
+      <Notice tone="error" role="alert">This video is missing or unreadable. Restore it before publishing.</Notice>}
     <section>
       <h3><ListVideo size={17} /> Where this cut will appear</h3>
       <p>{data.visibility === "private" ? "Only workspace members can view this private film." :
@@ -68,24 +71,24 @@ function ImpactSummary({ data, inspect }: { data: Impact; inspect: (tab: "langua
       <h3><Globe2 size={17} /> Languages</h3>
       <p>{data.languages.length ? "Original plus " + names(data.languages) : "Original language only"}</p>
       {!!data.dubbed?.length && <p>Dubbed audio · {names(data.dubbed)}</p>}
-      {!!data.lost_dubs?.length && <div className="notice">
+      {!!data.lost_dubs?.length && <Notice>
         <strong>{names(data.lost_dubs)}</strong> will switch back to the original audio.
-        <button type="button" className="btn small" onClick={() => inspect("languages")}>Review audio</button>
-      </div>}
-      {loss > 0 && <div className="notice">
+        <Button type="button" size="small" onClick={() => inspect("languages")}>Review audio</Button>
+      </Notice>}
+      {loss > 0 && <Notice>
         <strong>{names(data.lost_languages)}</strong> {loss === 1 ? "is" : "are"} missing on this cut.
         Viewers using these translations will see the original text.
-        <button type="button" className="btn small" onClick={() => inspect("languages")}>Review translations</button>
-      </div>}
+        <Button type="button" size="small" onClick={() => inspect("languages")}>Review translations</Button>
+      </Notice>}
     </section>
-    {live?.tour && !cut.tour && <div className="notice">The interactive tour will be unavailable on this cut.</div>}
-    {actionChanged && <div className="notice">{cut.action ? <>
+    {live?.tour && !cut.tour && <Notice>The interactive tour will be unavailable on this cut.</Notice>}
+    {actionChanged && <Notice>{cut.action ? <>
       The viewer button will read <strong>{cut.action.label}</strong> and open <bdi>{cut.action.url}</bdi>.
-    </> : "The viewer action button will be removed."}</div>}
-    {data.open_threads > 0 && <div className="notice">
+    </> : "The viewer action button will be removed."}</Notice>}
+    {data.open_threads > 0 && <Notice>
       {data.open_threads} unresolved {data.open_threads === 1 ? "thread" : "threads"} on this cut.
-      <button type="button" className="btn small" onClick={() => inspect("comments")}>Review comments</button>
-    </div>}
+      <Button type="button" size="small" onClick={() => inspect("comments")}>Review comments</Button>
+    </Notice>}
   </>;
 }
 
@@ -126,24 +129,24 @@ export default function PublishDialog({ filmId, cut, close, inspect, published }
     <header>
       <div><div className="kicker">Publication review</div>
         <h2 id="publish-title">{rollback ? "Restore" : "Publish"} version {cut.number}?</h2></div>
-      <button className="btn ghost small" aria-label="Close review" disabled={busy} onClick={close}><X size={18} /></button>
+      <Button variant="ghost" size="small" aria-label="Close review" disabled={busy} onClick={close}><X size={18} /></Button>
     </header>
     <div className="review-body">
-      {report.error ? <div className="notice err" role="alert">{report.error}</div> :
+      {report.error ? <Notice tone="error" role="alert">{report.error}</Notice> :
         !data ? <p role="status">Checking the live film…</p> :
         data.live?.id === cut.id ? <p role="status">This version is already live.</p> :
         <ImpactSummary data={data} inspect={inspect} />}
     </div>
     <footer>
-      {issue && <div className="notice err" role="alert">{issue}</div>}
+      {issue && <Notice tone="error" role="alert">{issue}</Notice>}
       <div className="row between wrap">
-        <button className="btn" disabled={busy} onClick={close}>Cancel</button>
+        <Button disabled={busy} onClick={close}>Cancel</Button>
         {report.error || changed || (data && !data.video_available) ?
-          <button className="btn dark" disabled={busy} onClick={refresh}>Recheck impact</button> :
-          data?.live?.id !== cut.id && <button className="btn dark" disabled={busy || !data} onClick={publish}>
+          <Button variant="primary" disabled={busy} onClick={refresh}>Recheck impact</Button> :
+          data?.live?.id !== cut.id && <Button variant="primary" disabled={busy || !data} onClick={publish}>
             {rollback ? <History size={15} /> : <CheckCircle2 size={15} />}
             {busy ? "Publishing…" : "Confirm publication"}
-          </button>}
+          </Button>}
       </div>
     </footer>
   </dialog>;

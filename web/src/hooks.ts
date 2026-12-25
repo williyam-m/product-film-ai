@@ -72,14 +72,3 @@ export async function copy(text: string): Promise<boolean> {
     try { return document.execCommand("copy"); } catch { return false; } finally { ta.remove(); }
   }
 }
-
-/** Close before React removes the dialog so the browser can restore trigger focus. */
-export function useModal() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
-  return dialog;
-}

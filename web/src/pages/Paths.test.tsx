@@ -1,3 +1,4 @@
+import "../test/dialog";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -57,14 +58,14 @@ it("recovers the ordered draft in this tab and saves IDs only", async () => {
 });
 
 it("requires confirmation and keeps local edits after a concurrent write", async () => {
-  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
-  vi.stubGlobal("confirm", confirm);
   const { write } = show("/paths/path_1", "owner", vi.fn(() => reply(409, { detail: "Another edit", code: "path_changed" })));
   const title = await screen.findByLabelText("Path title") as HTMLInputElement;
   fireEvent.change(title, { target: { value: "New wording" } });
   fireEvent.click(screen.getByText("Publish path"));
+  fireEvent.click(screen.getByText("Cancel"));
   expect(write).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Publish path"));
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   expect(await screen.findByText("Reload saved path")).toBeTruthy();
   expect(write).toHaveBeenCalledWith(expect.objectContaining({ action: "publish", revision: 1 }));
   expect(title.value).toBe("New wording");

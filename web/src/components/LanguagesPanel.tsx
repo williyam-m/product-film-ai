@@ -1,3 +1,6 @@
+import { Notice } from "../ui/Surfaces";
+import { confirmAction, showCopy } from "../ui/dialog";
+import { Button, Input, Select, TextArea } from "../ui/controls";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, FileArchive, Languages, RefreshCw, Sparkles } from "lucide-react";
@@ -66,7 +69,7 @@ export default function LanguagesPanel(props: Props) {
   const list = index.data;
   const code = list && selection && Object.hasOwn(list.languages, selection) ? selection : list?.tracks[0]?.code ?? "es";
   const language = useLoad<Translation>(list ? url + "/" + code : null);
-  if (index.error) return <div className="notice err">{index.error} <button className="btn" onClick={index.reload}>Retry</button></div>;
+  if (index.error) return <Notice tone="error">{index.error} <Button onClick={index.reload}>Retry</Button></Notice>;
   if (!list) return <p>Loading languages…</p>;
   const update = (item: Translation) => {
     if (item.code === code) language.setData(item);
@@ -80,7 +83,7 @@ export default function LanguagesPanel(props: Props) {
       <span className="muted">{list.tracks.filter(t => t.published).length} published</span>
     </div>
     <label className="field">Translation language
-      <select className="select" value={code} onChange={e => {
+      <Select value={code} onChange={e => {
         select(e.target.value);
         try { sessionStorage.setItem(key, e.target.value); } catch { /* No storage. */ }
       }}>
@@ -88,9 +91,9 @@ export default function LanguagesPanel(props: Props) {
           const track = list.tracks.find(t => t.code === id);
           return <option key={id} value={id}>{label} · {id}{track?.published_dub ? " · Voice published" : track?.published ? " · Published" : track ? " · Draft" : ""}</option>;
         })}
-      </select>
+      </Select>
     </label>
-    {language.error ? <div className="notice err">{language.error} <button className="btn" onClick={language.reload}>Retry</button></div> :
+    {language.error ? <Notice tone="error">{language.error} <Button onClick={language.reload}>Retry</Button></Notice> :
       language.data?.code === code ?
         <TrackEditor key={code + "." + language.data.revision} {...props} language={list.languages[code]}
           storageKey={key + "." + code + "." + language.data.revision} track={language.data} update={update}
@@ -165,9 +168,9 @@ function TrackEditor({ film, cut, active, seek, preview, switchAudio, language, 
     const dubId = action === "publish" && !removeDub && previewId ? previewId : undefined;
     const audio = dubId ? "with the reviewed voice" : removeDub && published_dub ? "and replace the published voice with original audio" :
       published_dub ? "and keep the published voice" : "with original audio";
-    if (action === "publish" && !confirm(`Publish ${language} for v${cut.number} ${audio}? ${live ? "Viewers can select it immediately." : "It becomes visible when this cut goes live."}`)) return;
-    if (action === "unpublish" && !confirm(`Remove ${language} from the player and keep it as a draft?`)) return;
-    if (action === "revert" && !confirm("Replace the draft with the last published translation?")) return;
+    if (action === "publish" && !await confirmAction(`Publish ${language} for v${cut.number} ${audio}? ${live ? "Viewers can select it immediately." : "It becomes visible when this cut goes live."}`, "Publish")) return;
+    if (action === "unpublish" && !await confirmAction(`Remove ${language} from the player and keep it as a draft?`, "Unpublish")) return;
+    if (action === "revert" && !await confirmAction("Replace the draft with the last published translation?", "Restore")) return;
     setBusy(true);
     setError("");
     try {
@@ -180,7 +183,7 @@ function TrackEditor({ film, cut, active, seek, preview, switchAudio, language, 
   };
   const copyText = async (text: string) => {
     if (await copy(text)) toast("Copied");
-    else window.prompt("Copy the text", text);
+    else void showCopy("Copy the text", text);
   };
   const updateChapter = (id: string, value: string) => {
     const chapters = { ...content.chapters };
@@ -195,17 +198,17 @@ function TrackEditor({ film, cut, active, seek, preview, switchAudio, language, 
     </div>
     <progress max={rows.length || 1} value={complete} aria-label="Steps translated" />
     {edit && <div className="row wrap">
-      <button className="btn small" disabled={locked || !patch} onClick={() => void submit("save")}>Save translation</button>
-      <button className="btn small dark" disabled={locked || needsVoice || !ready || (!patch && published && !changed && (!previewId || previewId === published_dub))}
-        onClick={() => void submit("publish")}>{previewId ? "Publish with voice" : "Publish translation"}</button>
-      <button className="btn small ghost" aria-label="Reload translation" disabled={busy} onClick={() => {
-        if (patch && !confirm("Discard edits in this tab and load the saved translation?")) return;
+      <Button size="small" disabled={locked || !patch} onClick={() => void submit("save")}>Save translation</Button>
+      <Button size="small" variant="primary" disabled={locked || needsVoice || !ready || (!patch && published && !changed && (!previewId || previewId === published_dub))}
+        onClick={() => void submit("publish")}>{previewId ? "Publish with voice" : "Publish translation"}</Button>
+      <Button size="small" variant="ghost" aria-label="Reload translation" disabled={busy} onClick={async () => {
+        if (patch && !await confirmAction("Discard edits in this tab and load the saved translation?", "Discard changes")) return;
         clearLocal(); reload();
-      }}><RefreshCw size={15} /> Reload</button>
+      }}><RefreshCw size={15} /> Reload</Button>
     </div>}
-    {error && <div className="notice err" role="alert">{error}
-      <button className="btn small" onClick={() => void copyText(JSON.stringify(content, null, 2))}>Copy my edits</button>
-    </div>}
+    {error && <Notice tone="error" role="alert">{error}
+      <Button size="small" onClick={() => void copyText(JSON.stringify(content, null, 2))}>Copy my edits</Button>
+    </Notice>}
   </div>;
 
   return <>
@@ -215,23 +218,23 @@ function TrackEditor({ film, cut, active, seek, preview, switchAudio, language, 
       </div>
     </div>, preview)}
     {controls}
-    {needsVoice && <div className="notice" role="status">The published voice reads different lines. Render a new dub or publish with original audio.</div>}
+    {needsVoice && <Notice role="status">The published voice reads different lines. Render a new dub or publish with original audio.</Notice>}
     <DubPanel dub={dub} voices={voices} rows={rows} released={published_dub} playing={listening}
       language={language} edit={edit} busy={busy} matches={matches} complete={ready} src={dubUrl}
       listen={setListening} render={voice => void submit("dub", voice)} cancel={() => void submit("cancelDub")} />
     {edit && (published_dub || (previewId && (!published || changed || patch))) &&
-      <button className="btn small" disabled={locked || !ready} onClick={() => void submit("publish", undefined, true)}>Publish with original audio</button>}
+      <Button size="small" disabled={locked || !ready} onClick={() => void submit("publish", undefined, true)}>Publish with original audio</Button>}
     {published && <div className="row wrap">
       {live && <>
         <a className="btn small" href={localized} target="_blank" rel="noreferrer">Watch <ArrowUpRight size={14} /></a>
-        <button className="btn small" onClick={() => void copyText(localized)}>Copy language link</button>
+        <Button size="small" onClick={() => void copyText(localized)}>Copy language link</Button>
         {!!cut.timeline.tour?.length && <a className="btn small" href={localized + "&tour=1"} target="_blank" rel="noreferrer">Try tour</a>}
         <a className="btn small" href={film.share_url + "/guide?lang=" + code} target="_blank" rel="noreferrer">Read guide</a>
       </>}
       <a className="btn small" href={`/api/v1/versions/${cut.id}/guide.zip?lang=${code}`} download onClick={e => void downloadGuide(e, toast)}><FileArchive size={14} /> Guide ZIP · {code}</a>
       {edit && <>
-        {changed && <button className="btn small ghost" disabled={locked} onClick={() => void submit("revert")}>Restore published text</button>}
-        <button className="btn small ghost danger" disabled={busy || !!patch} onClick={() => void submit("unpublish")}>Unpublish translation</button>
+        {changed && <Button size="small" variant="ghost" disabled={locked} onClick={() => void submit("revert")}>Restore published text</Button>}
+        <Button size="small" variant="ghost" danger disabled={busy || !!patch} onClick={() => void submit("unpublish")}>Unpublish translation</Button>
       </>}
     </div>}
     <span className="muted">Publication updates the title, subtitles, transcript and guide for this cut.
@@ -240,18 +243,18 @@ function TrackEditor({ film, cut, active, seek, preview, switchAudio, language, 
       <div className="translation-agent stack">
         <strong>Translate with your agent</strong>
         <span className="muted">Paste the prompt into your connected coding agent. After it saves a draft, reload here to review.</span>
-        <button className="btn small" disabled={!!patch || locked} onClick={() => void copyText(prompt)}>
+        <Button size="small" disabled={!!patch || locked} onClick={() => void copyText(prompt)}>
           <Sparkles size={15} /> Copy translation prompt
-        </button>
+        </Button>
       </div>
-      {suggestions && !patch && Object.keys(suggestions.content.lines).length > 0 && <button className="btn" onClick={() => setPatch(suggestions.content)}>
+      {suggestions && !patch && Object.keys(suggestions.content.lines).length > 0 && <Button onClick={() => setPatch(suggestions.content)}>
         Reuse {Object.keys(suggestions.content.lines).length} matching steps from v{suggestions.number}
-      </button>}
+      </Button>}
     </>}
     <fieldset className="stack" disabled={locked}>
       <label className="field">Translated title
         <span className="muted">{source.title}</span>
-        <input aria-label="Translated title" className="input" lang={code} dir="auto" readOnly={!edit} maxLength={200}
+        <Input aria-label="Translated title" lang={code} dir="auto" readOnly={!edit} maxLength={200}
           value={content.title} onChange={e => setPatch({ ...content, title: e.target.value })} />
       </label>
       {rows.map((s, i) => {
@@ -261,15 +264,15 @@ function TrackEditor({ film, cut, active, seek, preview, switchAudio, language, 
         return <div key={id} className={`line ${active === id ? "active" : ""}`}>
           <div className="row between">
             <strong>Step {i + 1} <span className="muted">· {(s.out_end - s.out_start).toFixed(1)}s</span></strong>
-            <button className="btn small" aria-label={`Preview step ${i + 1}`} onClick={() => seek(s.out_start)}>▶ {fmtTime(s.out_start)}</button>
+            <Button size="small" aria-label={`Preview step ${i + 1}`} onClick={() => seek(s.out_start)}>▶ {fmtTime(s.out_start)}</Button>
           </div>
           {chapter && first === id && <label className="field">Chapter · {chapter}
-            <input className="input" aria-label={`Translate chapter ${id}`} readOnly={!edit} lang={code} dir="auto" maxLength={200}
+            <Input aria-label={`Translate chapter ${id}`} readOnly={!edit} lang={code} dir="auto" maxLength={200}
               value={content.chapters[id] ?? ""} onChange={e => updateChapter(id, e.target.value)} />
           </label>}
           <span>{source.lines[id]}</span>
           {dub?.steps?.[id] && content.lines[id] === draft?.lines[id] && <Timing timing={dub.steps[id]} />}
-          <textarea id={`translate-step-${i + 1}`} aria-label={`Translate step ${i + 1}`} className="textarea" readOnly={!edit} maxLength={800} dir="auto" lang={code}
+          <TextArea id={`translate-step-${i + 1}`} aria-label={`Translate step ${i + 1}`} readOnly={!edit} maxLength={800} dir="auto" lang={code}
             value={content.lines[id] ?? ""} onChange={e => setPatch({ ...content, lines: { ...content.lines, [id]: e.target.value } })} />
         </div>;
       })}

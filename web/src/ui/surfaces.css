@@ -1,0 +1,33 @@
+.card, .inspector {
+  border: 1px solid var(--line);
+  border-radius: var(--panel);
+  background: white;
+  padding: clamp(18px,2.15vw,30px);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.card.flat, .line { background: var(--paper) }
+.line { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px }
+.card > h3:first-child { margin: 0 0 12px }
+.card.stack > h3:first-child { margin: 0 0 2px }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.4; font-weight: 500; padding: 4px 10px; border-radius: 99px; background: #ededef; color: var(--ink-2) }
+.pill.ready { background: var(--green-soft); color: var(--green) }
+.pill.rendering, .pill.queued { background: var(--orange-soft); color: var(--orange-dark) }
+.pill.failed { background: var(--red-soft); color: var(--red) }
+.pill.stale, .pill.awaiting_publish { background: var(--amber-soft); color: var(--amber) }
+.pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.pill.ready .dot { background: #20a671 }
+.notice { padding: 13px 16px; border-radius: var(--radius); background: var(--orange-soft); border: 1px solid #ff64372e; overflow-wrap: anywhere }
+.notice.ok { background: var(--green-soft); border-color: #19775129 }
+.notice.err { background: var(--red-soft); border-color: #b41d3526; color: var(--red) }
+.empty { padding: 56px 20px; text-align: center; color: var(--muted) }
+.empty > svg { color: var(--orange) }
+table.t { width: 100%; border-collapse: collapse; text-align: start }
+.t th { font: 500 12px var(--label); text-transform: uppercase; color: var(--muted); text-align: left; letter-spacing: .04em }
+.t :is(th,td) { padding: 14px 10px; border-bottom: 1px solid var(--line) }
+.t tbody tr:last-child td { border: 0 }
+.t tbody tr:hover { background: var(--paper) }
+.progress { height: 6px; background: #eae8e9; border-radius: 99px; overflow: hidden }
+.render-progress { color: var(--orange); height: 6px }
+.render-summary .render-progress { margin-top: 10px }

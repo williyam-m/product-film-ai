@@ -1,0 +1,22 @@
+.picker .row { margin-bottom: 16px; flex-wrap: nowrap }
+.picker .row h2 { margin: 0 }
+.picker .row .btn { padding: 9px }
+.color-chip, .swatches button {
+  width: 100%; aspect-ratio: 1; border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: 0 0 0 3px white inset; transition: transform .2s var(--ease);
+}
+.color-chip { flex: none; width: var(--control-size) }
+button.color-chip:hover, .swatches button:hover { transform: scale(1.06) }
+.swatches { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px; margin-block: 16px }
+.swatches [aria-pressed=true] { outline: 2px solid var(--ink) }
+.channel { display: grid; grid-template-columns: 50px 1fr 30px; align-items: center; gap: 10px; margin-block: 9px }
+.channel:nth-of-type(1) input { --track-color: #c93939 }
+.channel:nth-of-type(2) input { --track-color: #218252 }
+.channel:nth-of-type(3) input { --track-color: #435ac3 }
+.channel span { font-variant-numeric: tabular-nums; text-align: end }
+.calendar { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; gap: 3px; margin: 12px 0 }
+.calendar span { color: var(--muted); font: 500 13px var(--label); padding-bottom: 6px }
+.calendar button { min-height: 37px; border-radius: 12px }
+.calendar button:hover { background: var(--orange-soft) }
+.calendar button[aria-pressed=true] { background: var(--ink); color: white }
+.clock { display: grid; grid-template-columns: 1fr 75px auto 75px; align-items: center; gap: 8px }

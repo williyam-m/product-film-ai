@@ -34,7 +34,7 @@ pfa = "pfa.cli:main"
 include = ["pfa*"]
 
 [tool.setuptools.package-data]
-pfa = ["assets/*"]
+pfa = ["assets/*", "assets/ui/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

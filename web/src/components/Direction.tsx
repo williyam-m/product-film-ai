@@ -1,3 +1,6 @@
+import { Notice } from "../ui/Surfaces";
+import { Video } from "../ui/Media";
+import { Button, Checkbox, Input, Select } from "../ui/controls";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, CirclePlay, Clapperboard, Clock3, Film as FilmIcon, Flag, Smartphone, X } from "lucide-react";
 import { api, type Edits, type Film, type FilmStyle, type ProductIdentity, type SocialCut, type Version } from "../api";
@@ -17,42 +20,42 @@ export interface Brief {
 export function CreativeBrief({ value, change }: { value: Brief; change: (v: Brief) => void }) {
   const options = useLoad<Options>("record/direction");
   const data = options.data;
-  if (options.error) return <div role="alert">{options.error} <button className="btn small" onClick={options.reload}>Retry</button></div>;
+  if (options.error) return <div role="alert">{options.error} <Button size="small" onClick={options.reload}>Retry</Button></div>;
   if (!data) return <div role="status">Loading styles…</div>;
   const update = (key: keyof Brief, text: string) =>
     change({ ...value, [key]: text ? (key === "seconds" ? Number(text) : text) : undefined });
   return <div className="stack brief-fields">
     <div className="grid2">
       <label className="field">Objective
-        <select className="select" value={value.profile ?? ""} onChange={e => update("profile", e.target.value)}>
+        <Select value={value.profile ?? ""} onChange={e => update("profile", e.target.value)}>
           <option value="">Brand defaults</option>
           {Object.entries(data.profiles).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="field">Target length
-        <select className="select" value={value.seconds ?? ""} onChange={e => update("seconds", e.target.value)}>
+        <Select value={value.seconds ?? ""} onChange={e => update("seconds", e.target.value)}>
           <option value="">Let the agent choose</option>
           {data.targets.map(n => <option key={n} value={n}>{n} seconds</option>)}
-        </select>
+        </Select>
       </label>
     </div>
     {value.profile && <span className="muted">{data.profiles[value.profile].story} This sets the initial cut’s style.</span>}
-    <label className="field">Audience<input className="input" value={value.audience ?? ""} maxLength={120}
+    <label className="field">Audience<Input value={value.audience ?? ""} maxLength={120}
       onChange={e => update("audience", e.target.value)} placeholder="Freelancers sending their first invoice" /></label>
-    <label className="field">Viewers should be able to<input className="input" value={value.outcome ?? ""} maxLength={120}
+    <label className="field">Viewers should be able to<Input value={value.outcome ?? ""} maxLength={120}
       onChange={e => update("outcome", e.target.value)} placeholder="Create an invoice and share its payment link" /></label>
     <div className="grid2">
       <label className="field">Opening hook
-        <select className="select" value={value.hook ?? ""} onChange={e => update("hook", e.target.value)}>
+        <Select value={value.hook ?? ""} onChange={e => update("hook", e.target.value)}>
           <option value="">Let the agent choose</option>
           {Object.keys(data.hooks).map(id => <option key={id} value={id}>{id[0].toUpperCase() + id.slice(1).replaceAll("-", " ")}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="field">Social cut
-        <select className="select" value={value.format ?? ""} onChange={e => update("format", e.target.value)}>
+        <Select value={value.format ?? ""} onChange={e => update("format", e.target.value)}>
           <option value="">Brand default</option>
           {Object.entries(data.formats).map(([id, label]) => <option key={id} value={id}>{id} · {label}</option>)}
-        </select>
+        </Select>
       </label>
     </div>
     {value.hook && <span className="muted">{data.hooks[value.hook]}</span>}
@@ -65,36 +68,36 @@ export function DirectionControls({ style, onChange }: StyleProps) {
   return <>
     <div className="grid2">
       <label className="field">Opening
-        <select className="select" value={style.title_card === false ? "action" : style.opening ?? "title"}
+        <Select value={style.title_card === false ? "action" : style.opening ?? "title"}
           onChange={e => onChange({ title_card: e.target.value !== "action", opening: e.target.value === "result" ? "result" : "title" })}>
           <option value="title">Title card</option><option value="result">Result first</option><option value="action">Straight to action</option>
-        </select>
+        </Select>
       </label>
       <label className="field">Pace
-        <select className="select" value={style.pace ?? "standard"} onChange={e => onChange({ pace: e.target.value as FilmStyle["pace"] })}>
+        <Select value={style.pace ?? "standard"} onChange={e => onChange({ pace: e.target.value as FilmStyle["pace"] })}>
           <option value="brisk">Brisk</option><option value="standard">Standard</option><option value="guided">Guided</option>
-        </select>
+        </Select>
       </label>
     </div>
     <div className="grid2">
       <label className="field">Caption style
-        <select className="select" value={style.burn_captions === false ? "off" : style.caption_mode ?? "classic"}
+        <Select value={style.burn_captions === false ? "off" : style.caption_mode ?? "classic"}
           onChange={e => onChange({ burn_captions: e.target.value !== "off", caption_mode: e.target.value === "phrase" ? "phrase" : "classic" })}>
           <option value="classic">Classic</option><option value="phrase">Short phrases</option><option value="off">Sidecar only</option>
-        </select>
+        </Select>
       </label>
-      <label className="check"><input type="checkbox" checked={!!style.spotlight} onChange={e => onChange({ spotlight: e.target.checked })} />Dim around highlights</label>
+      <label className="check"><Checkbox checked={!!style.spotlight} onChange={e => onChange({ spotlight: e.target.checked })} />Dim around highlights</label>
     </div>
     <div className="row wrap">
-      <label className="check"><input type="checkbox" checked={!!style.progress} onChange={e => onChange({ progress: e.target.checked })} />Step progress</label>
+      <label className="check"><Checkbox checked={!!style.progress} onChange={e => onChange({ progress: e.target.checked })} />Step progress</label>
     </div>
     <div>
       <div className="row between"><strong>Social cut</strong><small className="muted">Up to 30s</small></div>
       <div className="format-picker" role="group" aria-label="Social aspect ratio">
         {([["4:5", "Feed"], ["9:16", "Shorts"], ["1:1", "Square"]] as const).map(([id, name]) =>
-          <button key={id} type="button" aria-pressed={(style.social_format ?? "4:5") === id} onClick={() => onChange({ social_format: id })}>
+          <Button variant="plain" key={id} type="button" aria-pressed={(style.social_format ?? "4:5") === id} onClick={() => onChange({ social_format: id })}>
             <i style={{ aspectRatio: id.replace(":", "/") }} />{name}<small>{id}</small>
-          </button>)}
+          </Button>)}
       </div>
     </div>
   </>;
@@ -127,7 +130,7 @@ function Plan({ film, edits, onEdit }: { film: PlanningFilm; edits: Edits; onEdi
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [film.id, baseVersion, edits, retry]);
-  if (error) return <div className="notice err" role="alert">{error} <button className="btn small" onClick={() => setRetry(n => n + 1)}>Retry</button></div>;
+  if (error) return <Notice tone="error" role="alert">{error} <Button size="small" onClick={() => setRetry(n => n + 1)}>Retry</Button></Notice>;
   if (!plan) return <span role="status">Estimating timing…</span>;
   return <section className="storyboard">
     <h3>Storyboard</h3>
@@ -140,10 +143,10 @@ function Plan({ film, edits, onEdit }: { film: PlanningFilm; edits: Edits; onEdi
     </div>
     <p className="muted">Estimated from the script and footage. Voice recordings can change these times. Orange marks the social cut.</p>
     {plan.beats.map(b => <div key={b.id} className={plan.social.beats.includes(b.id) ? "in-clip" : ""}>
-      <button onClick={() => onEdit(b.id)} aria-label={`Edit line ${b.id}`}>
+      <Button variant="plain" onClick={() => onEdit(b.id)} aria-label={`Edit line ${b.id}`}>
         <span><b>{b.id}</b> {b.id === plan.payoff && <Flag size={14} aria-label="Payoff" />}<Clock3 size={13} />{b.seconds}s <ArrowUpRight size={15} /></span>
         {b.say}
-      </button>
+      </Button>
       {b.notes.map(note => <p key={note}>{note}</p>)}
     </div>)}
     {plan.notes.map(note => <p className="muted" key={note}>{note}</p>)}
@@ -159,41 +162,41 @@ export function DirectionPanel({ film, edits, setEdits, style, title, onChange, 
   const selected = edits.payoff === undefined ? base.payoff : edits.payoff;
   return <fieldset className="stack" disabled={locked}>
     <h3>Creative direction</h3>
-    {error && <div className="notice err">{error} <button className="btn small" onClick={reload}>Retry</button></div>}
+    {error && <Notice tone="error">{error} <Button size="small" onClick={reload}>Retry</Button></Notice>}
     {data && <div className="style-picker" role="group" aria-label="Apply a style">
       {Object.entries(data.profiles).map(([id, p]) => {
         const active = Object.entries(p.style).every(([k, v]) => style[k as keyof FilmStyle] === v);
-        return <button key={id} type="button" aria-pressed={active} className={id} onClick={() => onChange(p.style)} title={p.story}>
+        return <Button variant="plain" key={id} type="button" aria-pressed={active} className={id} onClick={() => onChange(p.style)} data-hint={p.story} aria-description={p.story}>
           <span aria-hidden="true"><i/><i/><i/>{active && <Check size={14}/>}</span>{p.label}
-        </button>;
+        </Button>;
       })}
     </div>}
     <span className="muted">A style sets the opening, pace, captions, highlights, progress, music and background. Adjust any setting or undo in one step.</span>
     <div className="grid2">
       <label className="field">Product name
-        <input className="input" maxLength={80} placeholder={film.latest_take?.product_name || "Brand name"}
+        <Input maxLength={80} placeholder={film.latest_take?.product_name || "Brand name"}
           value={edits.product_name ?? base.product_name ?? ""}
           onChange={e => setEdits({ ...edits, product_name: e.target.value })} />
       </label>
       <label className="field">Film palette
-        <select className="select" aria-label="Film palette" value={edits.palette ?? base.palette ?? "auto"}
+        <Select aria-label="Film palette" value={edits.palette ?? base.palette ?? "auto"}
           onChange={e => setEdits({ ...edits, palette: e.target.value as Edits["palette"] })}>
           <option value="auto">Automatic</option><option value="monochrome">Black and white</option>
           <option value="brand">Brand colors</option>
-        </select>
+        </Select>
       </label>
     </div>
     <span className="muted">Use a name and palette for this film, its player and guides. The recorded app keeps its original colors.</span>
     <label className="field">Opening and social headline
-      <input className="input" value={edits.headline ?? base.headline ?? ""} placeholder={title} maxLength={90}
+      <Input value={edits.headline ?? base.headline ?? ""} placeholder={title} maxLength={90}
         onChange={e => setEdits({ ...edits, headline: e.target.value })} />
     </label>
     <label className="field">Payoff shot
-      <select className="select" value={visible.some(b => b.id === selected) ? selected ?? "" : ""}
+      <Select value={visible.some(b => b.id === selected) ? selected ?? "" : ""}
         onChange={e => setEdits({ ...edits, payoff: e.target.value || null })}>
         <option value="">Automatic · recorded or last</option>
         {visible.map(b => <option key={b.id} value={b.id}>{b.id} · {edits.beats?.[b.id]?.say || base.beats?.[b.id]?.say || b.say}</option>)}
-      </select>
+      </Select>
     </label>
     <span className="muted">This shot supplies the poster, result-first opening and final step of the social cut.</span>
     <DirectionControls style={style} onChange={onChange} />
@@ -207,17 +210,17 @@ export function ClipPreview({ cut, src, pause }: { cut: Version; src: string; pa
   const subtitles = `/api/v1/versions/${cut.id}/social`;
   const [open, setOpen] = useState(false);
   return <>
-    <button className="btn small" onClick={() => { pause(); setOpen(true); dialog.current?.showModal(); }}>
+    <Button size="small" onClick={() => { pause(); setOpen(true); dialog.current?.showModal(); }}>
       <CirclePlay size={15} />Preview {clip?.format ?? "4:5"}
-    </button>
+    </Button>
     <dialog ref={dialog} aria-labelledby="clip-title" className="social-preview" onClose={() => setOpen(false)}>
       <div className="row between">
         <h3 id="clip-title"><Clapperboard size={16}/> Social cut · v{cut.number}</h3>
-        <button className="btn small ghost" aria-label="Close preview" onClick={() => dialog.current?.close()}><X size={18} /></button>
+        <Button size="small" variant="ghost" aria-label="Close preview" onClick={() => dialog.current?.close()}><X size={18} /></Button>
       </div>
-      {open && <video controls playsInline autoPlay src={src} aria-label="Rendered social cut">
+      {open && <Video playsInline autoPlay src={src} aria-label="Rendered social cut">
         {clip && <track kind="captions" label="Original" src={subtitles + ".vtt"} default={cut.style.burn_captions === false} />}
-      </video>}
+      </Video>}
       <div className="row between wrap">
         {clip && <span>{clip.width} × {clip.height} · {clip.seconds.toFixed(1)}s</span>}
         {clip && <div className="row">Captions

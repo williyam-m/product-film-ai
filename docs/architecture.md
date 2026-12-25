@@ -216,6 +216,18 @@ Features, Docs and Launch planner. Open a film to enter Studio. The workspace me
 Brand & look, Connect your agent, Runners, Settings and the workspace and brand selectors.
 Sign-in, device approval and agent sign-up approval share an authorization screen layout.
 
+### Shared interface controls
+
+Workspace pages use the React components in `web/src/ui/` for inputs, buttons, cards,
+notifications, pickers, disclosure panels and playback. Keep page layouts in the
+page stylesheets and shared colours and typography in `web/src/styles.css`.
+
+The JavaScript and CSS in `agent/pfa/assets/ui/` run without React or a network connection.
+Vite bundles them for the workspace. Django includes the same files in published pages and
+course archives, and the agent wheel supplies the player for local recording reviews.
+When changing these files, test the web app and exported pages, then rebuild the agent wheel
+and the bundled example guide if affected.
+
 ## Deployment
 
 One Docker image runs the API (gunicorn), the render worker, the Celery worker and Celery beat;

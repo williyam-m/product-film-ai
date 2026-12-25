@@ -16,7 +16,10 @@
 </div>
 {% if version %}
 {{ lines|json_script:"lines" }}
-<script>
+<script type="module">
+{% include "ui/dialog.js" %}
+{% include "ui/media.js" %}
+bindMedia(document.getElementById("video"));
 document.addEventListener("DOMContentLoaded", () => {
   const v = document.getElementById("video");
   {% if code %}
@@ -30,12 +33,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const start = {{ start }};
   const cover = document.getElementById("cover-play");
   if (cover && v.paused && !v.currentTime) {
-    v.controls = false;
     cover.hidden = false;
-    function revealControls() {
-      cover.hidden = true;
-      v.controls = true;
-    }
+    function revealControls() { cover.hidden = true; }
     v.addEventListener("play", revealControls, {once:true});
     v.addEventListener("seeking", revealControls, {once:true});
     v.addEventListener("error", revealControls, {once:true});
@@ -136,7 +135,7 @@ document.addEventListener("DOMContentLoaded", () => {
       await navigator.clipboard.writeText(url.href);
       copy.textContent = "Link copied";
       setTimeout(() => copy.textContent = "Copy link at time", 1800);
-    } catch { window.prompt("Copy this link", url.href); }
+    } catch { void showCopy("Copy this link", url.href); }
   };
 });
 </script>

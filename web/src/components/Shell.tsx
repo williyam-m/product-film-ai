@@ -1,3 +1,4 @@
+import { Button, Select } from "../ui/controls";
 import type { ReactNode } from "react";
 import { ChevronDown, LogOut, Palette, Plug, Settings, Terminal } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
@@ -34,26 +35,26 @@ function WorkspaceMenu() {
       <span>{me?.localMode ? "Local workspace" : me?.email}</span>
       {me && me.workspaces.length > 1 && (
         <label className="field">Workspace
-          <select className="select" aria-label="Workspace" value={me.workspace.id} onChange={async e => {
+          <Select aria-label="Workspace" value={me.workspace.id} onChange={async e => {
             chooseWorkspace(Number(e.target.value));
             await refresh();
           }}>
             {me.workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       {me && me.brands.length > 1 && (
         <label className="field">Brand
-          <select className="select" value={brand?.id} onChange={e => setBrandId(Number(e.target.value))}>
+          <Select value={brand?.id} onChange={e => setBrandId(Number(e.target.value))}>
             {me.brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select>
+          </Select>
         </label>
       )}
     </div>
     <nav aria-label="Workspace tools">
       {TOOLS.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to}><Icon size={17} /> {label}</NavLink>)}
     </nav>
-    {!me?.localMode && <button className="btn ghost" onClick={logout}><LogOut size={16} /> Sign out</button>}
+    {!me?.localMode && <Button variant="ghost" onClick={logout}><LogOut size={16} /> Sign out</Button>}
   </>;
 }
 

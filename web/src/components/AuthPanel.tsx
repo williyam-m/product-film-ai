@@ -1,12 +1,13 @@
+import { Card } from "../ui/Surfaces";
 import type { ReactNode } from "react";
 import { Brandmark } from "./Navigation";
 
 export default function AuthPanel({ title, children }: { title: string; children: ReactNode }) {
   return <main className="auth">
-    <section className="card stack">
+    <Card as="section" className="stack">
       <Brandmark />
       <h1>{title}</h1>
       {children}
-    </section>
+    </Card>
   </main>;
 }

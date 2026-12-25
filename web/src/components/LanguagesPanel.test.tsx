@@ -1,3 +1,4 @@
+import "../test/dialog";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Film, Me, Version } from "../api";
@@ -31,7 +32,6 @@ function show(changes = {}, role = "owner") {
 beforeEach(() => {
   document.cookie = "csrftoken=abc";
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("confirm", vi.fn(() => true));
 });
 afterEach(() => {
   cleanup();
@@ -45,6 +45,7 @@ it("binds publication to the exact preview and never sends a voice ID with an or
   fetchMock.mockResolvedValueOnce(reply(200, { ...track, revision: 5, changed: false, published: true,
     published_dub: "preview", published_lines: track.draft.lines }));
   fireEvent.click(await screen.findByText("Publish with voice"));
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Voice published");
   expect(sentBody(fetchMock, 2)).toMatchObject({ revision: 4, action: "publish", dubId: "preview", content: track.draft });
   fireEvent.change(screen.getByLabelText("Translate step 1"), { target: { value: "Otra línea." } });

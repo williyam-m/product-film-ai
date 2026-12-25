@@ -84,8 +84,7 @@
 .landing .faq { max-width: 820px }
 .faq details { border-bottom: 1px solid var(--line); text-align: left; padding: 22px 0 }
 .faq summary { font: 700 19px var(--display); letter-spacing: -.03em; display: flex; justify-content: space-between; gap: 10px }
-details summary svg { transition: transform .24s var(--ease) }
-details[open] > summary svg { transform: rotate(180deg) }
+.example-session summary:hover { color: #ffb796 }
 .faq p { font-size: 16px; margin-top: 16px }
 .site { padding-top: 90px; overflow: hidden }
 .site .container { gap: 30px; justify-content: space-between }

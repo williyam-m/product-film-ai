@@ -21,7 +21,6 @@ def main(origin: str, film_id: str) -> None:
         page.set_default_timeout(10000)
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
-        page.on("dialog", lambda dialog: dialog.accept())
         path = f"/api/v1/films/{film_id}"
 
         def film():
@@ -61,7 +60,8 @@ def main(origin: str, film_id: str) -> None:
         click("Launch")
         page.get_by_role("button", name="Shorts").click()
         field("Opening and social headline").fill("From draft to payment link")
-        page.get_by_role("combobox", name="Payoff shot").select_option("b5")
+        page.get_by_role("combobox", name="Payoff shot").click()
+        page.get_by_role("listbox").get_by_role("option", name="b5 ·").click()
         page.locator(".plan-summary").wait_for()
         expect(page.locator(".storyboard .in-clip")).to_have_count(4)
         page.get_by_role("button", name="Edit line b1").click()
@@ -75,7 +75,9 @@ def main(origin: str, film_id: str) -> None:
         page.wait_for_timeout(800)  # collect actual media samples
         click("Stop")
         page.get_by_text("b1 ✓").click()
-        page.locator("audio").wait_for()
+        recording = page.locator(".media-frame").filter(has=page.locator("audio"))
+        recording.get_by_role("button", name="Play", exact=True).click()
+        page.wait_for_function("document.querySelector('audio').currentTime > 0.1")
         click("Use the AI voice for this line again")
         page.locator("audio").wait_for(state="detached")
         click("Render draft")
@@ -174,6 +176,7 @@ def main(origin: str, film_id: str) -> None:
         page.get_by_text("Live v1", exact=True).wait_for()
         assert "Try invoicing" not in ctx.request.get(share).text()
         click("Move to Trash")
+        page.get_by_role("dialog").get_by_role("button", name="Move to trash", exact=True).click()
         page.wait_for_url("**/films")
         assert ctx.request.get(share).status == 404
         click("Trash")

@@ -18,7 +18,7 @@ fi
 PY="${PY:-$ROOT/.venv/bin/python}"
 command -v ffmpeg >/dev/null || { echo "ffmpeg is needed to render films (brew install ffmpeg)." >&2; exit 1; }
 
-if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.html web/package-lock.json docs/film -newer web/dist/index.html -print -quit)" ]; then
+if [ ! -f web/dist/index.html ] || [ -n "$(find agent/pfa/assets/ui web/src web/public web/index.html web/package-lock.json docs/film -newer web/dist/index.html -print -quit)" ]; then
   echo "==> Building the web app"
   (cd web
     if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then npm ci --silent; fi

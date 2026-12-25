@@ -1,8 +1,11 @@
+import { useModal } from "../ui/dialog";
+import { Notice } from "../ui/Surfaces";
+import { Button, Checkbox, Disclosure, TextArea } from "../ui/controls";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../api";
 import { CreativeBrief, type Brief } from "./Direction";
-import { copy, useModal, useSession } from "../hooks";
+import { copy, useSession } from "../hooks";
 
 interface PromptOut { prompt: string; requestId: string; token: string | null; install: string }
 type Mode = "film" | "docs" | "missing";
@@ -84,7 +87,7 @@ export default function RecordDialog({
       <div className="dialog">
         <div className="row between">
           <div className="kicker">Record {mode === "film" ? "a film" : "films"}</div>
-          <button className="btn ghost small" aria-label="Close" onClick={onClose}><X size={18} /></button>
+          <Button variant="ghost" size="small" aria-label="Close" onClick={onClose}><X size={18} /></Button>
         </div>
         <h2>{heading}</h2>
         <p className="muted">
@@ -92,16 +95,15 @@ export default function RecordDialog({
         </p>
         {!out ? (
           <div className="stack">
-            <details className="brief" onToggle={e => setPlanning(e.currentTarget.open)}>
-              <summary>Creative brief <small>{Object.values(brief).some(Boolean) ? "Included" : "Optional"}</small></summary>
+            <Disclosure className="brief" onToggle={e => setPlanning(e.currentTarget.open)} heading={<>Creative brief <small>{Object.values(brief).some(Boolean) ? "Included" : "Optional"}</small></>}>
               {planning && <CreativeBrief value={brief} change={setBrief} />}
-            </details>
+            </Disclosure>
             <label className="field">
               Notes for the agent (optional)
-              <textarea className="textarea" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sign in as demo@acme.test. Start it with npm run dev:demo. Keep it under 45 seconds." />
+              <TextArea maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sign in as demo@acme.test. Start it with npm run dev:demo. Keep it under 45 seconds." />
             </label>
             {!me?.localMode && <label className="check">
-              <input type="checkbox" checked={ownLogin} onChange={(e) => setOwnLogin(e.target.checked)} />
+              <Checkbox checked={ownLogin} onChange={(e) => setOwnLogin(e.target.checked)} />
               Record it with my own login (no prompt token; re-records publish straight away)
             </label>}
             <ol className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
@@ -109,33 +111,33 @@ export default function RecordDialog({
               <li>It films a second copy of the app on a free port, with made-up data. Your dev server is left alone.</li>
               <li>Secrets on screen or in a line block the upload. Your source code never leaves your machine.</li>
             </ol>
-            {error && <div className="notice err">{error}</div>}
+            {error && <Notice tone="error">{error}</Notice>}
             <div className="row">
-              <button className="btn primary" onClick={make} disabled={busy}>{busy ? "Making the prompt…" : "Make the prompt"}</button>
-              <button className="btn ghost" onClick={onClose}>Cancel</button>
+              <Button variant="primary" onClick={make} disabled={busy}>{busy ? "Making the prompt…" : "Make the prompt"}</Button>
+              <Button variant="ghost" onClick={onClose}>Cancel</Button>
             </div>
           </div>
         ) : (
           <div className="stack">
             <pre className="code" data-testid="prompt">{out.prompt}</pre>
             <div className="row wrap">
-              <button className="btn primary" onClick={() => copyPrompt(out.prompt, "Prompt copied")}>Copy prompt</button>
+              <Button variant="primary" onClick={() => copyPrompt(out.prompt, "Prompt copied")}>Copy prompt</Button>
               <span className="muted" style={{ fontSize: 13 }}>Request {out.requestId}{out.token ? " · includes a 14-day token scoped to this brand" : ""}</span>
             </div>
             <div className="agent-buttons">
               {AGENTS.map((a) => (
-                <button key={a.id} className="btn small" onClick={() => copyPrompt(a.cmd(out.prompt), `Copied for ${a.label}`)}>
+                <Button key={a.id} size="small" onClick={() => copyPrompt(a.cmd(out.prompt), `Copied for ${a.label}`)}>
                   {a.label}
-                </button>
+                </Button>
               ))}
             </div>
-            {feedback && <div role="status" className="notice">{feedback}</div>}
+            {feedback && <Notice role="status">{feedback}</Notice>}
             <p className="muted" style={{ fontSize: 13, margin: 0 }}>
               Claude Code and Codex: the button copies a terminal command. Copilot and Cursor: paste the prompt into agent chat.
               In Claude Code or Copilot with the tools installed you can also type <code>/record_film</code> (the server's slash commands).
               Follow the agent's progress on the Films page under “Agent activity”.
             </p>
-            <div className="row"><button className="btn" onClick={onClose}>Done</button></div>
+            <div className="row"><Button onClick={onClose}>Done</Button></div>
           </div>
         )}
       </div>

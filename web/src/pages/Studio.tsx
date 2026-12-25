@@ -1,3 +1,7 @@
+import { ButtonGroup, Card, Notice, Progress } from "../ui/Surfaces";
+import { AudioPlayer, Video } from "../ui/Media";
+import { confirmAction } from "../ui/dialog";
+import { Button, Checkbox, Input, Select, Slider, TextArea } from "../ui/controls";
 import "./studio.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -32,11 +36,11 @@ export default function Studio() {
   const film = useLoad<Film>(`films/${filmId}`);
   const latest = film.data?.latest_version;
   useInterval(() => void film.reload(), latest?.status === "rendering" || latest?.status === "queued" ? 2000 : null);
-  if (film.error && !film.data) return <div className="notice err">{film.error} <button onClick={film.reload}>Retry</button></div>;
+  if (film.error && !film.data) return <Notice tone="error">{film.error} <Button onClick={film.reload}>Retry</Button></Notice>;
   if (!film.data || film.data.id !== filmId && film.data.slug !== filmId) return <p>Loading Studio…</p>;
   const key = `pfa.draft.${me?.id}.${me?.workspace.id}.${film.data.id}.${latest?.id}`;
   return <>
-    {film.error && <div className="notice err">{film.error} <button onClick={film.reload}>Retry</button></div>}
+    {film.error && <Notice tone="error">{film.error} <Button onClick={film.reload}>Retry</Button></Notice>}
     <Editor key={key} storageKey={key} f={film.data} refresh={film.reload} />
   </>;
 }
@@ -150,46 +154,45 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
           </div>
         </div>
         {canEdit && <div className="row wrap">
-          <button className="btn" onClick={() => setRerecord(true)} disabled={busy}><RotateCw size={15} /> Re-record</button>
+          <Button onClick={() => setRerecord(true)} disabled={busy}><RotateCw size={15} /> Re-record</Button>
           {shown?.status === "ready" && shown.id !== live?.id && !dirty && !boothChanged && (
-            <button className="btn dark" disabled={busy} onClick={() => publish(shown)}>Publish v{shown.number}</button>
+            <Button variant="primary" disabled={busy} onClick={() => publish(shown)}>Publish v{shown.number}</Button>
           )}
-          <button className="btn primary" disabled={locked || (!dirty && !boothChanged && latest?.status !== "failed" && !f.booth.length)} onClick={render}>
+          <Button variant="primary" disabled={locked || (!dirty && !boothChanged && latest?.status !== "failed" && !f.booth.length)} onClick={render}>
             <Clapperboard size={16} /> {busy ? "Working…" : latest?.status === "failed" ? "Retry as draft" : "Render draft"}
-          </button>
+          </Button>
         </div>}
       </div>
 
       {f.stale && (
-        <div className="notice" style={{ marginBottom: 16 }}>
+        <Notice style={{ marginBottom: 16 }}>
           <b>This film may be out of date.</b>{" "}
           {f.stale_reasons.slice(-3).map((r, i) => (
             <span key={i} className="muted">{r.type === "code" ? `${r.path} changed in ${r.commit?.slice(0, 7)} “${r.message}”` : `Docs section “${r.heading}” changed`}{i < 2 ? " · " : ""}</span>
           ))}{" "}
           Ask your agent to run <code>film_changes</code> and re-record, or mark it accurate.
-          {canEdit && <button className="btn small" onClick={() => perform(async () => {
+          {canEdit && <Button size="small" onClick={() => perform(async () => {
             await api(`films/${filmId}/still-accurate`, { body: { reason: "Checked in the studio" } });
-          })}>Still accurate</button>}
-        </div>
+          })}>Still accurate</Button>}
+        </Notice>
       )}
-      {error && <div className="notice err" style={{ marginBottom: 12 }}>{error}</div>}
+      {error && <Notice tone="error" style={{ marginBottom: 12 }}>{error}</Notice>}
 
-      {latest?.status === "failed" && <div className="notice err">Render failed. {latest.error.slice(-300)}</div>}
-      {rendering && <div className="notice" role="status">
+      {latest?.status === "failed" && <Notice tone="error">Render failed. {latest.error.slice(-300)}</Notice>}
+      {rendering && <Notice role="status">
         {latest.stage || "Queued"} · {Math.round(latest.progress * 100)}%
-        <div className="progress"><div style={{ width: latest.progress * 100 + "%" }} /></div>
-      </div>}
+        <Progress label="Render progress" value={latest.progress} />
+      </Notice>}
       <div className="studio">
         <div className="preview">
           <div className="monitor">
             <div className="player-box">
               {shown?.video_url ? (
-                <video
+                <Video
                   ref={video}
                   key={shown.id}
                   src={dubSrc ?? rel(shown.video_url)}
                   poster={rel(shown.poster_url)}
-                  controls
                   playsInline
                   onLoadedMetadata={() => {
                     if (pendingSeek.current !== null) seek(pendingSeek.current);
@@ -200,7 +203,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                   onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
                 >
                   {!dubSrc && shown.captions_url && <track kind="captions" src={rel(shown.captions_url)} srcLang="en" label="English" />}
-                </video>
+                </Video>
               ) : null}
               {!shown?.video_url && (
                 <div className="overlay">
@@ -209,7 +212,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                   ) : (
                     <div className="render-summary">
                       <div className="render-stage">{latest?.stage || "Queued"}</div>
-                      <div className="progress" style={{ marginTop: 10 }}><div style={{ width: `${Math.round((latest?.progress ?? 0) * 100)}%` }} /></div>
+                      <Progress label="Render progress" value={latest?.progress ?? 0} />
                     </div>
                   )}
                 </div>
@@ -238,7 +241,7 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                   key={i}
                   className={`seg ${s.kind !== "beat" ? "bookend" : ""} ${activeSeg === s ? "active" : ""} ${s.payoff ? "payoff" : ""}`}
                   style={{ left: `${(s.out_start / duration) * 100}%`, width: `calc(${((s.out_end - s.out_start) / duration) * 100}% - 2px)` }}
-                  title={s.say || s.kind}
+                  data-hint={s.say || s.kind}
                 >
                   {s.kind === "beat" ? s.say : s.kind === "title" ? "Title" : "End"}
                 </div>
@@ -251,23 +254,23 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
               {shown?.status === "ready" && shown.id !== live?.id && <span className="pill">Off air</span>}
               <span className="spacer" />
               <span className="muted mono">{fmtTime(t)} / {fmtTime(duration)}</span>
-              {older && <button className="btn small" onClick={() => watch(null)}>Back to latest</button>}
+              {older && <Button size="small" onClick={() => watch(null)}>Back to latest</Button>}
             </div>
           </div>
           {!dubSrc && silent.length > 0 && shown?.style.voice !== "none" &&
-            <div className="notice" role="status">No narrator audio for {silent.join(", ")}. Check the voice engine or record in Booth.</div>}
+            <Notice role="status">No narrator audio for {silent.join(", ")}. Check the voice engine or record in Booth.</Notice>}
           <div className="row wrap downloads" role="group" aria-label="Film downloads">
             {shown?.social_url && <ClipPreview cut={shown} src={rel(shown.social_url)!} pause={() => video.current?.pause()} />}
             {downloads.map(([label, url]) => url && <a key={label} className="btn small" href={rel(url)} download
               onClick={label === "Guide ZIP" ? e => void downloadGuide(e, toast) : undefined}>{label}</a>)}
           </div>
           {canEdit && tab !== "languages" && <div className="edit-strip row wrap">
-            <button className="btn small" disabled={locked || !draft.canUndo} onClick={draft.undo}><Undo2 size={14} /> Undo</button>
-            <button className="btn small" disabled={locked || !draft.canRedo} onClick={draft.redo}><Redo2 size={14} /> Redo</button>
+            <Button size="small" disabled={locked || !draft.canUndo} onClick={draft.undo}><Undo2 size={14} /> Undo</Button>
+            <Button size="small" disabled={locked || !draft.canRedo} onClick={draft.redo}><Redo2 size={14} /> Redo</Button>
             <span className="spacer" />
-            {dirty && <button className="btn small ghost" disabled={locked} onClick={() => {
-              if (confirm("Discard the edits in this tab?")) draft.clear();
-            }}>Discard edits</button>}
+            {dirty && <Button size="small" variant="ghost" disabled={locked} onClick={async () => {
+              if (await confirmAction("Discard the edits in this tab?", "Discard changes")) draft.clear();
+            }}>Discard edits</Button>}
             <div className="muted" role="status">
               {older ? "Watching a previous version. Return to the latest cut to edit." :
                 dirty ? (draft.saved ? "Edits saved in this tab. Render a draft to review with your team." : "Storage unavailable. Render before leaving.") :
@@ -277,17 +280,17 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
           </div>}
         </div>
 
-        <div className="tabs studio-tabs" role="group" aria-label="Studio tools">
+        <ButtonGroup className="studio-tabs" label="Studio tools">
           {tabs.filter(([key]) => canEdit || (key !== "booth" && key !== "direct")).map(([key, Icon]) => (
-            <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+            <Button variant="plain" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
               <Icon size={16} />{key[0].toUpperCase() + key.slice(1)}
-            </button>
+            </Button>
           ))}
-        </div>
+        </ButtonGroup>
         <div className="inspector">
-          {older && (tab === "script" || tab === "direct" || tab === "look" || tab === "booth") && <div className="notice">
+          {older && (tab === "script" || tab === "direct" || tab === "look" || tab === "booth") && <Notice>
             Editing is paused. The settings below belong to the latest take.
-          </div>}
+          </Notice>}
           {tab === "direct" && take && canEdit && <DirectionPanel film={f} edits={edits} setEdits={setEdits}
             style={style} title={title} onChange={setStyle} locked={locked} onEdit={id => {
               setTab("script");
@@ -296,18 +299,18 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
           {tab === "script" && take && (
             <fieldset className="stack" disabled={locked}>
               <h3>Script · Take {take.number}</h3>
-              <label className="field">Title<input className="input" maxLength={120} value={title} onChange={(e) => setEdits({ ...edits, title: e.target.value })} /></label>
+              <label className="field">Title<Input maxLength={120} value={title} onChange={(e) => setEdits({ ...edits, title: e.target.value })} /></label>
               <div className="grid2">
-                <label className="field">Kicker<input className="input" maxLength={60} value={edits.kicker ?? baseEdits.kicker ?? take.kicker ?? ""} onChange={(e) => setEdits({ ...edits, kicker: e.target.value })} /></label>
-                <label className="field">Subtitle<input className="input" maxLength={160} value={edits.subtitle ?? baseEdits.subtitle ?? take.subtitle ?? ""} onChange={(e) => setEdits({ ...edits, subtitle: e.target.value })} /></label>
+                <label className="field">Kicker<Input maxLength={60} value={edits.kicker ?? baseEdits.kicker ?? take.kicker ?? ""} onChange={(e) => setEdits({ ...edits, kicker: e.target.value })} /></label>
+                <label className="field">Subtitle<Input maxLength={160} value={edits.subtitle ?? baseEdits.subtitle ?? take.subtitle ?? ""} onChange={(e) => setEdits({ ...edits, subtitle: e.target.value })} /></label>
               </div>
               <div className="line">
-                <label className="check"><input type="checkbox" checked={!!cta} onChange={e => setEdits({ ...edits, cta: e.target.checked ?
+                <label className="check"><Checkbox checked={!!cta} onChange={e => setEdits({ ...edits, cta: e.target.checked ?
                   { label: take.cta?.label || "Try it now", url: take.cta?.url || brand?.website || "" } : null })} />Action button</label>
                 {cta ? <>
-                  <label className="field">Button label<input maxLength={60} className="input" value={cta.label}
+                  <label className="field">Button label<Input maxLength={60} value={cta.label}
                     onChange={e => setEdits({ ...edits, cta: { ...cta, label: e.target.value } })} /></label>
-                  <label className="field">Destination URL<input type="url" maxLength={500} placeholder="https://" className="input" value={cta.url}
+                  <label className="field">Destination URL<Input type="url" maxLength={500} placeholder="https://" value={cta.url}
                     onChange={e => setEdits({ ...edits, cta: { ...cta, url: e.target.value } })} /></label>
                   <span className="muted">Appears on the share page, at the end of embeds and on enabled end cards.</span>
                 </> : take.cta && edits.cta === undefined && baseEdits.cta === undefined &&
@@ -320,22 +323,22 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                   <div key={b.id} className={`line ${activeSeg?.beat_id === b.id ? "active" : ""} ${be.hidden ? "hidden" : ""}`}>
                     <div className="meta">
                       <span className="mono">{b.id}</span>
-                      {seg && <button className="btn small ghost" onClick={() => seek(seg.out_start)}>{fmtTime(seg.out_start)}</button>}
+                      {seg && <Button size="small" variant="ghost" onClick={() => seek(seg.out_start)}>{fmtTime(seg.out_start)}</Button>}
                       {payoff === b.id && <span className="pill rendering">payoff</span>}
                       <span>{b.steps.map((s) => s.intent || s.action).join(" → ") || "hold"}</span>
                     </div>
                     {take.footage_url && canEdit && <ShotEditor beat={b} edit={be} src={rel(take.footage_url) || take.footage_url}
                       apply={patch => setBeat(b.id, patch)} pause={() => video.current?.pause()} />}
-                    <textarea className="textarea" maxLength={400} aria-label={`Line ${b.id}`} value={be.say ?? b.say} onChange={(e) => setBeat(b.id, { say: e.target.value })} />
+                    <TextArea maxLength={400} aria-label={`Line ${b.id}`} value={be.say ?? b.say} onChange={(e) => setBeat(b.id, { say: e.target.value })} />
                     <div className="grid2">
-                      <input className="input" aria-label={`Caption ${b.id}`} maxLength={400} placeholder="Caption (if different)" value={be.caption ?? b.caption ?? ""} onChange={(e) => setBeat(b.id, { caption: e.target.value })} />
-                      <input className="input" aria-label={`Callout ${b.id}`} maxLength={120} placeholder="Callout" value={be.callout ?? b.callout ?? ""} onChange={(e) => setBeat(b.id, { callout: e.target.value })} />
+                      <Input aria-label={`Caption ${b.id}`} maxLength={400} placeholder="Caption (if different)" value={be.caption ?? b.caption ?? ""} onChange={(e) => setBeat(b.id, { caption: e.target.value })} />
+                      <Input aria-label={`Callout ${b.id}`} maxLength={120} placeholder="Callout" value={be.callout ?? b.callout ?? ""} onChange={(e) => setBeat(b.id, { callout: e.target.value })} />
                     </div>
                     <div className="row wrap" style={{ gap: 14 }}>
-                      <input className="input" style={{ maxWidth: 170 }} aria-label={`Chapter ${b.id}`} maxLength={120} placeholder="Chapter" value={be.chapter ?? b.chapter ?? ""} onChange={(e) => setBeat(b.id, { chapter: e.target.value })} />
-                      <label className="check"><input type="checkbox" checked={(be.zoom ?? style.zoom ?? "auto") === "auto"} onChange={(e) => setBeat(b.id, { zoom: e.target.checked ? "auto" : "off" })} />Zoom</label>
-                      <label className="check"><input type="checkbox" checked={be.highlight ?? (payoff === b.id)} onChange={(e) => setBeat(b.id, { highlight: e.target.checked })} />Highlight</label>
-                      <label className="check"><input type="checkbox" checked={!!be.hidden} onChange={(e) => setBeat(b.id, { hidden: e.target.checked })} />Cut</label>
+                      <Input style={{ maxWidth: 170 }} aria-label={`Chapter ${b.id}`} maxLength={120} placeholder="Chapter" value={be.chapter ?? b.chapter ?? ""} onChange={(e) => setBeat(b.id, { chapter: e.target.value })} />
+                      <label className="check"><Checkbox checked={(be.zoom ?? style.zoom ?? "auto") === "auto"} onChange={(e) => setBeat(b.id, { zoom: e.target.checked ? "auto" : "off" })} />Zoom</label>
+                      <label className="check"><Checkbox checked={be.highlight ?? (payoff === b.id)} onChange={(e) => setBeat(b.id, { highlight: e.target.checked })} />Highlight</label>
+                      <label className="check"><Checkbox checked={!!be.hidden} onChange={(e) => setBeat(b.id, { hidden: e.target.checked })} />Cut</label>
                     </div>
                   </div>
                 );
@@ -365,9 +368,9 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
         }} />}
       {rerecord && <RecordDialog film={f.id} brandId={f.brand} featureIds={f.features.map((x) => x.id)} docsSectionIds={f.docs_sections.map((s) => s.id)} title={f.title} onClose={() => setRerecord(false)} />}
       {canEdit && <div style={{ marginTop: 40 }}>
-        <button className="btn small danger" onClick={async () => { if (confirm("Move this film to Trash? Its share link and embeds stop playing.")) { await api(`films/${filmId}`, { method: "DELETE" }); nav("/films"); } }}>
+        <Button size="small" danger onClick={async () => { if (await confirmAction("Move this film to Trash? Its share link and embeds stop playing.", "Move to trash")) { await api(`films/${filmId}`, { method: "DELETE" }); nav("/films"); } }}>
           Move to Trash
-        </button>
+        </Button>
       </div>}
     </div>
   );
@@ -377,43 +380,43 @@ function LookPanel({ style, kind, onChange }: { style: Partial<FilmStyle>; kind:
   return (
     <div className="stack">
       <label className="field">Narrator
-        <select className="select" value={style.voice} onChange={(e) => onChange({ voice: e.target.value })}>
+        <Select value={style.voice} onChange={(e) => onChange({ voice: e.target.value })}>
           {VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-        </select>
+        </Select>
       </label>
       <div className="grid2">
         <label className="field">Music
-          <select className="select" value={style.music} onChange={(e) => onChange({ music: e.target.value })}>
+          <Select value={style.music} onChange={(e) => onChange({ music: e.target.value })}>
             {MUSIC.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="field">Music volume
-          <input type="range" min={0} max={0.4} step={0.02} value={style.music_volume ?? 0.16} onChange={(e) => onChange({ music_volume: Number(e.target.value) })} />
+          <Slider min={0} max={0.4} step={0.02} value={style.music_volume ?? 0.16} onChange={(e) => onChange({ music_volume: Number(e.target.value) })} />
         </label>
       </div>
       <div className="grid2">
         <label className="field">Background
-          <select className="select" value={style.background} onChange={(e) => onChange({ background: e.target.value })}>
+          <Select value={style.background} onChange={(e) => onChange({ background: e.target.value })}>
             <option value="brand">Brand gradient</option><option value="light">Light</option><option value="dark">Dark</option>
-          </select>
+          </Select>
         </label>
         <label className="field">Quality
-          <select className="select" value={style.quality} onChange={(e) => onChange({ quality: e.target.value })}>
+          <Select value={style.quality} onChange={(e) => onChange({ quality: e.target.value })}>
             <option value="1080p">1080p</option><option value="720p">720p</option>
-          </select>
+          </Select>
         </label>
       </div>
       <FrameSelect value={style.frame} kind={kind} onChange={(frame) => onChange({ frame })} />
       <label className="field">Zoom strength
-        <input type="range" min={0} max={1.5} step={0.1} value={style.zoom_strength ?? 1} onChange={(e) => onChange({ zoom_strength: Number(e.target.value) })} />
+        <Slider min={0} max={1.5} step={0.1} value={style.zoom_strength ?? 1} onChange={(e) => onChange({ zoom_strength: Number(e.target.value) })} />
       </label>
       {([
         ["burn_captions", "Burned-in captions"], ["cursor", "Smooth cursor"], ["click_sounds", "Click sounds"], ["key_sounds", "Key sounds"],
         ["title_card", "Title card"], ["end_card", "End card"],
       ] as [keyof FilmStyle, string][]).map(([k, label]) => (
-        <label key={k} className="check"><input type="checkbox" checked={!!style[k]} onChange={(e) => onChange({ [k]: e.target.checked } as Partial<FilmStyle>)} />{label}</label>
+        <label key={k} className="check"><Checkbox checked={!!style[k]} onChange={(e) => onChange({ [k]: e.target.checked } as Partial<FilmStyle>)} />{label}</label>
       ))}
-      <label className="check"><input type="checkbox" checked={(style.zoom ?? "auto") !== "off"} onChange={(e) => onChange({ zoom: e.target.checked ? "auto" : "off" })} />Auto zoom</label>
+      <label className="check"><Checkbox checked={(style.zoom ?? "auto") !== "off"} onChange={(e) => onChange({ zoom: e.target.checked ? "auto" : "off" })} />Auto zoom</label>
       <p className="muted" style={{ fontSize: 13 }}>Changes apply to this film. Set defaults for every new film on Brand & look.</p>
     </div>
   );
@@ -454,24 +457,24 @@ function CommentsPanel({ filmId, version, t, line, watch }: {
   };
   return (
     <div className="stack">
-      {data.error && <div className="notice err">{data.error}</div>}
-      {data.data?.agentWatching && <div className="notice ok"><b>{data.data.agent}</b> is watching comments and will re-record.</div>}
-      <div className="card flat stack" style={{ padding: 14 }}>
+      {data.error && <Notice tone="error">{data.error}</Notice>}
+      {data.data?.agentWatching && <Notice tone="success"><b>{data.data.agent}</b> is watching comments and will re-record.</Notice>}
+      <Card className="flat stack" style={{ padding: 14 }}>
         <div className="muted" style={{ fontSize: 13 }}>v{version?.number} · {fmtTime(t)}{line ? ` · “${line}”` : ""}</div>
-        <textarea className="textarea" placeholder="What should change here?" value={body} onChange={(e) => setBody(e.target.value)} aria-label="Comment" />
+        <TextArea placeholder="What should change here?" value={body} onChange={(e) => setBody(e.target.value)} aria-label="Comment" />
         <div className="row">
-          <label className="check"><input type="checkbox" checked={toAgent} onChange={(e) => setToAgent(e.target.checked)} />Send to the coding agent</label>
+          <label className="check"><Checkbox checked={toAgent} onChange={(e) => setToAgent(e.target.checked)} />Send to the coding agent</label>
           <span className="spacer" />
-          <button className="btn primary small" disabled={posting || !body.trim() || version?.status !== "ready"} onClick={post}>Comment</button>
+          <Button variant="primary" size="small" disabled={posting || !body.trim() || version?.status !== "ready"} onClick={post}>Comment</Button>
         </div>
-      </div>
+      </Card>
       {data.data?.comments.length === 0 && <p className="muted">No comments yet. Pin a note to a moment and send it to your agent for the next take.</p>}
       {data.data?.comments.map((c) => (
         <div key={c.id} className={`comment ${c.by_agent ? "agent" : ""}`}>
           <div className="who">
-            <button className="btn small ghost" disabled={!c.version} onClick={() => void jump(c)}>
+            <Button size="small" variant="ghost" disabled={!c.version} onClick={() => void jump(c)}>
               {c.version && c.version !== version?.id && "Switch version · "}{fmtTime(c.t)}
-            </button> {c.author}
+            </Button> {c.author}
             {c.sent_to_agent && " · sent to agent"} {c.resolved && <span className="pill ready">resolved</span>}
           </div>
           <div>{c.body}</div>
@@ -481,7 +484,7 @@ function CommentsPanel({ filmId, version, t, line, watch }: {
             </div>
           ))}
           {!c.resolved && (
-            <button className="btn small ghost" onClick={() => void resolve(c.id)}>Resolve</button>
+            <Button size="small" variant="ghost" onClick={() => void resolve(c.id)}>Resolve</Button>
           )}
         </div>
       ))}
@@ -554,28 +557,28 @@ function BoothPanel({ film, edits, onDone }: { film: Film; edits: Edits; onDone:
       <p className="muted" style={{ fontSize: 14 }}>Read each line yourself. Your take replaces the AI voice for that line (and your camera appears in the corner). Render a new cut when you're done.</p>
       <div className="row wrap" style={{ gap: 6 }}>
         {beats.map((b, k) => (
-          <button key={b.id} className={`btn small ${k === i ? "dark" : ""}`} disabled={saving} onClick={() => setI(k)}>{b.id}{recorded.has(b.id) ? " ✓" : ""}</button>
+          <Button key={b.id} size="small" variant={k === i ? "primary" : undefined} disabled={saving} onClick={() => setI(k)}>{b.id}{recorded.has(b.id) ? " ✓" : ""}</Button>
         ))}
       </div>
       <div className="prompter" aria-live="polite">{edits.beats?.[beat.id]?.say ?? film.latest_version?.edits.beats?.[beat.id]?.say ?? beat.say}</div>
       {camera && <video ref={preview} muted playsInline style={{ width: 160, height: 160, objectFit: "cover", borderRadius: "50%" }} />}
       <div className="row">
-        <label className="check"><input type="checkbox" checked={camera} disabled={saving} onChange={(e) => setCamera(e.target.checked)} />Camera</label>
+        <label className="check"><Checkbox checked={camera} disabled={saving} onChange={(e) => setCamera(e.target.checked)} />Camera</label>
         <span className="spacer" />
-        {!rec ? <button className="btn primary" disabled={saving} onClick={start}>Record this line</button> : <button className="btn dark" onClick={stop}><span className="rec-dot" /> Stop</button>}
+        {!rec ? <Button variant="primary" disabled={saving} onClick={start}>Record this line</Button> : <Button variant="primary" onClick={stop}><span className="rec-dot" /> Stop</Button>}
       </div>
       {recorded.has(beat.id) && (
         <>
-          <audio aria-label="Your voice take" controls src={rel(film.booth.find(b => b.beat_id === beat.id)!.url)} />
-          <button className="btn small ghost" disabled={saving} onClick={async () => {
+          <AudioPlayer aria-label="Your voice take" src={rel(film.booth.find(b => b.beat_id === beat.id)!.url)} />
+          <Button size="small" variant="ghost" disabled={saving} onClick={async () => {
             try {
               await api(`films/${film.id}/booth`, { method: "DELETE", body: { beat_id: beat.id } });
               onDone();
             } catch (e) { setErr((e as Error).message); }
-          }}>Use the AI voice for this line again</button>
+          }}>Use the AI voice for this line again</Button>
         </>
       )}
-      {err && <div className="notice err">{err}</div>}
+      {err && <Notice tone="error">{err}</Notice>}
     </div>
   );
 }

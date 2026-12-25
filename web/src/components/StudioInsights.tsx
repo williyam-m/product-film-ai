@@ -1,3 +1,5 @@
+import { Notice } from "../ui/Surfaces";
+import { Button, Select } from "../ui/controls";
 import { ArrowUpRight } from "lucide-react";
 import { api, fmtTime, type Film, type Version } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
@@ -31,7 +33,7 @@ interface Stats {
 
 export function StatsPanel({ filmId, onSeek }: { filmId: string; onSeek: (version: number, t: number) => void }) {
   const { data, error, reload } = useLoad<Stats>(`films/${filmId}/stats`);
-  if (error) return <div className="notice err">{error} <button className="btn" onClick={reload}>Retry</button></div>;
+  if (error) return <Notice tone="error">{error} <Button onClick={reload}>Retry</Button></Notice>;
   if (!data) return <p>Loading stats…</p>;
   const cut = data.published;
   const metrics = [
@@ -41,7 +43,7 @@ export function StatsPanel({ filmId, onSeek }: { filmId: string; onSeek: (versio
     ["Tour views", data.tours], ["Tours finished", data.toursFinished],
   ];
   return <div className="stack">
-    <div className="row between"><h3>All versions</h3><button className="btn small" onClick={reload}>Refresh</button></div>
+    <div className="row between"><h3>All versions</h3><Button size="small" onClick={reload}>Refresh</Button></div>
     <dl className="metrics">{metrics.map(([label, value]) =>
       <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {cut && <section className="stack">
@@ -50,12 +52,12 @@ export function StatsPanel({ filmId, onSeek }: { filmId: string; onSeek: (versio
       {cut.tours > 0 && <span className="muted">{cut.toursFinished} of {cut.tours} tours reached the last screen.</span>}
       {cut.beats.map(b => {
         const percent = cut.plays ? Math.round(b.reached / cut.plays * 100) : 0;
-        return <button className="reach" key={b.id} onClick={() => onSeek(cut.id, b.start)}>
+        return <Button variant="plain" className="reach" key={b.id} onClick={() => onSeek(cut.id, b.start)}>
           <span className="row between"><span className="mono">{fmtTime(b.start)}</span>
             <strong>{b.reached} reached {cut.plays ? "· " + percent + "%" : ""}</strong></span>
           <span>{b.text}</span>
           <span className="progress"><span style={{ width: percent + "%" }} /></span>
-        </button>;
+        </Button>;
       })}
       <p className="muted">Choose a step to watch it. Reach counts plays that entered the step at least once. Viewers can skip ahead or start at a link.</p>
     </section>}
@@ -128,7 +130,7 @@ export function VersionsPanel({ film, current, onPick, onPublish, disabled }: {
 }) {
   const { me } = useSession();
   const versions = useLoad<Version[]>(`films/${film.id}/versions`, [film.latest_version?.id, film.latest_version?.status, film.published_version?.id]);
-  if (versions.error) return <p className="notice err">{versions.error}</p>;
+  if (versions.error) return <Notice as="p" tone="error">{versions.error}</Notice>;
   return <div className="stack">
     {versions.loading && <p>Loading versions…</p>}
     {versions.data?.map(v => {
@@ -142,8 +144,8 @@ export function VersionsPanel({ film, current, onPick, onPublish, disabled }: {
         <span>{v.title}</span>
         <span className="muted">{new Date(v.created_at).toLocaleString()} · {v.duration ? fmtTime(v.duration) : "–"}</span>
         {v.status === "ready" && <div className="row wrap">
-          <button className="btn small" disabled={v.id === current} onClick={() => onPick(v)}>{v.id === current ? "Watching" : "Watch"}</button>
-          {!live && me?.role !== "viewer" && <button className="btn small" disabled={disabled} onClick={() => onPublish(v)}>Publish v{v.number}</button>}
+          <Button size="small" disabled={v.id === current} onClick={() => onPick(v)}>{v.id === current ? "Watching" : "Watch"}</Button>
+          {!live && me?.role !== "viewer" && <Button size="small" disabled={disabled} onClick={() => onPublish(v)}>Publish v{v.number}</Button>}
         </div>}
         {v.id === current && film.published_version && !live && v.status === "ready" &&
           <CompareCuts live={film.published_version} cut={v} />}
@@ -174,24 +176,24 @@ export function SharePanel({ film, onChange, time }: { film: Film; onChange: () 
     ["oEmbed", `${new URL(film.share_url).origin}/oembed?url=${encodeURIComponent(film.share_url)}`]);
   return <div className="stack">
     <label className="field">Who can watch
-      <select className="select" disabled={me?.role === "viewer"} value={film.visibility} onChange={e => setVis(e.target.value)}>
+      <Select disabled={me?.role === "viewer"} value={film.visibility} onChange={e => setVis(e.target.value)}>
         <option value="private">Only my workspace</option><option value="unlisted">Anyone with the link</option><option value="public">Public</option>
-      </select>
+      </Select>
     </label>
     {!live ? <p>Publish a cut to make this film available.</p> : <>
-      <div className="notice">Links play v{live.number}. {film.visibility === "private" ? "Embeds are disabled for private films." : "Future publications update existing links and embeds."}</div>
+      <Notice>Links play v{live.number}. {film.visibility === "private" ? "Embeds are disabled for private films." : "Future publications update existing links and embeds."}</Notice>
       <div className="row wrap">
         <a className="btn" href={film.share_url} target="_blank" rel="noreferrer">Open share page <ArrowUpRight size={16} /></a>
         <a className="btn" href={guide} target="_blank" rel="noreferrer">Read guide <ArrowUpRight size={16} /></a>
       </div>
-      {tour && <a className="btn dark" href={tour} target="_blank" rel="noreferrer">Try interactive tour · {live?.timeline.tour?.length} steps <ArrowUpRight size={15} /></a>}
+      {tour && <a className="btn primary" href={tour} target="_blank" rel="noreferrer">Try interactive tour · {live?.timeline.tour?.length} steps <ArrowUpRight size={15} /></a>}
       <span className="muted">The guide follows the live cut. Download Guide ZIP under the player for offline HTML, Markdown, step images, the transcript and subtitles.</span>
       {links.map(([label, value]) => (
         <div key={label} className="stack">
           <div className="row between"><strong>{label}</strong>
-            <button className="btn small" aria-label={`Copy ${label}`} onClick={async () => {
+            <Button size="small" aria-label={`Copy ${label}`} onClick={async () => {
               toast(await copy(value) ? "Copied" : "Select and copy the text below.");
-            }}>Copy</button>
+            }}>Copy</Button>
           </div>
           <pre className="code">{value}</pre>
         </div>

@@ -8,6 +8,7 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+COPY agent/pfa/assets/ui/ /src/agent/pfa/assets/ui/
 COPY docs/film/ /src/docs/film/
 RUN npm run build
 

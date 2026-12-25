@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 
 import dj_database_url
 
+import pfa
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 VAR_DIR = Path(os.environ.get("PFA_VAR_DIR", BASE_DIR / "var"))
 VAR_DIR.mkdir(parents=True, exist_ok=True)
@@ -129,7 +131,8 @@ WSGI_APPLICATION = "pfa_server.wsgi.application"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [BASE_DIR / "templates"],
+        # The agent wheel ships shared controls for the web app and offline viewers.
+        "DIRS": [BASE_DIR / "templates", Path(pfa.__file__).parent / "assets"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [

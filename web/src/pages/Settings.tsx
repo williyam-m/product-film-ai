@@ -1,3 +1,6 @@
+import { Card, Notice } from "../ui/Surfaces";
+import { confirmAction } from "../ui/dialog";
+import { Button, Input, Select } from "../ui/controls";
 import PageHeader from "../components/PageHeader";
 import { useState } from "react";
 import { api, ago, chooseWorkspace, type Token } from "../api";
@@ -65,7 +68,7 @@ export default function Settings() {
     const question = self
       ? `Leave ${me?.workspace.name}? You lose its films, and your tokens for it stop working.`
       : `Remove ${m.email} from ${me?.workspace.name}? Their tokens for this workspace stop working.`;
-    if (!confirm(question)) return;
+    if (!await confirmAction(question, self ? "Leave workspace" : "Remove member")) return;
     try {
       await api(`members/${m.id}`, { method: "DELETE" });
       if (self) {
@@ -90,7 +93,7 @@ export default function Settings() {
     }
   };
   const revoke = async (t: Token) => {
-    if (!confirm(`Revoke ${t.name} (${t.prefix}…)? Anything using it stops working.`)) return;
+    if (!await confirmAction(`Revoke ${t.name} (${t.prefix}…)? Anything using it stops working.`, "Revoke token")) return;
     try {
       await api(`tokens/${t.id}`, { method: "DELETE" });
       void tokens.reload();
@@ -104,7 +107,7 @@ export default function Settings() {
     <div>
       <PageHeader title="Settings" description={<>{me?.workspace.name} · {me?.role}</>} />
       <div className="grid2" style={{ alignItems: "start" }}>
-        <div className="card stack">
+        <Card className="stack">
           <h3>Team</h3>
           <table className="t responsive-table">
             <tbody>
@@ -115,13 +118,13 @@ export default function Settings() {
                     <td>{m.name || m.email}{self && <span className="muted"> (you)</span>}<div className="muted">{m.email}</div></td>
                     <td>
                       {isOwner ? (
-                        <select className="select" style={{ width: 110 }} value={m.role} onChange={(e) => setMemberRole(m, e.target.value)} aria-label={`Role of ${m.email}`}>
+                        <Select style={{ width: 110 }} value={m.role} onChange={(e) => setMemberRole(m, e.target.value)} aria-label={`Role of ${m.email}`}>
                           <option value="owner">Owner</option><option value="editor">Editor</option><option value="viewer">Viewer</option>
-                        </select>
+                        </Select>
                       ) : m.role}
                     </td>
                     <td style={{ textAlign: "right" }}>
-                      {(self || isOwner) && <button className="btn small ghost danger" onClick={() => removeMember(m)}>{self ? "Leave" : "Remove"}</button>}
+                      {(self || isOwner) && <Button size="small" variant="ghost" danger onClick={() => removeMember(m)}>{self ? "Leave" : "Remove"}</Button>}
                     </td>
                   </tr>
                 );
@@ -130,14 +133,14 @@ export default function Settings() {
           </table>
           {isOwner && (
             <div className="row">
-              <input className="input" type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email to invite" />
-              <select className="select" style={{ width: 120 }} value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="owner">Owner</option></select>
-              <button className="btn primary" disabled={!email} onClick={invite}>Invite</button>
+              <Input type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email to invite" />
+              <Select style={{ width: 120 }} value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="owner">Owner</option></Select>
+              <Button variant="primary" disabled={!email} onClick={invite}>Invite</Button>
             </div>
           )}
-        </div>
+        </Card>
 
-        <div className="card stack">
+        <Card className="stack">
           <h3>Tokens</h3>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>Personal tokens act as you. Prompt tokens are scoped to one brand, expire in 14 days, and their re-records wait for someone to publish. GitHub Action keys can only queue pull-request films.</p>
           <table className="t responsive-table">
@@ -146,15 +149,15 @@ export default function Settings() {
                 <tr key={t.id}>
                   <td className="mono">{t.prefix}…<div className="muted" style={{ fontFamily: "var(--sans)" }}>{t.name} · {KIND_LABEL[t.kind] ?? t.kind}{t.brand_name ? ` · ${t.brand_name}` : ""}</div></td>
                   <td className="muted">used {ago(t.last_used_at)}</td>
-                  <td style={{ textAlign: "right" }}><button className="btn small ghost danger" onClick={() => revoke(t)}>Revoke</button></td>
+                  <td style={{ textAlign: "right" }}><Button size="small" variant="ghost" danger onClick={() => revoke(t)}>Revoke</Button></td>
                 </tr>
               ))}
             </tbody>
           </table>
           {tokens.data?.filter((t) => t.kind !== "ci").length === 0 && <p className="muted">No tokens. <code>pfa login</code> makes one for a machine.</p>}
-        </div>
+        </Card>
 
-        <div className="card stack" style={{ gridColumn: "1 / -1" }}>
+        <Card className="stack" style={{ gridColumn: "1 / -1" }}>
           <h3>GitHub Action: a film of every merged pull request</h3>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>
             The Action tells product-film-ai when a pull request is merged; a runner with the repo records the film with its own coding agent and the Action comments the link on the pull request. Nothing from your repo leaves GitHub except the pull request's title, description and merge commit.
@@ -163,12 +166,12 @@ export default function Settings() {
             <div className="stack">
               <b style={{ fontSize: 13 }}>1. Make a key for {brand?.name ?? "this brand"}</b>
               {newKey ? (
-                <div className="notice ok stack" style={{ gap: 6 }}>
+                <Notice tone="success" className="stack" style={{ gap: 6 }}>
                   <span>Add it to your repo as the secret <code>PFA_KEY</code> (Settings → Secrets and variables → Actions). It is shown once.</span>
-                  <div className="row"><code className="mono" style={{ wordBreak: "break-all" }}>{newKey}</code><button className="btn small" onClick={async () => { await copy(newKey); toast("Copied"); }}>Copy</button></div>
-                </div>
+                  <div className="row"><code className="mono" style={{ wordBreak: "break-all" }}>{newKey}</code><Button size="small" onClick={async () => { await copy(newKey); toast("Copied"); }}>Copy</Button></div>
+                </Notice>
               ) : (
-                <div><button className="btn primary" disabled={!canPublish} onClick={mintKey}>Make a GitHub Action key</button></div>
+                <div><Button variant="primary" disabled={!canPublish} onClick={mintKey}>Make a GitHub Action key</Button></div>
               )}
               {!canPublish && <p className="muted" style={{ fontSize: 13 }}>Owners and editors make keys.</p>}
               {(ciKeys.data?.length ?? 0) > 0 && (
@@ -178,7 +181,7 @@ export default function Settings() {
                       <tr key={t.id}>
                         <td className="mono">{t.prefix}…<div className="muted" style={{ fontFamily: "var(--sans)" }}>{t.name}{t.brand_name ? ` · ${t.brand_name}` : ""}</div></td>
                         <td className="muted">used {ago(t.last_used_at)}</td>
-                        <td style={{ textAlign: "right" }}>{canPublish && <button className="btn small ghost danger" onClick={() => revoke(t)}>Revoke</button>}</td>
+                        <td style={{ textAlign: "right" }}>{canPublish && <Button size="small" variant="ghost" danger onClick={() => revoke(t)}>Revoke</Button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -188,11 +191,11 @@ export default function Settings() {
               <p className="muted" style={{ fontSize: 13, margin: 0 }}>On a machine with a checkout of the repo and a coding agent: <code>pfa runner</code>. See Runners.</p>
             </div>
             <div className="stack" style={{ gap: 6 }}>
-              <div className="row"><b style={{ fontSize: 13 }}>2. Add the workflow</b><span className="spacer" /><button className="btn small" onClick={async () => { await copy(workflow(apiUrl)); toast("Copied"); }}>Copy</button></div>
+              <div className="row"><b style={{ fontSize: 13 }}>2. Add the workflow</b><span className="spacer" /><Button size="small" onClick={async () => { await copy(workflow(apiUrl)); toast("Copied"); }}>Copy</Button></div>
               <pre className="code" style={{ fontSize: 11.5 }}>{workflow(apiUrl)}</pre>
             </div>
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

@@ -1,3 +1,6 @@
+import { Card, Notice } from "../ui/Surfaces";
+import { confirmAction } from "../ui/dialog";
+import { Button, Checkbox, Form, Input, Select } from "../ui/controls";
 import PageHeader from "../components/PageHeader";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -102,28 +105,28 @@ export default function Docs() {
   return (
     <div>
       <PageHeader title="Docs films" description="Find sections that need a walkthrough. Each embed follows the latest take and starts at the relevant step.">
-        <button className="btn primary" disabled={!toRecord.length} onClick={() => setDialog({ all: true })}>Record them with my agent</button>
+        <Button variant="primary" disabled={!toRecord.length} onClick={() => setDialog({ all: true })}>Record them with my agent</Button>
       </PageHeader>
 
-      <form className="card row wrap docs-connect" onSubmit={connect}>
-        <input className="input" style={{ flex: 1, minWidth: "min(260px, 100%)" }} type="url" required placeholder="https://docs.yourproduct.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Docs address" />
-        <button className="btn primary">Connect docs</button>
+      <Form className="card row wrap docs-connect" onSubmit={connect}>
+        <Input style={{ flex: 1, minWidth: "min(260px, 100%)" }} type="url" required placeholder="https://docs.yourproduct.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Docs address" />
+        <Button variant="primary">Connect docs</Button>
         <span className="muted" style={{ fontSize: 13 }}>Connect a static site, Mintlify, GitBook or Docusaurus using llms.txt or sitemap.xml.</span>
-        {error && <div className="notice err" style={{ width: "100%" }}>{error}</div>}
-      </form>
+        {error && <Notice tone="error" style={{ width: "100%" }}>{error}</Notice>}
+      </Form>
 
       {sources.map((s) => (
-        <div key={s.id} className="card row wrap" style={{ marginBottom: 10 }}>
+        <Card key={s.id} className="row wrap" style={{ marginBottom: 10 }}>
           <b>{s.url}</b><StatusPill status={s.status === "done" ? "ready" : s.status === "failed" ? "failed" : "rendering"} />
           <span className="muted">{s.pages_read} pages · {s.sections.show_action} of {s.sections.total} sections show an action · {s.sections.with_film} have a film · read {ago(s.last_read_at)}</span>
-          {s.error && <span className="notice err">{s.error}</span>}
+          {s.error && <Notice as="span" tone="error">{s.error}</Notice>}
           <span className="spacer" />
-          <button className="btn small" disabled={!!pending || ["queued", "reading"].includes(s.status)}
-            onClick={() => void updateSource(s.id, "POST")}>Read again</button>
-          <button className="btn small ghost" disabled={!!pending} onClick={() => {
-            if (confirm(`Disconnect ${s.url}? Its sections and their film links are removed.`)) void updateSource(s.id, "DELETE");
-          }}>Remove</button>
-        </div>
+          <Button size="small" disabled={!!pending || ["queued", "reading"].includes(s.status)}
+            onClick={() => void updateSource(s.id, "POST")}>Read again</Button>
+          <Button size="small" variant="ghost" disabled={!!pending} onClick={async () => {
+            if (await confirmAction(`Disconnect ${s.url}? Its sections and their film links are removed.`, "Disconnect")) void updateSource(s.id, "DELETE");
+          }}>Remove</Button>
+        </Card>
       ))}
 
       {todo.data && todo.data.sectionsShowingAction > 0 && (
@@ -135,7 +138,7 @@ export default function Docs() {
       )}
 
       <div className="grid2" style={{ alignItems: "start", marginTop: 16 }}>
-        <div className="card">
+        <Card>
           <h3>Films to record ({toRecord.length}{todo.data?.more ? ` of ${toRecord.length + todo.data.more}` : ""})</h3>
           {reading && <p className="muted">Reading your docs…</p>}
           {!reading && sources.length > 0 && toRecord.length === 0 && <p className="muted">Every section that shows an action has a current film.</p>}
@@ -147,7 +150,7 @@ export default function Docs() {
                   <b>{r.title}</b>
                   {r.kind === "retake" && <span className="pill stale">New take</span>}
                   <span className="spacer" />
-                  <button className="btn small primary" onClick={() => setDialog({ item: r })}>Record</button>
+                  <Button size="small" variant="primary" onClick={() => setDialog({ item: r })}>Record</Button>
                 </div>
                 {r.reason && <div className="muted" style={{ fontSize: 13 }}>{r.reason}</div>}
                 <div className="muted" style={{ fontSize: 13 }}>{r.sections.join(" · ")}</div>
@@ -155,26 +158,26 @@ export default function Docs() {
               </div>
             ))}
           </div>
-        </div>
+        </Card>
 
-        <div className="card stack">
+        <Card className="stack">
           <div className="row"><h3 style={{ margin: 0 }}>Embeds for your docs</h3><span className="spacer" />
-            <select className="select" style={{ width: 150 }} value={fmt} onChange={(e) => setFmt(e.target.value)} aria-label="Embed format">
+            <Select style={{ width: 150 }} value={fmt} onChange={(e) => setFmt(e.target.value)} aria-label="Embed format">
               <option value="">Site's own form</option>
               {["mdx", "html", "gitbook", "markdown", "link"].map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
+            </Select>
           </div>
           {embeds.data?.script && (
             <div className="stack" style={{ gap: 6 }}>
               <div className="row"><b style={{ fontSize: 13 }}>One script tag places every film under its heading</b><span className="spacer" />
-                <button className="btn small" onClick={async () => { await copy(embeds.data!.script); toast("Copied"); }}>Copy</button></div>
+                <Button size="small" onClick={async () => { await copy(embeds.data!.script); toast("Copied"); }}>Copy</Button></div>
               <pre className="code" style={{ fontSize: 11.5 }}>{embeds.data.script}</pre>
               <p className="muted" style={{ fontSize: 12, margin: 0 }}>Add it to your docs site's layout. Or paste each snippet below under its heading, or ask your agent: <i>“run film_embed_docs and add the embeds to our docs”</i>.</p>
             </div>
           )}
           {embeds.data?.pages.length === 0 && <p className="muted">No finished docs films yet.</p>}
           {embeds.data && embeds.data.private.length > 0 && (
-            <div className="notice">{embeds.data.private.length} docs film(s) are private and play in no embed. Make them unlisted or public from the studio.</div>
+            <Notice>{embeds.data.private.length} docs film(s) are private and play in no embed. Make them unlisted or public from the studio.</Notice>
           )}
           {embeds.data?.pages.map((p) => (
             <div key={p.page} className="stack" style={{ gap: 8 }}>
@@ -182,21 +185,21 @@ export default function Docs() {
               {p.embeds.map((e) => (
                 <div key={e.section}>
                   <div className="row"><b style={{ fontSize: 13 }}>Under “{e.heading}”</b><span className="muted" style={{ fontSize: 12 }}>{e.format}</span><span className="spacer" />
-                    <button className="btn small" onClick={async () => { await copy(e.snippet); toast("Copied"); }}>Copy</button></div>
+                    <Button size="small" onClick={async () => { await copy(e.snippet); toast("Copied"); }}>Copy</Button></div>
                   <pre className="code" style={{ fontSize: 11.5 }}>{e.snippet}</pre>
                 </div>
               ))}
             </div>
           ))}
-        </div>
+        </Card>
       </div>
 
       {(sections.data?.length ?? 0) > 0 && (
-        <div className="card" style={{ marginTop: 20 }}>
+        <Card style={{ marginTop: 20 }}>
           <div className="row">
             <h3 style={{ margin: 0 }}>Sections</h3>
             <span className="spacer" />
-            <label className="check"><input type="checkbox" checked={onlyNeeded} onChange={(e) => setOnlyNeeded(e.target.checked)} />Only sections that need a film</label>
+            <label className="check"><Checkbox checked={onlyNeeded} onChange={(e) => setOnlyNeeded(e.target.checked)} />Only sections that need a film</label>
           </div>
           <p className="muted" style={{ fontSize: 13 }}>product-film-ai guesses which sections show something being done. Correct a guess and it sticks, even after the docs are read again.</p>
           {pages.map((p) => (
@@ -210,12 +213,12 @@ export default function Docs() {
                       <td style={{ width: 150 }}>{STATE_PILL[s.state] !== "" ? <span className={`pill ${STATE_PILL[s.state]}`}><span className="dot" />{STATE_LABEL[s.state]}</span> : <span className="muted" style={{ fontSize: 13 }}>{STATE_LABEL[s.state]}</span>}</td>
                       <td>{s.films.map((f) => <div key={f.id}><Link to={`/studio/${f.id}`}>{f.title}</Link></div>)}</td>
                       <td style={{ width: 200, textAlign: "right" }}>
-                        <select className="select" value={s.overridden ? (s.shows_action ? "yes" : "no") : "auto"} aria-label={`Does “${s.heading}” need a film`}
+                        <Select value={s.overridden ? (s.shows_action ? "yes" : "no") : "auto"} aria-label={`Does “${s.heading}” need a film`}
                           onChange={(e) => setNeed(s, e.target.value === "auto" ? null : e.target.value === "yes")}>
                           <option value="auto">Auto ({s.detected ? "needs a film" : "no film"})</option>
                           <option value="yes">Needs a film</option>
                           <option value="no">No film needed</option>
-                        </select>
+                        </Select>
                       </td>
                     </tr>
                   ))}
@@ -223,7 +226,7 @@ export default function Docs() {
               </table>
             </div>
           ))}
-        </div>
+        </Card>
       )}
 
       {dialog?.item && (

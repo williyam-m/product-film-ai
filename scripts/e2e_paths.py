@@ -25,7 +25,6 @@ def main(origin: str, first: str, second: str):
         p = ctx.new_page()
         errors = []
         p.on("pageerror", lambda error: errors.append(str(error)))
-        p.on("dialog", lambda dialog: dialog.accept())
         p.set_default_timeout(10000)
         p.set_viewport_size({"width": 1366, "height": 940})
 
@@ -57,6 +56,7 @@ def main(origin: str, first: str, second: str):
         public = f"/learn/{path_id}"
         assert ctx.request.get(public).status == 404
         click("Publish path")
+        p.get_by_role("dialog").get_by_role("button", name="Publish", exact=True).click()
         click("Copy link")
         link = p.evaluate("navigator.clipboard.readText()")
         assert link == origin + public
@@ -67,6 +67,7 @@ def main(origin: str, first: str, second: str):
         p.get_by_text("Unpublished changes").wait_for()
         assert "Private edit" not in ctx.request.get(public).text()
         click("Restore published version")
+        p.get_by_role("dialog").get_by_role("button", name="Restore", exact=True).click()
         expect(title).to_have_value("Get paid with Acme Invoices")
         p.get_by_text("All lessons are ready.").wait_for()
         click("Copy CLI command")
@@ -162,6 +163,7 @@ def main(origin: str, first: str, second: str):
         p.set_viewport_size({"width": 360, "height": 820})
         width()
         click("Reset")
+        p.get_by_role("dialog").get_by_role("button", name="Reset progress", exact=True).click()
         expect(p.locator("#count")).to_have_text("0 of 2 complete")
         width()
         print("Timed search, deep links, progress, fallback languages, tour completion and reset passed.")
@@ -180,9 +182,11 @@ def main(origin: str, first: str, second: str):
         p.locator(".path-stats").scroll_into_view_if_needed()
         shot("path-activity")
         click("Withdraw path")
+        p.get_by_role("dialog").get_by_role("button", name="Withdraw", exact=True).click()
         expect(p.get_by_text("Publish path", exact=True)).to_be_visible()
         assert ctx.request.get(link + "/embed").status == ctx.request.get(link).status == 404
         click("Delete path")
+        p.get_by_role("dialog").get_by_role("button", name="Delete", exact=True).click()
         p.wait_for_url("**/paths")
         assert ctx.request.get(api).status == 404
         assert not errors, errors

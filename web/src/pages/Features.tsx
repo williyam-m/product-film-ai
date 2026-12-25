@@ -1,3 +1,5 @@
+import { Card, Notice } from "../ui/Surfaces";
+import { Button, Form, Input, TextArea } from "../ui/controls";
 import { Layers, Plus, Video } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -32,20 +34,20 @@ export default function Features() {
     <div>
       <PageHeader title="Features" description="Track which features have a film. Your agent and GitHub webhook can add new features here." />
       <div className="collection">
-        <form className="card stack composer" onSubmit={add}>
+        <Form className="card stack composer" onSubmit={add}>
           <h3><Plus size={19} /> Add a feature</h3>
-          <label className="field">Title<input className="input" required value={title} onChange={e => setTitle(e.target.value)} placeholder="Send an invoice" /></label>
-          <label className="field">Likely routes (comma separated)<input className="input" value={routes} onChange={e => setRoutes(e.target.value)} placeholder="/invoices/new" /></label>
-          <label className="field">Description<textarea className="textarea" value={desc} onChange={e => setDesc(e.target.value)} /></label>
-          {error && <div className="notice err" role="alert">{error}</div>}
-          <button className="btn primary">Add feature</button>
-        </form>
+          <label className="field">Title<Input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Send an invoice" /></label>
+          <label className="field">Likely routes (comma separated)<Input value={routes} onChange={e => setRoutes(e.target.value)} placeholder="/invoices/new" /></label>
+          <label className="field">Description<TextArea value={desc} onChange={e => setDesc(e.target.value)} /></label>
+          {error && <Notice tone="error" role="alert">{error}</Notice>}
+          <Button variant="primary">Add feature</Button>
+        </Form>
         <section className="stack">
-          {data.error && <div role="alert" className="notice err">{data.error}</div>}
+          {data.error && <Notice role="alert" tone="error">{data.error}</Notice>}
           {data.loading && <p role="status">Loading features…</p>}
-          {data.data?.features.length === 0 && <div className="card empty"><Layers size={32} /><h3>No features yet</h3></div>}
+          {data.data?.features.length === 0 && <Card className="empty"><Layers size={32} /><h3>No features yet</h3></Card>}
           {data.data?.features.map(f => (
-            <article key={f.id} className="card stack">
+            <Card key={f.id} as="article" className="stack">
               <div className="row between wrap">
                 <h3>{f.title}</h3>
                 <span className="muted">{f.source}{f.external_ref && <> · <a href={f.external_ref} target="_blank" rel="noreferrer">PR</a></>} · {ago(f.created_at)}</span>
@@ -58,15 +60,15 @@ export default function Features() {
               <div className="row wrap item-tools">
                 <span className="muted">{f.films.length === 0 ? "No film yet" : `${f.films.length} ${f.films.length === 1 ? "film" : "films"}`}</span>
                 <span className="spacer" />
-                <button className="btn small" onClick={() => setRecord(f)}>{f.films.length ? "Record another" : "Record a film"}</button>
-                <button className="btn small danger ghost" onClick={async () => {
+                <Button size="small" onClick={() => setRecord(f)}>{f.films.length ? "Record another" : "Record a film"}</Button>
+                <Button size="small" danger variant="ghost" onClick={async () => {
                   try {
                     await api(`features/${f.id}`, { method: "DELETE" });
                     void data.reload();
                   } catch (e) { setError((e as Error).message); }
-                }}>Delete</button>
+                }}>Delete</Button>
               </div>
-            </article>
+            </Card>
           ))}
           {data.data && data.data.docsSectionsWithoutFilm > 0 && (
             <p className="muted">{data.data.docsSectionsWithoutFilm} docs sections still need a film. See <Link to="/docs">Docs</Link>.</p>

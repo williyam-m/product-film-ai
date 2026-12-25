@@ -1,3 +1,5 @@
+import { Video } from "../ui/Media";
+import { Button } from "../ui/controls";
 import { useRef, useState } from "react";
 import { BookOpen, Download, Play, MonitorPlay, MousePointerClick, Smartphone, X } from "lucide-react";
 import demo from "../../../docs/film/product-film-ai.mp4?url";
@@ -44,24 +46,24 @@ export default function ExampleFilm() {
 
   const options = (Object.keys(examples) as Format[]).map(id => {
     const { label, size, icon: Icon } = examples[id];
-    return <button type="button" key={id} className="btn small" onClick={() => show(id)} aria-pressed={format === id}>
+    return <Button type="button" key={id} size="small" onClick={() => show(id)} aria-pressed={format === id}>
       <Icon size={16} /> {label} <small>{size}</small>
-    </button>;
+    </Button>;
   });
 
   return <>
     <figure className="example-film">
       <div className="example-screen">
-        <video ref={main} controls={started} playsInline preload="none" poster={poster} src={demo} aria-label="Example product film"
+        <Video ref={main} cover={!started} playsInline preload="none" poster={poster} src={demo} aria-label="Example product film"
           onPlay={() => setStarted(true)} onEnded={() => setStarted(false)}>
           <track kind="captions" srcLang="en" label="English" src={captions} />
-        </video>
-        {!started && <button className="demo-play" onClick={() => {
+        </Video>
+        {!started && <Button variant="plain" className="demo-play" onClick={() => {
           setStarted(true);
-          void main.current?.play().catch(() => { /* Native controls remain available. */ });
+          void main.current?.play().catch(() => { /* The play button remains available. */ });
         }}>
           <span><Play size={18} fill="currentColor" /> Watch film · 0:48</span>
-        </button>}
+        </Button>}
       </div>
       <figcaption>
         <div className="sample-options"><strong>Try Acme Invoices</strong>{options}</div>
@@ -73,16 +75,16 @@ export default function ExampleFilm() {
     <dialog ref={dialog} aria-label="Acme Invoices examples" className="sample-player" onClose={() => setFormat(undefined)}>
       <div className="row between">
         <strong>Acme Invoices</strong>
-        <button className="btn small ghost" aria-label="Close example" onClick={() => dialog.current?.close()}><X size={18} /></button>
+        <Button size="small" variant="ghost" aria-label="Close example" onClick={() => dialog.current?.close()}><X size={18} /></Button>
       </div>
-      {sample && <video ref={player} key={format} src={sample.src} aria-label={sample.label} playsInline controls
+      {sample && <Video ref={player} key={format} src={sample.src} aria-label={sample.label} playsInline
         onLoadedMetadata={e => {
           const video = e.currentTarget;
           if (position.current < video.duration) video.currentTime = position.current;
           if (playing.current) void video.play().catch(() => { /* Browser requires a manual play. */ });
         }}>
         <track kind="captions" srcLang="en" label="English" src={sample.text} />
-      </video>}
+      </Video>}
       <div className="sample-options" role="group" aria-label="Compare formats">{options}</div>
     </dialog>
   </>;

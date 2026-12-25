@@ -1,4 +1,6 @@
 /* Inline in the page so downloaded lessons and guides also work offline. */
+{% include "ui/controls.css" %}
+{% include "ui/dialog.css" %}
 :root {
   --ink:#29292c; --muted:#626168; --paper:#faf9f8; --line:#24222b20;
   --green:#166043; --accent:#ac380e; --wash:#ffede4; --brand:#ff6235;
@@ -16,7 +18,7 @@ body {
   background-repeat:no-repeat; overflow-wrap:anywhere;
 }
 a { color:inherit; text-underline-offset:4px }
-button,select,input,.watch,.try,.action {
+button,select,input:not([type=checkbox]),.watch,.try,.action {
   max-width:100%; padding:10px 15px; border:1px solid var(--line); border-radius:99px;
   color:var(--ink); background:white; font:550 14px/1.4 var(--sans);
   transition:background .2s, border-color .2s, box-shadow .2s;
@@ -51,5 +53,7 @@ aside,article,.card,.stage { border:1px solid var(--line); background:white; bor
   *,*::before,*::after { transition:none !important; animation:none !important; scroll-behavior:auto !important }
 }
 {% if monochrome %}
+:root { --control-active:#333; --control-fill:#ededed; --control-ring:0 0 0 3px #29292c35; --media-accent:white }
+.choice-list [aria-selected=true], .choice-list [data-active][aria-selected=true] { background:#e9e9e9; color:#111 }
 :root { --ink:#101010; --paper:#fafafa; --muted:#555; --accent:#101010; --brand:#101010; --wash:#f4f4f4; --sky:linear-gradient(#ebebeb,#fafafa); accent-color:var(--ink) }
 {% endif %}
