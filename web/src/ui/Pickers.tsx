@@ -1,5 +1,6 @@
+import { HexColorPicker } from "react-colorful";
 import { useRef, useState, type ReactNode } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Pipette, X } from "lucide-react";
 import { useModal } from "./dialog";
 import { Button, Input, Select, Slider } from "./controls";
 import "./pickers.css";
@@ -29,28 +30,56 @@ function Picker({ title, children, close, apply, clear, invalid }: PickerProps) 
   </dialog>;
 }
 
+type EyeDropper = new () => { open: () => Promise<{ sRGBHex: string }> };
+
 const swatches = ["#29292c", "#ffffff", "#ff6235", "#ffbfc4", "#ffe0ae", "#f5be4c",
   "#1e8662", "#85dace", "#1a539d", "#758bfe", "#6757b9", "#b85999"];
 const validHex = (value: string) => /^#[\da-f]{6}$/i.test(value);
 
 export function ColorPicker({ value, name, change }: { value: string; name: string; change: (v: string) => void }) {
   const [draft, setDraft] = useState<string>();
+  const [hex, setHex] = useState("");
+  const [message, setMessage] = useState("");
   const close = () => setDraft(undefined);
-  const color = draft !== undefined && validHex(draft) ? draft : "#000000";
+  const EyeDropper = (window as Window & { EyeDropper?: EyeDropper }).EyeDropper;
   const valid = validHex(value);
+  const color = draft ?? "#000000";
+  const update = (next: string) => {
+    setHex(next);
+    if (validHex(next)) setDraft(next);
+    setMessage("");
+  };
+  async function sample() {
+    if (!EyeDropper) return;
+    try {
+      const picked = await new EyeDropper().open();
+      update(picked.sRGBHex);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        setMessage("Screen sampling is unavailable. Use the colour spectrum above.");
+      }
+    }
+  }
   return <>
     <Button variant="plain" className="color-chip" aria-label={name} aria-haspopup="dialog"
-      style={{ backgroundColor: valid ? value : undefined }} onClick={() => setDraft(valid ? value : "#000000")} />
-    {draft !== undefined && <Picker title="Choose a colour" close={close} invalid={!validHex(draft)}
+      style={{ backgroundColor: valid ? value : undefined }} onClick={() => update(valid ? value : "#000000")} />
+    {draft !== undefined && <Picker title="Choose a colour" close={close} invalid={!validHex(hex)}
       apply={() => { change(color); close(); }}>
-      <div className="row">
+      <HexColorPicker color={color} onChange={update} />
+      <div className="row colour-value">
         <span className="color-chip" style={{ backgroundColor: color }} />
-        <Input aria-label="Hex colour" className="mono" value={draft} maxLength={7} spellCheck={false}
-          aria-invalid={!validHex(draft)} onChange={e => setDraft(e.target.value)} />
+        <Input aria-label="Hex colour" className="mono" value={hex} maxLength={7} spellCheck={false}
+          aria-invalid={!validHex(hex)} onChange={e => {
+            const raw = e.target.value;
+            update(raw && !raw.startsWith("#") ? "#" + raw : raw);
+          }} />
+        {EyeDropper && <Button aria-label="Pick a colour from the screen" title="Pick a colour from the screen" onClick={sample}><Pipette size={18} /></Button>}
       </div>
+      {!validHex(hex) && <p className="muted" role="status">Enter six hex digits, for example #FF6235.</p>}
+      {message && <p className="muted" role="status">{message}</p>}
       <div className="swatches">
         {swatches.map(hex => <Button key={hex} variant="plain" aria-label={hex} aria-pressed={hex === color.toLowerCase()}
-          style={{ backgroundColor: hex }} onClick={() => setDraft(hex)} />)}
+          style={{ backgroundColor: hex }} onClick={() => update(hex)} />)}
       </div>
       {["Red", "Green", "Blue"].map((name, index) => {
         const start = index * 2 + 1;
@@ -58,7 +87,7 @@ export function ColorPicker({ value, name, change }: { value: string; name: stri
         return <label key={name} className="channel">{name}
           <Slider min={0} max={255} value={channel} aria-label={name} onChange={event => {
             const hex = Number(event.target.value).toString(16).padStart(2, "0");
-            setDraft(color.slice(0, start) + hex + color.slice(start + 2));
+            update(color.slice(0, start) + hex + color.slice(start + 2));
           }} />
           <span>{channel}</span>
         </label>;

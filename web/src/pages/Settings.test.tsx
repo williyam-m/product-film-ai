@@ -47,6 +47,24 @@ describe("Settings: the team", () => {
     chooseWorkspace(null);
   });
 
+  it("saves a browser nickname for the local workspace and resets to the computer name", async () => {
+    serve({});
+    const s = session({ me: { ...me("owner"), localMode: true, deviceName: "Personal laptop" } });
+    const view = render(<WithSession value={s}><Settings /></WithSession>);
+    const input = await screen.findByLabelText("Display name") as HTMLInputElement;
+    expect(input.placeholder).toBe("Personal laptop");
+    fireEvent.change(input, { target: { value: "  Design studio  " } });
+    fireEvent.click(screen.getByText("Save name"));
+    view.unmount();
+    render(<WithSession value={s}><Settings /></WithSession>);
+    const saved = screen.getByLabelText("Display name") as HTMLInputElement;
+    expect(saved.value).toBe("Design studio");
+    fireEvent.click(screen.getByText("Use computer name"));
+    expect(saved.value).toBe("");
+    expect(saved.placeholder).toBe("Personal laptop");
+    expect(s.brand?.name).toBe("Acme");
+  });
+
   it("lets owners change someone's role", async () => {
     serve({
       "PATCH members/2": (init) => {

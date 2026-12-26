@@ -222,7 +222,7 @@ class Social:
         fraction = (i + 1 - self.first) / (self.end - self.first)
         if self.look.style.get("progress"):
             progress(image, fraction, self.boundaries, self.look.primary, self.y + 602, 6, 54)
-        if self.look.style.get("burn_captions", True):
+        if self.look.style.get("burn_captions", False):
             cue = next((c for c in self.cues if c.start <= t < c.end), None)
             if cue:
                 if cue.text not in self.caption_cache:

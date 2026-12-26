@@ -5,6 +5,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { api, chooseWorkspace } from "../api";
 import { useSession } from "../hooks";
 import Navigation from "./Navigation";
+import { useDeviceName } from "../deviceName";
 
 const NAV = [
   ["/films", "Films"], ["/paths", "Learning paths"], ["/features", "Features"],
@@ -20,6 +21,7 @@ const TOOLS = [
 
 function WorkspaceMenu() {
   const { me, brand, setBrandId, refresh, toast } = useSession();
+  const device = useDeviceName(me);
   const logout = async () => {
     try {
       await api("auth/logout", { method: "POST" });
@@ -31,8 +33,9 @@ function WorkspaceMenu() {
   };
   return <>
     <div className="account">
-      <strong>{me?.workspace.name}</strong>
+      <strong>{me?.localMode ? device.name : me?.workspace.name}</strong>
       <span>{me?.localMode ? "Local workspace" : me?.email}</span>
+      {me?.localMode && me.brands.length === 1 && <span>Brand · {brand?.name}</span>}
       {me && me.workspaces.length > 1 && (
         <label className="field">Workspace
           <Select aria-label="Workspace" value={me.workspace.id} onChange={async e => {
@@ -61,13 +64,14 @@ function WorkspaceMenu() {
 export default function Shell({ children }: { children: ReactNode }) {
   const { me, brand } = useSession();
   const { pathname } = useLocation();
-  const name = brand?.name || me?.workspace.name || "Workspace";
+  const device = useDeviceName(me);
+  const name = me?.localMode ? device.name : brand?.name || me?.workspace.name || "Workspace";
   return (
     <div className="shell">
       <a className="skip" href="#content">Skip to content</a>
       <Navigation menu={<WorkspaceMenu />} label={<>
-        <span className="avatar">{name.charAt(0)}</span>
-        <span className="workspace-name">{name}</span><ChevronDown size={15} />
+        <span className="avatar">{Array.from(name)[0]}</span>
+        <span className="workspace-name" title={name}>{name}</span><ChevronDown size={15} />
       </>}>
         {NAV.map(([to, label]) => <NavLink key={to} to={to}
           className={({ isActive }) => isActive || (to === "/films" && pathname.startsWith("/studio/")) ? "active" : ""}>

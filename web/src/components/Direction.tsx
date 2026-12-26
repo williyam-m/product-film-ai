@@ -64,6 +64,11 @@ export function CreativeBrief({ value, change }: { value: Brief; change: (v: Bri
 
 type StyleProps = { style: Partial<FilmStyle>; onChange: (patch: Partial<FilmStyle>) => void };
 
+export function LabelToggle({ style, onChange }: StyleProps) {
+  return <label className="check"><Checkbox checked={!!style.show_labels}
+    onChange={e => onChange({ show_labels: e.target.checked })} />Show callouts, chapter names and shortcut keys</label>;
+}
+
 export function DirectionControls({ style, onChange }: StyleProps) {
   return <>
     <div className="grid2">
@@ -81,15 +86,18 @@ export function DirectionControls({ style, onChange }: StyleProps) {
     </div>
     <div className="grid2">
       <label className="field">Caption style
-        <Select value={style.burn_captions === false ? "off" : style.caption_mode ?? "classic"}
-          onChange={e => onChange({ burn_captions: e.target.value !== "off", caption_mode: e.target.value === "phrase" ? "phrase" : "classic" })}>
-          <option value="classic">Classic</option><option value="phrase">Short phrases</option><option value="off">Sidecar only</option>
+        <Select value={style.burn_captions ? style.caption_mode ?? "classic" : "off"}
+          onChange={e => onChange(e.target.value === "off" ? { burn_captions: false }
+            : { burn_captions: true, caption_mode: e.target.value === "phrase" ? "phrase" : "classic" })}>
+          <option value="off">On demand</option>
+          <option value="classic">Classic below video</option><option value="phrase">Short phrases below video</option>
         </Select>
       </label>
       <label className="check"><Checkbox checked={!!style.spotlight} onChange={e => onChange({ spotlight: e.target.checked })} />Dim around highlights</label>
     </div>
     <div className="row wrap">
       <label className="check"><Checkbox checked={!!style.progress} onChange={e => onChange({ progress: e.target.checked })} />Step progress</label>
+      <LabelToggle style={style} onChange={onChange} />
     </div>
     <div>
       <div className="row between"><strong>Social cut</strong><small className="muted">Up to 30s</small></div>
@@ -186,7 +194,7 @@ export function DirectionPanel({ film, edits, setEdits, style, title, onChange, 
         </Select>
       </label>
     </div>
-    <span className="muted">Use a name and palette for this film, its player and guides. The recorded app keeps its original colors.</span>
+    <span className="muted">This name and palette apply to the film, player and guides. Choose custom colours in <a href="/brand">Brand &amp; look</a>. The recorded app keeps its original colours.</span>
     <label className="field">Opening and social headline
       <Input value={edits.headline ?? base.headline ?? ""} placeholder={title} maxLength={90}
         onChange={e => setEdits({ ...edits, headline: e.target.value })} />
@@ -219,7 +227,7 @@ export function ClipPreview({ cut, src, pause }: { cut: Version; src: string; pa
         <Button size="small" variant="ghost" aria-label="Close preview" onClick={() => dialog.current?.close()}><X size={18} /></Button>
       </div>
       {open && <Video playsInline autoPlay src={src} aria-label="Rendered social cut">
-        {clip && <track kind="captions" label="Original" src={subtitles + ".vtt"} default={cut.style.burn_captions === false} />}
+        {clip && <track kind="captions" label="Original" src={subtitles + ".vtt"} />}
       </Video>}
       <div className="row between wrap">
         {clip && <span>{clip.width} × {clip.height} · {clip.seconds.toFixed(1)}s</span>}

@@ -231,17 +231,22 @@ def _corner(look: BrandLook, f, pad_y: float, u: float) -> float:
     return look.corner(u, asc + desc + 2 * pad_y)
 
 
-def caption_image(A: Assets, text: str) -> Image.Image:
-    if text in A.caption_cache:
-        return A.caption_cache[text]
+def _caption_layout(A: Assets, text: str):
     u = A.u
     phrase = A.look.style.get("caption_mode") == "phrase"
     f, lines, _ = fit(text, "sans-bold" if phrase else "sans-semibold", (48 if phrase else 38) * u,
                       A.out[0] * 0.72, 144 * u, 2)
     asc, desc = f.getmetrics()
     lh = (asc + desc) * 1.12
+    return f, lines, lh, int(lh * len(lines) + 30 * u)
+
+
+def caption_image(A: Assets, text: str) -> Image.Image:
+    if text in A.caption_cache:
+        return A.caption_cache[text]
+    u = A.u
+    f, lines, lh, h = _caption_layout(A, text)
     w = int(max(f.getlength(ln) for ln in lines) + 56 * u)
-    h = int(lh * len(lines) + 30 * u)
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([0, 0, w - 1, h - 1], radius=A.look.corner(u, h, 14), fill=(*A.look.overlay, 218))
@@ -434,7 +439,22 @@ class Compositor:
         self.tl = tl
         self.plan = plan
         self.fps = fps
-        self.burn = burn_captions
+        # Reserve the same space across every shot, including pauses between cues.
+        # Scale the finished shot as a unit so camera moves and pointer positions
+        # stay aligned, even when the zoom fills the entire frame.
+        self.caption_band = 0
+        if burn_captions and tl.captions:
+            # A worker only needs to paint the cues in its own chunk.
+            self.caption_band = max(_caption_layout(A, c.text)[-1] for c in tl.captions) + round(42 * A.u)
+            w, h = A.out
+            height = h - self.caption_band
+            width = round(w * height / h)
+            self.shot_size = (width, height)
+            self.shot_left = (w - width) // 2
+            # Extend the shot's gradient to the edges without a visible seam.
+            grad = background(A.look, self.shot_size)
+            padding = ((0, self.caption_band), (self.shot_left, w - width - self.shot_left), (0, 0))
+            self.caption_backdrop = Image.fromarray(np.pad(np.asarray(grad), padding, mode="edge"))
         self.bubbles = bubbles or {}
         self.bubble_size = bubble_size
         self._bubble_mask = None
@@ -576,7 +596,7 @@ class Compositor:
                 cimg = cimg.resize((int(cimg.width * 0.86), int(cimg.height * 0.86)), LANCZOS)
             blend(cimg, (int(px - cimg.width * 0.08), int(py - cimg.height * 0.04)))
 
-        if seg.chapter and s < 1.08:
+        if A.look.style.get("show_labels") and seg.chapter and s < 1.08:
             first = next((b for b in self.tl.beats() if b.chapter == seg.chapter), seg)
             dt = t - first.out_start
             if 0 <= dt <= 2.6:
@@ -585,14 +605,11 @@ class Compositor:
                 im = chapter_image(A, seg.chapter)
                 blend(_alpha(im, k), (int(36 * u), int(26 * u)))
 
-        cue = next((c for c in self.tl.captions if c.start <= t < c.end), None) if self.burn else None
-        caption = caption_image(A, cue.text) if cue else None
-        cap_y = H - caption.height - 34 * u if caption else H - 40 * u
         for t0, t1, text in self.plan.keycaps:
             if t0 <= t <= t1:
                 k = _ease_out((t - t0) / 0.15) * min(1.0, (t1 - t) / 0.2)
                 im = keycap_image(A, text)
-                blend(_alpha(im, k), (int((W - im.width) / 2), int(cap_y - im.height - 20 * u)))
+                blend(_alpha(im, k), (int((W - im.width) / 2), int(H - im.height - 60 * u)))
                 break
 
         bub = self.bubbles.get(seg.beat_id or "")
@@ -609,10 +626,17 @@ class Compositor:
         # The social canvas sets captions at its own scale, outside the product image.
         if social:
             social(canvas)
-        if caption and cue:
-            k = _ease_out((t - cue.start) / 0.12)
-            lift = (1 - k) * 18 * u if A.look.style.get("caption_mode") == "phrase" else 0
-            blend(_alpha(caption, 0.7 + 0.3 * k), (int((W - caption.width) / 2), round(cap_y + lift)))
+        if self.caption_band:
+            shot = canvas.resize(self.shot_size, BILINEAR)
+            canvas = self.caption_backdrop.copy()
+            canvas.paste(shot, (self.shot_left, 0))
+            cue = next((c for c in self.tl.captions if c.start <= t < c.end), None)
+            if cue:
+                caption = caption_image(A, cue.text)
+                k = _ease_out((t - cue.start) / 0.12)
+                lift = (1 - k) * 18 * u if A.look.style.get("caption_mode") == "phrase" else 0
+                y = H - (self.caption_band + caption.height) / 2
+                blend(_alpha(caption, 0.7 + 0.3 * k), ((W - caption.width) // 2, round(y + lift)))
         if A.look.style.get("progress"):
             progress(canvas, (t + 1 / self.fps - self.start) / self.span, self.boundaries, A.look.primary, H - 1, round(7 * u))
         return canvas

@@ -100,7 +100,7 @@ export default function RecordDialog({
             </Disclosure>
             <label className="field">
               Notes for the agent (optional)
-              <TextArea maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sign in as demo@acme.test. Start it with npm run dev:demo. Keep it under 45 seconds." />
+              <TextArea maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sign in as demo@example.test. Start it with npm run dev:demo. Keep it under 45 seconds." />
             </label>
             {!me?.localMode && <label className="check">
               <Checkbox checked={ownLogin} onChange={(e) => setOwnLogin(e.target.checked)} />

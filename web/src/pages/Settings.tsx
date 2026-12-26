@@ -1,10 +1,11 @@
 import { Card, Notice } from "../ui/Surfaces";
 import { confirmAction } from "../ui/dialog";
-import { Button, Input, Select } from "../ui/controls";
+import { Button, Form, Input, Select } from "../ui/controls";
 import PageHeader from "../components/PageHeader";
 import { useState } from "react";
-import { api, ago, chooseWorkspace, type Token } from "../api";
+import { api, ago, chooseWorkspace, type Me, type Token } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
+import { useDeviceName } from "../deviceName";
 
 interface Member { id: number; user: number; email: string; name: string; role: string }
 
@@ -28,6 +29,33 @@ jobs:
           api-url: ${apiUrl}
           key: \${{ secrets.PFA_KEY }}
           wait: "true"        # wait for the film and comment its link`;
+}
+
+function DeviceName({ me }: { me: Me }) {
+  const device = useDeviceName(me);
+  const [custom, setCustom] = useState<string>();
+  const [error, setError] = useState(false);
+  const { toast } = useSession();
+  function save(name: string) {
+    if (device.save(name)) {
+      setCustom(undefined);
+      setError(false);
+      toast("Display name saved");
+    } else setError(true);
+  }
+  return <Card className="stack device-name">
+    <h3>Local workspace</h3>
+    <Form className="row wrap" onSubmit={event => { event.preventDefault(); save(custom ?? device.custom); }}>
+      <label className="field">Display name
+        <Input value={custom ?? device.custom} placeholder={device.fallback} maxLength={60}
+          onChange={event => setCustom(event.target.value)} />
+      </label>
+      <Button variant="primary" disabled={(custom ?? device.custom).trim() === device.custom}>Save name</Button>
+      <Button type="button" disabled={!device.custom && !custom} onClick={() => save("")}>Use computer name</Button>
+    </Form>
+    {error && <Notice tone="error">Allow site storage to save a name in this browser.</Notice>}
+    <p className="muted">This name appears in the navigation on this browser. Change your product name in <a href="/brand">Brand &amp; look</a>.</p>
+  </Card>;
 }
 
 export default function Settings() {
@@ -105,7 +133,8 @@ export default function Settings() {
 
   return (
     <div>
-      <PageHeader title="Settings" description={<>{me?.workspace.name} · {me?.role}</>} />
+      <PageHeader title="Settings" description={<>{me?.localMode ? "Local workspace" : me?.workspace.name} · {me?.role}</>} />
+      {me?.localMode && <DeviceName me={me} />}
       <div className="grid2" style={{ alignItems: "start" }}>
         <Card className="stack">
           <h3>Team</h3>

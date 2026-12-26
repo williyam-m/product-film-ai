@@ -20,3 +20,26 @@ button.color-chip:hover, .swatches button:hover { transform: scale(1.06) }
 .calendar button:hover { background: var(--orange-soft) }
 .calendar button[aria-pressed=true] { background: var(--ink); color: white }
 .clock { display: grid; grid-template-columns: 1fr 75px auto 75px; align-items: center; gap: 8px }
+.picker .react-colorful {
+  width: 100%; height: clamp(150px, 26dvh, 226px);
+  gap: 14px; margin: 20px auto;
+}
+.picker .react-colorful__saturation { border-radius: 14px; border: 0; box-shadow: inset 0 0 0 1px var(--line) }
+.picker .react-colorful__hue { height: 15px; border-radius: 12px }
+.picker .react-colorful__pointer { width: 20px; height: 20px; border-width: 3px; box-shadow: 0 1px 5px #15151586 }
+.picker .react-colorful__interactive:focus-visible .react-colorful__pointer { outline: 3px solid #4855b6; outline-offset: 2px }
+.picker .colour-value .btn { width: 44px; height: 44px; padding: 0; border-radius: var(--control-radius) }
+.colour-value input[aria-invalid=true] { border-color: var(--red) }
+@media (max-height: 710px) and (min-width: 450px) {
+  .picker .swatches { grid-template-columns: repeat(12, minmax(0,1fr)); gap: 3px }
+  .picker .swatches button { box-shadow: none; border-radius: 6px }
+  .picker .picker-actions { margin-top: 12px }
+}
+@media (max-height: 710px) and (max-width: 449px) {
+  dialog.picker:has(.react-colorful) { padding-block: 14px }
+  .picker:has(.react-colorful) .row { margin-bottom: 10px }
+  .picker .react-colorful { margin-block: 12px }
+  .picker .swatches { gap: 6px; margin-block: 10px }
+  .picker .channel { margin-block: 6px }
+  .picker .picker-actions { margin-top: 12px }
+}

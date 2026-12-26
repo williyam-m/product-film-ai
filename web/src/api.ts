@@ -56,6 +56,7 @@ export interface FilmStyle {
   music: string;
   music_volume: number;
   burn_captions: boolean;
+  show_labels?: boolean;
   zoom: string;
   zoom_strength: number;
   cursor: boolean;
@@ -79,6 +80,7 @@ export interface Me {
   publicUrl: string;
   /** The server runs on this machine without sign-in (PFA_LOCAL_MODE, the default). */
   localMode?: boolean;
+  deviceName?: string;
 }
 
 export interface Segment {

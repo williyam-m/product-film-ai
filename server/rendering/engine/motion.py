@@ -165,7 +165,7 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
                 waypoints.append((base + t_act, st.point[0], st.point[1]))
                 if st.action != "type":
                     pointer_end[beat.id] = base + t_act + 0.45
-            if st.key_display:
+            if style.get("show_labels") and st.key_display:
                 keycaps.append((base + t_act, min(base + t_act + 1.4, seg.out_end), st.key_display))
         focus = beat.focus.model_dump() if beat.focus else None
         # A trailing wait is not an interaction. A result recorded after an off-camera
@@ -205,7 +205,7 @@ def build(manifest: Manifest, tl: Timeline, layout: Layout, fps: int, style: dic
         elif mode == "off":
             targets.append((base, 1.0, vw / 2, vh / 2))
         anchor = focus or (interests[-1][1] if interests else None)
-        if seg.callout:
+        if style.get("show_labels") and seg.callout:
             t0 = base + (interests[0][0] if interests else 0.5)
             callouts.append((t0, seg.out_end - 0.15, seg.callout, anchor))
         if seg.highlight and anchor:

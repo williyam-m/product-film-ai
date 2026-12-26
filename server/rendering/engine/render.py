@@ -279,7 +279,7 @@ def render_chunk(work: Path, k: int) -> Path:
     A = _assets(spec, m, L, out_size, fsize)
     style = _style(spec)
     bubble = int(230 * out_size[0] / 1920)
-    comp = Compositor(A, tl, mp, fps, bool(style.get("burn_captions", True)), _bubbles(spec, tl, fps, bubble, a, b), bubble)
+    comp = Compositor(A, tl, mp, fps, bool(style.get("burn_captions", False)), _bubbles(spec, tl, fps, bubble, a, b), bubble)
     if style.get("opening") == "result" and tl.segments[0].kind == "title" and a < tl.segments[0].out_end * fps:
         result = tl.payoff()
         idx = result.source_frame(result.out_end, fps)

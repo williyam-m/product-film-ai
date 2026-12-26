@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Edits } from "../api";
 import { reply, sentBody, session, WithSession } from "../test/helpers";
-import { DirectionPanel } from "./Direction";
+import { DirectionControls, DirectionPanel } from "./Direction";
 import RecordDialog from "./RecordDialog";
 
 const options = {
@@ -68,4 +68,17 @@ it("checks the debounced draft against its own version and links notes to visibl
   });
   fireEvent.click(screen.getByRole("button", { name: "Edit line b2" }));
   expect(onEdit).toHaveBeenCalledWith("b2");
+});
+
+it("lets editors opt into labels and permanent captions independently", () => {
+  const update = vi.fn();
+  render(<DirectionControls style={{}} onChange={update} />);
+  const caption = screen.getByLabelText("Caption style") as HTMLSelectElement;
+  const labels = screen.getByLabelText(/Show callouts/) as HTMLInputElement;
+  expect(caption.value).toBe("off");
+  expect(labels.checked).toBe(false);
+  fireEvent.click(labels);
+  expect(update).toHaveBeenLastCalledWith({ show_labels: true });
+  fireEvent.change(caption, { target: { value: "phrase" } });
+  expect(update).toHaveBeenLastCalledWith({ burn_captions: true, caption_mode: "phrase" });
 });

@@ -110,6 +110,10 @@ app, and then serves the web app and API at [http://localhost:8010](http://local
 process (SQLite, inline renders, no Docker, Redis or Temporal). Data lives in `server/var`. Leave
 this terminal open.
 
+Choose **Open your films** on the home page or go straight to the [film library](http://localhost:8010/films).
+Local navigation uses the computer name. Set a nickname for this browser under **Settings → Display name**.
+Use **Brand & look** for the product name, colours and film defaults.
+
 - Another port: `PFA_PORT=8099 scripts/local.sh`, then `export PFA_API_URL=http://localhost:8099`
   wherever you run `pfa`.
 - A team server with Postgres, Temporal, Celery, RabbitMQ and Redis: see
@@ -267,7 +271,7 @@ What happens next:
 3. `film_start` and a few `film_beat` calls record the film, one narrated line at a time.
 4. `film_review` scans for secrets and writes a local review page. Only a clean take gets the
    confirmation code `film_upload` needs.
-5. The film appears on the **Films** page at [http://localhost:8010](http://localhost:8010) a
+5. The film appears on the **Films** page at [http://localhost:8010/films](http://localhost:8010/films) a
    minute or two after the upload. `pfa activity` shows what each agent is doing meanwhile.
 
 ## Demo walkthroughs
@@ -395,8 +399,8 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 
 **Finishing**
 
-- Neural narrator voices (Microsoft Edge voices, with `espeak-ng` as a fallback), burned-in
-  captions plus WebVTT captions and chapters.
+- Neural narrator voices (Microsoft Edge voices, with `espeak-ng` as a fallback), WebVTT
+  captions and chapters, and optional permanent captions below the recording.
 - Smooth cursor, clicks, auto zoom and pan, highlights, callouts, key caps, chapters, title and
   end cards, a browser or window frame, generated music beds with ducking, click and key sounds,
   720p or 1080p.

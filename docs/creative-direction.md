@@ -45,9 +45,19 @@ same action in both formats.
 | Tutorial | Title, guided pauses, classic captions and progress | A starting state, named stages and a checkable ending | Embedded full film, translated guide and practice tour |
 | Showcase | Straight into the product, standard pauses and a calm score | A customer's decision and the consequence | Product page, sales follow-up or square post |
 
-The styles set a starting point. You can turn music or caption burn-in off, change the pace,
+The styles set a starting point. You can change the music, caption style or pace,
 hide a step, choose a different payoff or undo a style change. **Look** controls the voice,
 mix, frame and output resolution. **Brand & look** sets defaults across the brand.
+
+## Keep the product visible
+
+Studio hides callouts, chapter names and keyboard shortcuts in new renders by default.
+Enable **Show callouts, chapter names and shortcut keys** in **Direct** or **Look** to include
+them and edit callouts in **Script**. Chapter navigation and transcripts still work with labels off.
+
+New brands use **On demand** captions. Viewers can enable them in the player. **Classic below video**
+and **Short phrases below video** reserve space below the recording for permanent captions.
+Existing brands keep their saved caption setting. Render a new draft to apply changes to a film.
 
 ## Match the product and frame the result
 
@@ -96,7 +106,7 @@ zoom settings permit. Other moments use a step marker. Captions sit outside the 
 image. Short phrases use estimated boundaries within the spoken line, without word-level
 alignment. Export the clip's own VTT or SRT from **Preview**. Published translations can
 also be downloaded by language through the [CLI](terminal.md#the-studio). For switchable
-languages, render with **Sidecar only** to avoid two sets of captions. Check translated
+languages, render with **On demand** to avoid two sets of captions. Check translated
 text, type size and line breaks with a native speaker. [Review a translated voice](publishing.md#dub-a-film)
 separately before release.
 

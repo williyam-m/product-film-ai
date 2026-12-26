@@ -104,12 +104,13 @@ manifest. A NUL character (`%00`) in the address is `400 invalid`.
 | `POST /brands/{id}/read` | Read the website again (202). |
 
 `style` keys: `voice` (an Edge voice id or `none`), `music` (`calm`, `upbeat`, `focus`, `none`),
-`music_volume` (0–1), `burn_captions`, `zoom` (`auto`, `off`), `zoom_strength` (0–2), `cursor`,
+`music_volume` (0–1), `burn_captions`, `show_labels`, `zoom` (`auto`, `off`), `zoom_strength` (0–2), `cursor`,
 `click_sounds`, `key_sounds`, `title_card`, `end_card`, `background` (`brand`, `light`, `dark`),
 `frame` (`auto`, `browser`, `window`, `none`), `quality` (`720p`, `1080p`),
 `opening` (`title`, `result`), `pace` (`standard`, `brisk`, `guided`), `caption_mode` (`classic`, `phrase`),
 `progress` and `spotlight` (boolean), `social_format` (`4:5`, `9:16`, `1:1`).
-Set `title_card` to false for immediate action. Set `burn_captions` to false for sidecar subtitles only.
+Set `title_card` to false for immediate action. New brands use sidecar subtitles by default. Set `burn_captions` to true to reserve space for captions below the recording.
+Set `show_labels` to true to overlay callouts, chapter names and shortcut keys. Chapter navigation and subtitle files remain available with both settings off.
 
 ## Features and docs
 

@@ -64,6 +64,7 @@ STYLE_OPTIONS = {
     "zoom": "auto | off",
     "zoom_strength": "0 to 1.5 in the studio (0 to 2 allowed)",
     "burn_captions": "true | false",
+    "show_labels": "true | false",
     "cursor": "true | false",
     "click_sounds": "true | false",
     "key_sounds": "true | false",
@@ -71,7 +72,8 @@ STYLE_OPTIONS = {
     "end_card": "true | false",
 }
 STYLE_LABELS = {
-    "burn_captions": "Burned-in captions", "cursor": "Smooth cursor", "click_sounds": "Click sounds",
+    "burn_captions": "Burned-in captions", "show_labels": "Callouts, chapters and shortcut keys",
+    "cursor": "Smooth cursor", "click_sounds": "Click sounds",
     "key_sounds": "Key sounds", "title_card": "Title card", "end_card": "End card",
 }
 AGENTS = {"claude": "Claude Code", "codex": "Codex", "copilot": "GitHub Copilot CLI", "custom": "Custom command"}

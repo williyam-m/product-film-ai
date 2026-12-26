@@ -74,6 +74,10 @@ it("applies colour edits together and rejects incomplete hex values", () => {
   const change = vi.fn();
   render(<ColorPicker value="#ff0000" name="Accent" change={change} />);
   fireEvent.click(screen.getByLabelText("Accent"));
+  expect(screen.getAllByRole("slider")).toHaveLength(5);
+  fireEvent.change(screen.getByLabelText("Hex colour"), { target: { value: "a270fb" } });
+  expect((screen.getByLabelText("Hex colour") as HTMLInputElement).value).toBe("#a270fb");
+  expect((screen.getByLabelText("Red") as HTMLInputElement).value).toBe("162");
   fireEvent.change(screen.getByLabelText("Hex colour"), { target: { value: "#abc" } });
   expect((screen.getByText("Apply") as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByLabelText("#6757b9"));

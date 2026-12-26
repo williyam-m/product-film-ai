@@ -31,7 +31,7 @@ EDITABLE_BEAT_KEYS = {"say", "caption", "hidden", "callout", "zoom", "highlight"
 EDITABLE_TOP_KEYS = {"title", "product_name", "palette", "kicker", "subtitle", "headline", "payoff", "cta", "beats", "style", "unbooth"}
 STYLE_KEYS = {
     "opening", "pace", "progress", "spotlight", "caption_mode", "social_format",
-    "voice", "music", "music_volume", "burn_captions", "zoom", "zoom_strength", "cursor",
+    "voice", "music", "music_volume", "burn_captions", "show_labels", "zoom", "zoom_strength", "cursor",
     "click_sounds", "key_sounds", "title_card", "end_card", "background", "frame", "quality",
 }
 STYLE_CHOICES = {
@@ -243,7 +243,7 @@ def validate_style_values(style: dict, field: str = "style") -> None:
                 raise ValidationError({field: f"style.{key} is a number"})
             if not lo <= v <= hi:
                 raise ValidationError({field: f"style.{key} is between {lo} and {hi}"})
-    for key in ("progress", "spotlight", "burn_captions", "cursor", "click_sounds", "key_sounds", "title_card", "end_card"):
+    for key in ("progress", "spotlight", "burn_captions", "show_labels", "cursor", "click_sounds", "key_sounds", "title_card", "end_card"):
         if key in style and not isinstance(style[key], bool):
             raise ValidationError({field: f"style.{key} is true or false"})
     if "voice" in style and not (isinstance(style["voice"], str) and 0 < len(style["voice"]) <= 60):

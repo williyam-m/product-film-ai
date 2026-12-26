@@ -8,6 +8,7 @@ and a machine signs in with a device code (``pfa login``).
 from __future__ import annotations
 
 import secrets
+import socket
 from datetime import timedelta
 
 from django.conf import settings
@@ -327,6 +328,10 @@ def me(request):
     out["publicUrl"] = settings.PFA_PUBLIC_URL
     out["webUrl"] = settings.PFA_WEB_URL
     out["localMode"] = bool(settings.PFA_LOCAL_MODE)
+    # This label belongs to the local UI only. Keep it out of team sessions, agent
+    # credentials, brand metadata and published film identities.
+    if settings.PFA_LOCAL_MODE and tok is None:
+        out["deviceName"] = socket.gethostname().removesuffix(".local").strip() or "Local workspace"
     return Response(out)
 
 

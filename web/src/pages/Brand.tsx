@@ -91,7 +91,7 @@ export default function Brand() {
           <h3><Palette size={19} /> Brand</h3>
           <label className="field">Name<Input value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
           <div className="row" style={{ alignItems: "flex-end" }}>
-            <label className="field" style={{ flex: 1 }}>Website<Input type="url" value={b.website} onChange={(e) => setB({ ...b, website: e.target.value })} placeholder="https://acme.com" /></label>
+            <label className="field" style={{ flex: 1 }}>Website<Input type="url" value={b.website} onChange={(e) => setB({ ...b, website: e.target.value })} placeholder="https://example.com" /></label>
             <Button disabled={!b.website} onClick={async () => { await save(); await api(`brands/${b.id}/read`, { method: "POST" }); await refresh(); }}>Read from website</Button>
           </div>
           {b.read_status !== "idle" && <Notice tone={b.read_status === "failed" ? "error" : b.read_status === "done" ? "success" : undefined}>Website read: {b.read_status}{b.read_error ? ` · ${b.read_error}` : ""}</Notice>}
@@ -99,6 +99,7 @@ export default function Brand() {
             {b.logo_url ? <img src={new URL(b.logo_url, location.origin).pathname} alt="Logo" style={{ height: 48, background: "#fff", padding: 6, border: "1px solid var(--line)" }} /> : <span className="muted">No logo</span>}
             <FileButton accept="image/png,image/jpeg,image/webp" onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])}>Upload logo</FileButton>
           </div>
+          <p className="muted">Select a swatch to pick any colour, or enter a hex code.</p>
           <div className="grid2">
             {(["primary", "accent", "background", "text"] as const).map((k) => (
               <div key={k} className="field">
@@ -158,7 +159,7 @@ export default function Brand() {
         <Card className="stack" id="integrations">
           <h3><Plug size={19} /> Integrations</h3>
           <label className="field">Repos for this brand (git remotes, one per line)
-            <TextArea className="mono" value={b.repo_remotes.join("\n")} onChange={(e) => setB({ ...b, repo_remotes: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })} placeholder="git@github.com:acme/app.git" />
+            <TextArea className="mono" value={b.repo_remotes.join("\n")} onChange={(e) => setB({ ...b, repo_remotes: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })} placeholder="git@github.com:your-team/app.git" />
           </label>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>Takes recorded in these repos are filed under this brand, and runners with them get its jobs.</p>
           <label className="field">“Film ready” webhook (Slack-compatible)<Input type="url" value={b.notify_webhook_url} onChange={(e) => setB({ ...b, notify_webhook_url: e.target.value })} placeholder="https://hooks.slack.com/…" /></label>

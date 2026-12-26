@@ -21,8 +21,17 @@ def test_local_mode_needs_no_token_and_makes_a_local_account(db, local):
     assert me["token"] is None and not ApiToken.objects.exists()
 
 
-def test_local_mode_acts_as_the_existing_owner(owner, local):
+def test_team_sessions_never_include_the_host_name(owner):
+    client = APIClient()
+    client.force_login(owner.user)
+    assert "deviceName" not in as_json(client.get("/api/v1/me"))
+
+
+def test_local_mode_acts_as_the_existing_owner(owner, local, monkeypatch):
+    monkeypatch.setattr("accounts.views.socket.gethostname", lambda: "Editing-Mac.local")
     me = as_json(APIClient().get("/api/v1/me"))
+    assert me["deviceName"] == "Editing-Mac"
+    assert "deviceName" not in as_json(owner.client().get("/api/v1/me"))
     assert me["email"] == "founder@acme.test" and me["brands"][0]["name"] == "Acme"
 
 

@@ -1,9 +1,18 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import App from "../App";
+import { reply } from "../test/helpers";
 import Landing from "./Landing";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("keeps the home route available to a local owner with a link to films", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => reply(200, { localMode: true, workspace: { id: 1 }, brands: [] })));
+  render(<MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>);
+  const [link] = await screen.findAllByRole("link", { name: "Open your films" });
+  expect(link.getAttribute("href")).toBe("/films");
+});
 
 it("keeps the walkthrough image and feature descriptions in sync with their controls", () => {
   render(<MemoryRouter><Landing /></MemoryRouter>);

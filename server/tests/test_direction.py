@@ -10,10 +10,11 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from accounts.models import ApiToken
+from accounts.models import ApiToken, default_style
 from films.models import RecordRequest, Version, ViewEvent
 from pfa.direction import HOOKS
 from rendering.engine import audio, motion, render, timeline
+from rendering.engine.compositor import Compositor
 from rendering.engine.graphics import fit
 from rendering.engine.style import contrast, on_color
 
@@ -50,6 +51,7 @@ def test_bad_brief_never_mints_a_capture_token(owner, brief):
 
 
 @pytest.mark.parametrize("edits", [
+    {"style": {"show_labels": "false"}},
     {"product_name": "A" * 81}, {"product_name": "bad\nlabel"}, {"palette": "other"},
     {"beats": {"b2": {"framing": {"x": 0.9, "y": 0, "w": 0.2, "h": 0.1}}}},
     {"beats": {"b1": {"framing": {"x": 0, "y": False, "w": 0.1, "h": 0.1}}}},
@@ -265,3 +267,49 @@ def test_trailing_wait_does_not_delay_the_result():
     camera = motion.build(m, tl, layout, 30, {}).camera
     assert camera[round((tl.payoff().out_start + 0.5) * 30)][0] > 1.6
     assert camera[round((tl.payoff().out_end - 0.1) * 30)][0] > 1.8
+
+
+def test_product_labels_are_opt_in_and_do_not_change_sounds_or_chapters():
+    m = manifest()
+    m.beats[1].steps[0].key_display = "Enter"
+    m.beats[1].callout = "Sent"
+    style = default_style()
+    assert not style["show_labels"] and not style["burn_captions"]
+    tl = timeline.plan(m, {})
+    layout = motion.make_layout((640, 360), (640, 400), "browser")
+    clean = motion.build(m, tl, layout, m.fps, style)
+    assert not clean.callouts and not clean.keycaps
+    assert tl.captions and tl.beats()[0].chapter == "Invoices"
+    assert motion.sound_events(m, tl)[1]
+    labeled = motion.build(m, tl, layout, m.fps, {"show_labels": True})
+    assert labeled.callouts[0][2] == "Sent" and labeled.keycaps[0][2] == "Enter"
+
+
+def test_captions_never_cover_the_product_or_change_its_size_between_cues():
+    m = manifest()
+    tl = timeline.plan(m, {"b1": 2.2, "b2": 2.2})
+    seg = tl.beats()[0]
+    size = (640, 360)
+    layout = motion.make_layout(size, (640, 400), "browser")
+    style = {"cursor": False, "zoom": "off", "caption_mode": "phrase"}
+    plan = motion.build(m, tl, layout, m.fps, style)
+    assets = render._assets({"style": style}, m, layout, size, (640, 400))
+    frame = Image.new("RGB", size, "magenta")
+    during = round((tl.captions[0].start + 0.5) * m.fps)
+    before = round((seg.out_start + 0.1) * m.fps)
+
+    def pixels(comp, i):
+        return np.asarray(comp._overlays(frame.copy(), i, plan.camera[i], seg, None))
+
+    # A chapter is active but no label is painted over the product.
+    clean = Compositor(assets, tl, plan, m.fps, False)
+    assert np.array_equal(pixels(clean, during), np.asarray(frame))
+    assets.look.style["show_labels"] = True
+    assert not np.array_equal(pixels(clean, during), np.asarray(frame))
+    assets.look.style["show_labels"] = False
+    burned = Compositor(assets, tl, plan, m.fps, True)
+    start = size[1] - burned.caption_band
+    gap, cue = pixels(burned, before), pixels(burned, during)
+    assert np.all(cue[:start, size[0] // 2] == [255, 0, 255])
+    assert np.array_equal(cue[:start], gap[:start])
+    assert not np.array_equal(cue[start:], gap[start:])

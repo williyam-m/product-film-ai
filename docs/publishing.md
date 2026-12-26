@@ -115,7 +115,7 @@ whether a translated voice will be lost. Downloads already on other machines rem
 Dubbing runs locally on the server using macOS system voices or eSpeak NG, which the Docker
 image includes. The available languages and regional voices depend on that installation.
 If a voice is missing you can still publish text. For a clean multilingual master choose
-**Sidecar only** before rendering. The dub reuses every frame, including any original labels.
+**On demand** before rendering. The dub reuses every frame, including any original labels.
 The voice setting for the original film is independent and may use an online service.
 
 ## Take a copy with you

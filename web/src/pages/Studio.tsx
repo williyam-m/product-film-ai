@@ -6,7 +6,7 @@ import "./studio.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ChartNoAxesColumn, ChevronLeft, Compass, Clapperboard, FileText, History, Languages, MessageSquare, Mic, Palette, Redo2, RotateCw, Share2, Undo2 } from "lucide-react";
-import { ClipPreview, DirectionPanel } from "../components/Direction";
+import { ClipPreview, DirectionPanel, LabelToggle } from "../components/Direction";
 import { SharePanel, StatsPanel, VersionsPanel } from "../components/StudioInsights";
 import { useDraft } from "../useDraft";
 import { api, ApiError, downloadGuide, fmtTime, MUSIC, VOICES, type BeatEdit, type Comment, type Edits, type Film, type FilmStyle, type Segment, type Version } from "../api";
@@ -330,9 +330,9 @@ function Editor({ f, storageKey, refresh }: { f: Film; storageKey: string; refre
                     {take.footage_url && canEdit && <ShotEditor beat={b} edit={be} src={rel(take.footage_url) || take.footage_url}
                       apply={patch => setBeat(b.id, patch)} pause={() => video.current?.pause()} />}
                     <TextArea maxLength={400} aria-label={`Line ${b.id}`} value={be.say ?? b.say} onChange={(e) => setBeat(b.id, { say: e.target.value })} />
-                    <div className="grid2">
+                    <div className={style.show_labels ? "grid2" : undefined}>
                       <Input aria-label={`Caption ${b.id}`} maxLength={400} placeholder="Caption (if different)" value={be.caption ?? b.caption ?? ""} onChange={(e) => setBeat(b.id, { caption: e.target.value })} />
-                      <Input aria-label={`Callout ${b.id}`} maxLength={120} placeholder="Callout" value={be.callout ?? b.callout ?? ""} onChange={(e) => setBeat(b.id, { callout: e.target.value })} />
+                      {style.show_labels && <Input aria-label={`Callout ${b.id}`} maxLength={120} placeholder="Callout" value={be.callout ?? b.callout ?? ""} onChange={(e) => setBeat(b.id, { callout: e.target.value })} />}
                     </div>
                     <div className="row wrap" style={{ gap: 14 }}>
                       <Input style={{ maxWidth: 170 }} aria-label={`Chapter ${b.id}`} maxLength={120} placeholder="Chapter" value={be.chapter ?? b.chapter ?? ""} onChange={(e) => setBeat(b.id, { chapter: e.target.value })} />
@@ -410,8 +410,9 @@ function LookPanel({ style, kind, onChange }: { style: Partial<FilmStyle>; kind:
       <label className="field">Zoom strength
         <Slider min={0} max={1.5} step={0.1} value={style.zoom_strength ?? 1} onChange={(e) => onChange({ zoom_strength: Number(e.target.value) })} />
       </label>
+      <LabelToggle style={style} onChange={onChange} />
       {([
-        ["burn_captions", "Burned-in captions"], ["cursor", "Smooth cursor"], ["click_sounds", "Click sounds"], ["key_sounds", "Key sounds"],
+        ["burn_captions", "Burn captions below video"], ["cursor", "Smooth cursor"], ["click_sounds", "Click sounds"], ["key_sounds", "Key sounds"],
         ["title_card", "Title card"], ["end_card", "End card"],
       ] as [keyof FilmStyle, string][]).map(([k, label]) => (
         <label key={k} className="check"><Checkbox checked={!!style[k]} onChange={(e) => onChange({ [k]: e.target.checked } as Partial<FilmStyle>)} />{label}</label>

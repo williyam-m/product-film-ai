@@ -376,7 +376,7 @@ function Editor({ path, edit, reload, saved }: {
     <fieldset disabled={busy} className="path-layout">
       <div className="stack">
         {edit ? <Card as="section" className="stack">
-          <label className="field">Path title<Input placeholder="Getting started with Acme" maxLength={120} dir="auto"
+          <label className="field">Path title<Input placeholder={`Getting started with ${brand?.name || "your product"}`} maxLength={120} dir="auto"
             value={title} onChange={e => change({ title: e.target.value })} /></label>
           <label className="field">Introduction (optional)<TextArea maxLength={600} dir="auto"
             placeholder="What will someone be able to do after these lessons?" value={description} onChange={e => change({ description: e.target.value })} /></label>

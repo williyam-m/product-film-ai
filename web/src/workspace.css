@@ -47,7 +47,7 @@
 .menu-toggle > svg { transition: transform .25s var(--ease) }
 .menu-toggle[aria-expanded=true] > svg { transform: rotate(180deg) }
 .avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 14px var(--display); background: linear-gradient(135deg,#ffc8bf,#ffdda8); color: var(--ink) }
-.workspace-name { white-space: nowrap; max-width: 106px; overflow: hidden; text-overflow: ellipsis }
+.workspace-name { text-transform: none; white-space: nowrap; max-width: 106px; overflow: hidden; text-overflow: ellipsis }
 .menu-panel {
   position: absolute; top: calc(100% + 10px); right: 0; width: min(294px,100%);
   max-height: calc(100dvh - 110px); overflow: auto; overscroll-behavior: contain;
@@ -147,4 +147,12 @@
   .responsive-table tr:last-child { border: none }
   .responsive-table tr td { border: 0; padding: 4px 0; width: auto !important; text-align: start !important }
   .responsive-table tr td:empty { display: none }
+}
+.device-name { margin-bottom: 18px }
+.device-name :is(h3,p) { margin: 0 }
+.device-name form { align-items: flex-end }
+.device-name .field { flex: 1 1 260px }
+.device-name button { min-height: var(--control-size) }
+@media (max-width: 440px) {
+  .device-name form .btn { flex: 1 1 auto; font-size: 13px; padding-inline: 10px }
 }
