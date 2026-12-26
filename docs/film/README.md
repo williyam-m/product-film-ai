@@ -1,48 +1,55 @@
-# product-film-ai's own product film
+# One recording, three ways to learn
 
-| File | What it is |
-| --- | --- |
-| [`product-film-ai.mp4`](product-film-ai.mp4) | The film: 1080p, 48 seconds, narrated, with burned-in captions, title and end cards and music |
-| [`preview.gif`](preview.gif) | The silent preview GIF every film comes with (the README shows this one) |
-| [`poster.jpg`](poster.jpg) | The poster frame, taken from the `payoff` beat |
-| [`captions.vtt`](captions.vtt), [`chapters.vtt`](chapters.vtt) | WebVTT captions and chapters (Why, How, Studio, Launch) |
+[Watch the narrated walkthrough](product-film-ai.mp4?raw=true) or
+[download its interactive tour and illustrated guide](product-film-ai-guide.zip?raw=true).
+Unzip the archive and open `tour.html` to try the controls or `index.html` for the checklist.
+Both work offline.
 
-## How it was made
+## Follow the walkthrough
 
-The film was made the way any product-film-ai film is made: a coding agent called the film tools
-through the shell route (`pfa call`), which runs the same tools as the MCP server, and the server
-rendered the result.
+| Start | Chapter | What you’ll see |
+| --- | --- | --- |
+| 0:03 | Plan the walkthrough | Open the film library and give your coding agent a specific task. |
+| 0:17 | Edit in Studio | Find a moment on the timeline, rewrite a line, choose the Launch style and preview the vertical cut. |
+| 0:36 | Share and teach | Jump to a step from the transcript, follow the interactive tour and check off a step in the guide. |
 
-1. **A demo instance.** A throwaway copy of the server ran on a free port, with its own SQLite
-   database in a temp folder, inline renders and an in-memory cache. Its data was made up: one
-   workspace, a brand named product-film-ai, and an Acme Invoices film recorded with
-   `scripts/scripted_agent.py` so the Films page and the studio would have something to show.
-   The address bar shows `films.example.com`, never localhost.
-2. **Signed in off camera.** `film_start` got a Playwright `storageState` file holding a
-   session for the demo account, so no sign-in appears in the film.
-3. **Seven beats.** The landing page (the headline, the agent session, the safety section),
-   then the Films page and the studio (a line being edited, a comment for the agent, the Share
-   tab). The agent looked at each beat's picture, cut beats with `film_discard_beat` and
-   recorded them again when a line read badly or the screen wasn't right.
-4. **Review and upload.** `film_review` found no secrets on screen or in the lines, the outbound
-   guard blocked nothing and the repo was unchanged. The upload used the confirmation code it
-   printed, and the server voiced and rendered the film in about a minute.
+The [1080p film](product-film-ai.mp4?raw=true) runs for 54 seconds. The landing page uses
+[on-demand captions](captions.vtt) and a [chapter track](chapters.vtt). To watch with subtitles
+in a desktop player, open the MP4 and load the captions file as an external subtitle track.
 
-The script:
+The [README preview](preview.gif) loops through selected moments from the film without audio.
+The [poster](poster.jpg) shows the interactive tour. The landing page uses a separate
+[Studio screenshot](../../web/src/assets/studio.jpg) for its cover.
 
-| Chapter | Line |
-| --- | --- |
-| Why | Every feature you ship deserves a launch film. Your coding agent can record it for you. |
-| How | Ask Claude Code, Copilot or Cursor. It drives a demo copy of your app and writes every line. |
-| How | The safety check runs first, and nothing uploads until a review scans every line and screen for secrets. |
-| Studio | The film lands in your workspace, voiced, captioned and styled in your brand. |
-| Studio | In the studio, your team rewrites any line, changes the voice or music, and renders a new cut. |
-| Studio | Pin a comment to any moment and send it to your agent. It records a new take and replies. |
-| Launch | Share the link, embed it in your docs, and plan the launch posts. All open source, on your own server. *(payoff)* |
+## How we recorded it
 
-To make a new take after the web app changes, ask your coding agent:
+1. We ran a local demo with a separate database, a fictional workspace and two Acme Invoices
+   walkthroughs. The browser used the nickname **Studio** and the film used the display
+   host `films.example.com`.
+2. A coding agent ran `film_check` and `film_start` through the project's MCP server. It
+   recorded ten scenes with `film_beat`, using `film_view` between scenes to set up the next shot.
+3. We checked the footage and the text scan in `film_review`. The agent used the review
+   confirmation code with `film_upload` to send the take to a second local instance.
+4. The server rendered the narration, camera moves, cursor and soundtrack. We kept labels
+   off the recording and exported the guide and tour from the same cut. We compressed the
+   video for the web while keeping the original audio, resolution and timing.
 
-```text
-Use product-film-ai to record a new take of the product-film-ai film: the landing page, the
-Films page and the studio. Follow docs/film/README.md.
-```
+## Compare the invoice examples
+
+The [landscape film](acme-launch.mp4?raw=true) opens with the result. The
+[vertical clip](acme-vertical.mp4?raw=true) starts with the first action and adds close-ups.
+Both use short captions below the recording. The [landscape captions](acme-launch.vtt)
+and [vertical captions](acme-vertical.vtt) have different start times. The
+[offline invoice walkthrough](acme-guide.zip?raw=true) includes a five-stop tour and a
+four-step guide.
+
+## Refresh the examples after a UI change
+
+Use a disposable instance with sample data. Record the workflow above, review each scene
+and render a new cut. Replace the MP4, captions, chapters, poster and guide ZIP together.
+Choose moments from the new video for the README GIF. Capture the Studio cover and any
+affected [documentation screenshots](../screens) at the same time.
+
+Check the chapter times and duration in both READMEs. Play the full film on the landing page
+with captions enabled. Switch between the two invoice formats during playback and confirm
+that the action stays in sync. Extract both ZIPs and test the tours and guides offline.

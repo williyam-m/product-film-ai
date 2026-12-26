@@ -12,7 +12,7 @@ the [full film](film/acme-launch.vtt) or [clip](film/acme-vertical.vtt). On the 
 or in an empty film library, open **Launch film** and switch to **Social clip** to compare the
 same action in both formats.
 
-[![Direct in Studio with a result-first opening and a vertical social cut](screens/direct.jpg)](screens/direct.jpg)
+[![Studio’s Direct tab with the Launch style selected and a 9:16 preview available](screens/direct.jpg)](screens/direct.jpg)
 
 ## Make the first cut
 

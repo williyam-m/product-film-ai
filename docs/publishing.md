@@ -88,7 +88,7 @@ keeps the saved draft available to the team.
 
 ## Dub a film
 
-![Studio playing the released Spanish voice over the Acme invoice workflow](screens/dubbing.jpg)
+![Studio previewing a Spanish voice track before publication](screens/dubbing.jpg)
 
 1. In **Studio → Languages**, complete the translated title, chapters and steps. A step's text
    supplies both the subtitle and the spoken line. Keep the names of controls easy to recognize.

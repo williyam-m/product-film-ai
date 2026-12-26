@@ -45,6 +45,8 @@ it("ignores late results and keeps deleted films out of Studio", async () => {
 it("loads example cuts on demand and keeps the same action when switching to vertical", async () => {
   library(async () => page([]));
   const main = await screen.findByLabelText("Example product film") as HTMLVideoElement;
+  expect(main.querySelector('track[kind="captions"]')?.getAttribute("src")).toContain("captions");
+  expect(main.querySelector('track[kind="chapters"]')?.getAttribute("src")).toContain("chapters");
   main.pause = vi.fn();
   const dialog = document.querySelector("dialog.sample-player") as HTMLDialogElement;
   dialog.showModal = () => { dialog.open = true; };
@@ -56,7 +58,7 @@ it("loads example cuts on demand and keeps the same action when switching to ver
   landscape.currentTime = 7.4;
   fireEvent.click(within(dialog).getByRole("button", { name: /Social clip/ }));
   const clip = dialog.querySelector("video")!;
-  Object.defineProperty(clip, "duration", { value: 11.63 });
+  Object.defineProperty(clip, "duration", { value: 12 });
   fireEvent.loadedMetadata(clip);
   expect(clip.currentTime).toBeCloseTo(5);
   expect(clip.querySelector("track")?.src).toContain("acme-vertical");

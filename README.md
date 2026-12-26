@@ -8,24 +8,28 @@ Check for stale lessons and translation gaps before sharing. Links follow each p
 The open-source server renders the video. The script comes from the model you already use
 in Claude Code, GitHub Copilot, Cursor or Codex.
 
+[![The film library, Studio editor and interactive tour in product-film-ai](docs/film/preview.gif)](docs/film/product-film-ai.mp4?raw=true)
+
+**[Watch the 54-second walkthrough with sound](docs/film/product-film-ai.mp4?raw=true)** ·
+[Captions](docs/film/captions.vtt) · [Chapters](docs/film/chapters.vtt) ·
+[How we recorded it](docs/film/README.md)
+
+See how to brief an agent, edit a line in Studio and preview a vertical clip. To try the
+same controls yourself, [download the product tour and guide](docs/film/product-film-ai-guide.zip?raw=true),
+unzip the archive and open `tour.html`.
+
 ```text
 You:    /mcp__product-film-ai__record_film  the invoice reminders we just shipped
-Agent:  film_check → demo instance on :5200 → film_start → 6 × film_beat → film_review → film_upload
-        The film is ready (48s). Share link: https://films.example.com/f/k3v9q2xd
+Agent:  film_check → demo instance on :5200 → film_start → film_beat → film_review → film_upload
+        Your film is ready at https://films.example.com/f/k3v9q2xd
 ```
-
-[![product-film-ai, a 48-second product film made with product-film-ai](docs/film/preview.gif)](docs/film/product-film-ai.mp4)
-
-*product-film-ai's own product film (48s, [MP4 with sound](docs/film/product-film-ai.mp4),
-[captions](docs/film/captions.vtt)). A coding agent recorded it with product-film-ai's tools and
-the server voiced and rendered it. [How it was made](docs/film/README.md).*
 
 **Watch one recording in two formats.** The Acme Invoices [1080p launch film](docs/film/acme-launch.mp4?raw=true)
 opens with the result. Its [vertical clip](docs/film/acme-vertical.mp4?raw=true) pairs the workflow
 with close-ups and captions for phones. [Direct a film in Studio](docs/creative-direction.md).
 
-**Try a tour offline.** [Download the Acme Invoices example](docs/film/acme-guide.zip?raw=true)
-(298 KB), unzip it and open `tour.html`. Select the highlighted controls to send a sample invoice.
+**Try a tour offline.** [Download the Acme Invoices example](docs/film/acme-guide.zip?raw=true),
+unzip it and open `tour.html`. Select the highlighted controls to send a sample invoice.
 Open `index.html` for the printable guide. Both work without an account or a running server.
 
 - [How it works](#how-it-works)
@@ -54,10 +58,10 @@ Open `index.html` for the printable guide. Both work without an account or a run
    text on screen for secrets, blocks outbound writes from the app, swaps your identity for a
    persona, and writes a local review page. Only a clean take gets the confirmation code that
    uploads it. Your source code never leaves the machine.
-4. **The server finishes it.** It voices the lines, draws the cursor and camera, adds captions,
-   title and end cards, music and your brand, and renders in parallel on Temporal workers. Your
-   team edits the film in the studio, comments on moments (the agent answers with a new take),
-   shares it, embeds it in the docs and plans the launch posts.
+4. **The server finishes it.** It renders the narration, camera moves, cursor and brand styling,
+   then generates captions, chapters and a social clip. Local mode renders on your machine.
+   Team deployments can distribute the work across Temporal workers. Review the draft in Studio,
+   leave comments at specific moments and publish a link or embed the result in your docs.
 
 ## Quick start
 
@@ -112,7 +116,8 @@ this terminal open.
 
 Choose **Open your films** on the home page or go straight to the [film library](http://localhost:8010/films).
 Local navigation uses the computer name. Set a nickname for this browser under **Settings → Display name**.
-Use **Brand & look** for the product name, colours and film defaults.
+Use **Brand & look** for the product name, colours and film defaults. Select a colour swatch to
+open the spectrum, enter a hex value or sample the screen in browsers with an eyedropper.
 
 - Another port: `PFA_PORT=8099 scripts/local.sh`, then `export PFA_API_URL=http://localhost:8099`
   wherever you run `pfa`.
@@ -427,7 +432,8 @@ command is listed in [docs/terminal.md](docs/terminal.md).
 - [Direct](docs/creative-direction.md) the opening, payoff, pace, caption style and shot highlights.
   Check the storyboard for long holds and dense captions before rendering. Preview the actual
   social clip, then compare playback counts across releases in Stats.
-- Rewrite a line, caption, callout or chapter, cut steps and adjust the voice, music or frame.
+- Rewrite a line, caption or chapter, cut steps and adjust the voice, music or frame. Enable
+  **Show callouts, chapter names and shortcut keys** in **Direct** to edit callouts in **Script**.
   Undo and redo in Studio. Unrendered script and style edits survive reloads in the same tab.
 - **Render draft** keeps the live film in place. Review the new cut in **Versions**, compare changes,
   jump to the exact version a teammate commented on, then **Publish**. Publish a previous cut to roll back.

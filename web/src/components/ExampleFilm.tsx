@@ -6,6 +6,7 @@ import demo from "../../../docs/film/product-film-ai.mp4?url";
 import poster from "../assets/studio.jpg?url";
 import "./example.css";
 import captions from "../../../docs/film/captions.vtt?url";
+import chapters from "../../../docs/film/chapters.vtt?url";
 import landscape from "../../../docs/film/acme-launch.mp4?url";
 import landscapeText from "../../../docs/film/acme-launch.vtt?url";
 import vertical from "../../../docs/film/acme-vertical.mp4?url";
@@ -57,12 +58,13 @@ export default function ExampleFilm() {
         <Video ref={main} cover={!started} playsInline preload="none" poster={poster} src={demo} aria-label="Example product film"
           onPlay={() => setStarted(true)} onEnded={() => setStarted(false)}>
           <track kind="captions" srcLang="en" label="English" src={captions} />
+          <track kind="chapters" srcLang="en" label="Chapters" src={chapters} />
         </Video>
         {!started && <Button variant="plain" className="demo-play" onClick={() => {
           setStarted(true);
           void main.current?.play().catch(() => { /* The play button remains available. */ });
         }}>
-          <span><Play size={18} fill="currentColor" /> Watch film · 0:48</span>
+          <span><Play size={18} fill="currentColor" /> Watch film</span>
         </Button>}
       </div>
       <figcaption>

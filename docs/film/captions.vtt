@@ -1,57 +1,69 @@
 WEBVTT
 
 1
-00:00:03.350 --> 00:00:05.657
-Every feature you ship deserves a launch film.
+00:00:03.350 --> 00:00:05.258
+You just changed how invoicing works.
 
 2
-00:00:05.657 --> 00:00:07.663
-Your coding agent can record it for you.
+00:00:05.258 --> 00:00:07.166
+How do you show customers what’s new?
 
 3
-00:00:08.513 --> 00:00:10.631
-Ask Claude Code, Copilot or Cursor.
+00:00:08.016 --> 00:00:10.433
+Open your film library and start a new recording.
 
 4
-00:00:10.631 --> 00:00:14.021
-It drives a demo copy of your app and writes every line.
+00:00:12.316 --> 00:00:14.472
+Tell your coding agent what to demonstrate.
 
 5
-00:00:14.871 --> 00:00:18.264
-The safety check runs first, and nothing uploads until a review
+00:00:14.472 --> 00:00:16.577
+It records a local demo for you to review.
 
 6
-00:00:18.264 --> 00:00:20.419
-scans every line and screen for secrets.
+00:00:17.427 --> 00:00:20.553
+After review, open the finished draft in Studio and pick a
 
 7
-00:00:21.269 --> 00:00:24.556
-The film lands in your workspace, voiced, captioned and styled
+00:00:20.553 --> 00:00:21.792
+moment on the timeline.
 
 8
-00:00:24.556 --> 00:00:25.298
-in your brand.
+00:00:22.642 --> 00:00:24.995
+Rewrite one line without recording the steps again.
 
 9
-00:00:26.148 --> 00:00:29.932
-In the studio, your team rewrites any line, changes the voice or
+00:00:26.809 --> 00:00:29.949
+Choose a style for your audience. Launch opens with the result.
 
 10
-00:00:29.932 --> 00:00:31.646
-music, and renders a new cut.
+00:00:30.799 --> 00:00:33.594
+Preview a vertical cut that brings the important controls
 
 11
-00:00:32.496 --> 00:00:35.395
-Pin a comment to any moment and send it to your agent.
+00:00:33.594 --> 00:00:34.673
+into focus on a phone.
 
 12
-00:00:35.395 --> 00:00:37.220
-It records a new take and replies.
+00:00:36.799 --> 00:00:38.855
+Viewers can jump straight to the step they need
 
 13
-00:00:38.070 --> 00:00:41.302
-Share the link, embed it in your docs, and plan the launch
+00:00:38.855 --> 00:00:39.730
+from the transcript.
 
 14
-00:00:41.302 --> 00:00:43.699
-posts. All open source, on your own server.
+00:00:40.580 --> 00:00:43.460
+In the interactive tour, they can practise sending an invoice
+
+15
+00:00:43.460 --> 00:00:44.735
+without touching live data.
+
+16
+00:00:45.585 --> 00:00:47.512
+They also get a step-by-step guide.
+
+17
+00:00:47.512 --> 00:00:49.605
+One recording keeps all three in sync.
