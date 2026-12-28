@@ -99,8 +99,7 @@
   .page-head p { font-size: 15px }
   .page-actions { gap: 8px; margin-top: 19px; flex-wrap: wrap }
   .page-actions .search { flex: 1; min-width: min(52%,240px) }
-  .page-actions .search input { height: 46px; text-overflow: ellipsis; padding-left: 37px }
-  .page-actions .search svg { left: 12px; width: 17px }
+  .page-actions .search input { height: 46px }
   .page-actions .btn.big { padding: 11px 14px; gap: 6px; min-height: 46px }
 }
 @media(max-width: 375px) {

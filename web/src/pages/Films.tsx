@@ -1,10 +1,10 @@
 import { ButtonGroup, Card, Notice, Progress } from "../ui/Surfaces";
-import { Button, Disclosure, Input, Select } from "../ui/controls";
+import { Button, Disclosure, SearchInput, Select } from "../ui/controls";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowDownWideNarrow, ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Eye,
-  Film, LayoutGrid, Link2, List, MessageSquare, Monitor, Plus, Search, Trash2, type LucideIcon,
+  Film, LayoutGrid, Link2, List, MessageSquare, Monitor, Plus, Trash2, type LucideIcon,
 } from "lucide-react";
 import { api, ago, fmtTime, type FilmSummary, type RecordRequest } from "../api";
 import RecordDialog from "../components/RecordDialog";
@@ -154,9 +154,7 @@ export default function Films() {
   return (
     <div className="library">
       <PageHeader title="Film library">
-        <label className="search"><Search size={19} />
-          <Input type="search" placeholder="Search films" aria-label="Search films" value={search} onChange={e => setSearch(e.target.value)} />
-        </label>
+        <SearchInput label="Search films" value={search} onChange={e => setSearch(e.target.value)} />
         {canEdit && <Button variant="primary" size="big" onClick={() => setRecording(true)}><Plus size={18} /> Record a film</Button>}
       </PageHeader>
       {active.length > 0 && (

@@ -63,10 +63,7 @@
         <div class="overview">
           <div class="heading"><h2>Lessons</h2><span id="count" role="status"></span></div>
           <progress id="progress" aria-label="Completed lessons" max="{{ playlist|length }}" value="0"></progress>
-          <label>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-            <input type="search" id="find" placeholder="Find a lesson or step" aria-label="Search lessons and steps" maxlength="120">
-          </label>
+          {% include "films/_search.html" with id="find" placeholder="Find a lesson or step" label="Search lessons and steps" maxlength=120 only %}
         </div>
         <div id="results" role="status" hidden></div>
         <nav id="contents" aria-label="Lessons"></nav>

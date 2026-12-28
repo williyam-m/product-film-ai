@@ -31,7 +31,6 @@
 .task-notes .stack { margin-top:16px }
 .task-notes p { margin:0; white-space:pre-line }
 .task-notes .field textarea { min-height:70px }
-.path-picker .search { width:100%; display:block }
 .path-picker h2 { margin-bottom:6px }
 .path-picker p { margin-bottom:17px }
 .pick-lesson,.path-lesson { display:grid; gap:12px; text-align:start; align-items:center; padding:12px 0; border:0; border-bottom:1px solid var(--line); background:white; grid-template-columns:74px minmax(0,1fr) 20px; width:100%; overflow-wrap:anywhere }

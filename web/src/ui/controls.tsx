@@ -1,5 +1,5 @@
 import { useId, useState, type ComponentProps, type CSSProperties } from "react";
-import { ChevronDown, Upload } from "lucide-react";
+import { ChevronDown, Search, Upload } from "lucide-react";
 import { Notice } from "./Surfaces";
 import { bindSelect } from "../../../agent/pfa/assets/ui/select.js";
 
@@ -20,6 +20,13 @@ export function Select({ className = "", ...props }: Omit<ComponentProps<"select
 
 export function Input({ className = "", ...props }: ComponentProps<"input">) {
   return <input className={`input ${className}`.trim()} {...props} />;
+}
+
+export function SearchInput({ label, ...props }: ComponentProps<"input"> & { label: string }) {
+  return <label className="search">
+    <Search size={17} aria-hidden />
+    <Input type="search" aria-label={label} placeholder={label} {...props} />
+  </label>;
 }
 
 export function TextArea({ className = "", ...props }: ComponentProps<"textarea">) {

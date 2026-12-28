@@ -24,6 +24,7 @@ button,select,input:not([type=checkbox]),.watch,.try,.action {
   transition:background .2s, border-color .2s, box-shadow .2s;
 }
 button,select,.watch,.try,.action { cursor:pointer; text-decoration:none }
+input[type=search] { font-weight:400; background:var(--paper) }
 button:disabled { opacity:.5; cursor:default }
 button:enabled:hover,select:hover { border-color:#29292c80 }
 :focus-visible { outline:3px solid #465bba; outline-offset:3px }

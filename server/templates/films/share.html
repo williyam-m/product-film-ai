@@ -41,18 +41,16 @@
     .cover-play span:before { content:''; border-block:5px solid transparent; border-left:8px solid currentColor }
     .cover-play:focus-visible { outline:3px solid var(--brand); outline-offset:3px }
     .bar,.meta,.chapters { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:16px 0 0 }
-    input[type=search] { font-weight:400 }
     .action { background:var(--ink); color:white; text-decoration:none; padding:11px 18px; overflow-wrap:anywhere; margin-left:auto }
     .try { color:white; background:var(--ink) }
     .try:hover,.action:hover { background:#101012 }
     .meta { margin-top:24px; border-top:1px solid var(--line); padding-top:20px; gap:18px }
     .meta,label,footer,#position,time { color:var(--muted); font-size:14px }
-    label { margin-left:auto; cursor:pointer }
+    .bar label { margin-left:auto; cursor:pointer }
     input[type=checkbox] { accent-color:var(--ink); width:16px; height:16px; vertical-align:-3px }
     #position { min-width:50px; text-align:center }
     aside { display:flex; flex-direction:column; padding:18px; min-width:0 }
     h2 { font-size:17px; margin:0 0 12px }
-    #search { width:100%; background:var(--paper) }
     .lines { position:relative; overflow:auto; min-height:220px; height:0; flex-grow:1; margin-top:12px }
     .line { display:grid; grid-template-columns:auto 1fr; gap:12px; text-align:left; width:100%; border-radius:12px; border-color:transparent; font-weight:400; overflow-wrap:anywhere }
     .line[hidden] { display:none }
@@ -62,7 +60,7 @@
     footer { text-align:center; padding:20px }
     @media(max-width:900px) {
       .layout { grid-template-columns:minmax(0,1fr) } .lines { height:auto; max-height:360px }
-      label { margin-left:0 } .action { margin-left:0 } main { padding-top:24px }
+      .bar label { margin-left:0 } .action { margin-left:0 } main { padding-top:24px }
     }
     @media(max-width:600px) {
       .cover-play span { font-size:clamp(10px,3vw,12px); padding:.38em .72em; bottom:2.5% }
@@ -115,7 +113,7 @@
       {% if lines %}
       <aside>
         <h2>Transcript</h2>
-        <input id="search" type="search" aria-label="Search transcript" placeholder="Find a word or chapter">
+        {% include "films/_search.html" with id="search" placeholder="Find a word or chapter" label="Search transcript" only %}
         <div class="lines">
           {% for l in lines %}
           <button class="line" data-t="{{ l.start }}"><time>{{ l.time }}</time><span lang="{{ code|default:'en' }}" dir="{% if rtl %}rtl{% else %}auto{% endif %}">{% ifchanged l.chapter %}{% if l.chapter %}<strong>{{ l.chapter }}</strong>{% endif %}{% endifchanged %}{{ l.text }}</span></button>

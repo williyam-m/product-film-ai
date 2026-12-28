@@ -1,12 +1,12 @@
 import { Card, Notice } from "../ui/Surfaces";
 import { confirmAction, showCopy } from "../ui/dialog";
-import { Button, Input, Select, TextArea } from "../ui/controls";
+import { Button, Input, SearchInput, Select, TextArea } from "../ui/controls";
 import PageHeader from "../components/PageHeader";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  Bot, Code2, Download, FileArchive, Film, Link2, ListVideo, Plus, RefreshCw, Search, Trash2, X,
+  Bot, Code2, Download, FileArchive, Film, Link2, ListVideo, Plus, RefreshCw, Trash2, X,
 } from "lucide-react";
 import { ago, api, ApiError, downloadCourse, fmtTime, type FilmSummary } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
@@ -56,10 +56,7 @@ function useBrowse<T>(endpoint: string) {
   if (endpoint === "films") { q.set("shareable", "1"); q.set("limit", "8"); }
   const { data, loading, error, reload } = useLoad<Page<T>>(brand ? endpoint + "?" + q : null);
   const label = endpoint === "films" ? "Search titles and scripts" : "Search paths";
-  const input = <label className="search"><Search size={17} />
-    <Input type="search" value={search} aria-label={label} placeholder={label} maxLength={120}
-      onChange={e => setSearch(e.target.value)} />
-  </label>;
+  const input = <SearchInput label={label} value={search} maxLength={120} onChange={e => setSearch(e.target.value)} />;
   const status = error ? <Notice tone="error" role="alert">{error} <Button size="small" onClick={reload}>Retry</Button></Notice> :
     loading ? <span className="muted" role="status">Loading…</span> : null;
   const pages = data && (page > 1 || data.total > data.limit) && <nav className="row pagination" aria-label={endpoint + " pages"}>

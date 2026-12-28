@@ -43,9 +43,6 @@
 .textarea { resize: vertical; min-height: 88px }
 .field { gap: 7px; font-weight: 500; color: var(--ink-2); font-size: 13px }
 .check { cursor: pointer; gap: 9px; min-height: 26px; font-weight: 450 }
-.search { position: relative; display: flex; align-items: center; color: var(--muted) }
-.search svg { position: absolute; left: 16px; pointer-events: none }
-.search input { padding-inline-start: 44px; border-radius: 99px }
 .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
 .tabs button, .layout-switch button { background: none; border: 0; font-size: 13px; color: var(--ink-2); padding: 10px 14px }
 .tabs button:hover, .layout-switch button:hover { background: #ffffffb3; color: var(--ink) }

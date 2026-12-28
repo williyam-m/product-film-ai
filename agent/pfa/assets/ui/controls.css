@@ -24,6 +24,13 @@ summary { list-style:none; cursor:pointer }
 summary::-webkit-details-marker { display:none }
 :where(input,textarea)::placeholder { color:#75747c; opacity:1 }
 :where(input,textarea,select,button):disabled { opacity:.52; cursor:not-allowed }
+.search { display:block; position:relative; color:var(--muted) }
+.search > svg {
+  position:absolute; inset-inline-start:14px; inset-block:0; margin-block:auto; pointer-events:none;
+}
+.search > input[type=search] {
+  display:block; width:100%; padding-inline-start:40px; border-radius:99px; text-overflow:ellipsis;
+}
 input[type=search]::-webkit-search-decoration { display:none }
 input[type=search]::-webkit-search-cancel-button {
   appearance:none; width:16px; height:16px; cursor:pointer; background:no-repeat center/contain

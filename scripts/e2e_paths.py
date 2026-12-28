@@ -12,6 +12,19 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_search_layout(page):
+    field = page.get_by_role("searchbox")
+    expect(field).to_be_visible()
+    offset, gap = field.evaluate("""input => {
+        const box = input.getBoundingClientRect();
+        const icon = input.labels[0].querySelector('svg').getBoundingClientRect();
+        const style = getComputedStyle(input);
+        const text = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+        return [icon.y + icon.height / 2 - (box.y + box.height / 2), text - icon.right];
+    }""")
+    assert abs(offset) <= 1 and gap >= 6, (page.url, offset, gap)
+
+
 def main(origin: str, first: str, second: str):
     if urlsplit(origin).hostname not in {"127.0.0.1", "localhost"} or first == second:
         raise ValueError("Use a disposable local server with two distinct Acme films.")
@@ -39,7 +52,10 @@ def main(origin: str, first: str, second: str):
                 p.evaluate("document.fonts.ready")
                 p.screenshot(path=str(Path(location) / f"{name}.jpg"), quality=90)
 
+        p.goto("/films")
+        check_search_layout(p)
         p.goto("/paths/new")
+        check_search_layout(p)
         title = p.get_by_label("Path title")
         title.fill("Get paid with Acme Invoices")
         p.get_by_label("Introduction (optional)").fill("Create an invoice, check the total and share a payment link with your customer.")
@@ -114,6 +130,7 @@ def main(origin: str, first: str, second: str):
             local.on("pageerror", lambda e: errors.append(str(e)))
             local.on("request", lambda r: errors.append(r.url) if r.url.startswith("http") else None)
             local.goto((Path(folder) / "index.html").as_uri())
+            check_search_layout(local)
             local.wait_for_function("document.querySelector('video').readyState >= 1")
             local.locator("#movie").evaluate("v => { v.currentTime = v.duration - 0.2; return v.play(); }")
             expect(local.locator("#count")).to_have_text("1 of 2 complete")
@@ -137,6 +154,7 @@ def main(origin: str, first: str, second: str):
         assert "film_save_translation" in prompt and "language=es" in prompt and path_id in prompt
         p.get_by_label("Search titles and scripts").fill("Northwind")
         expect(p.locator(".pick-lesson")).to_have_count(1)
+        check_search_layout(p)
         p.get_by_label("Search titles and scripts").fill("")
         expect(p.locator(".pick-lesson")).to_have_count(2)
         width()
@@ -145,9 +163,11 @@ def main(origin: str, first: str, second: str):
         p.evaluate("window.scrollTo(0,0)")
         shot("path-editor")
         p.set_viewport_size({"width": 360, "height": 820})
+        check_search_layout(p)
         width()
         p.goto("/paths")
         p.locator(".path-item").first.wait_for()
+        check_search_layout(p)
         width()
         print("Draft recovery, ordering, publication, copying, draft isolation and rollback passed.")
         p.set_viewport_size({"width": 1366, "height": 940})
@@ -164,6 +184,7 @@ def main(origin: str, first: str, second: str):
         expect(video).to_be_visible()
         p.get_by_label("Search lessons and steps").fill("payment link")
         expect(p.locator(".match")).to_have_count(2)
+        check_search_layout(p)
         p.locator(".match").last.click()
         expect(p.locator("#title")).to_have_text(b)
         p.wait_for_function("document.querySelector('iframe').contentDocument?.querySelector('video')?.currentTime > 3")
@@ -204,6 +225,7 @@ def main(origin: str, first: str, second: str):
         print("Timed search, deep links, progress, fallback languages, tour completion and reset passed.")
         p.goto(link + "/embed")
         expect(video).to_be_visible()
+        check_search_layout(p)
         width()
         stats = ctx.request.get(api).json()["stats"]
         assert stats["tour_end"] >= 1 and stats["complete"] == 1
@@ -225,6 +247,8 @@ def main(origin: str, first: str, second: str):
         p.get_by_role("dialog").get_by_role("button", name="Delete", exact=True).click()
         p.wait_for_url("**/paths")
         assert ctx.request.get(api).status == 404
+        p.goto("/f/" + films[0]["slug"])
+        check_search_layout(p)
         assert not errors, errors
         browser.close()
         print("Mobile layouts, embedded viewer, activity, withdrawal and deletion passed.")
