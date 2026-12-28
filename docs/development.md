@@ -153,7 +153,7 @@ SECOND=$(cat "$PFA_HOME/e2e-film")
 ```
 
 The check covers draft recovery, ordering, publication, release checks, embeds, timed search,
-language fallback, per-lesson activity and withdrawal. It also downloads a live course, checks
+language fallback, AI task notes, guide links, clipboard actions, per-lesson activity and withdrawal. It also downloads a live course, checks
 its release ID, disables networking and completes a video and practice tour from the ZIP.
 The Python 3.13 CI job installs Chromium to exercise the recorder and player tests, including
 blocked storage and progress after a replacement cut.

@@ -39,11 +39,15 @@ def identity(film, version):
     return {"name": film.brand.name, "primary": (film.brand.colors or {}).get("primary"), "monochrome": False}
 
 
-def context(film, version, code="", content=None, *, offline=False):
-    steps = languages.lines(version, content)
+def step_images(film, version, steps, *, offline=False):
     for n, step in enumerate(steps, 1):
         if str(n) in version.guide_images:
             step["image"] = f"steps/{n}.jpg" if offline else f"/f/{film.slug}/steps/{version.pk}/{n}.jpg"
+
+
+def context(film, version, code="", content=None, *, offline=False):
+    steps = languages.lines(version, content)
+    step_images(film, version, steps, offline=offline)
     appearance = identity(film, version)
     title = film.title if film.published_version_id == version.id else languages.source(version)["title"]
     return {
@@ -56,15 +60,18 @@ def context(film, version, code="", content=None, *, offline=False):
     }
 
 
-def _plain(text):
+def plain(text):
     # Escape punctuation in untrusted prose, including raw HTML and Markdown images/links.
-    return re.sub(r"([\\<>&\x60*_\[\]{}()#+.!|\-~$])", r"\\\1", " ".join(text.split()))
+    prose = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", " ".join(text.split()))
+    prose = re.sub(r"([\\<>&\x60*_\[\]{}#+!|~$])", r"\\\1", prose)
+    # Escape list markers at the start of a paragraph, leaving ordinary punctuation readable when pasted.
+    return re.sub(r"^(\d{0,9})([.)-])", r"\1\\\2", prose)
 
 
 def _markdown(guide):
-    rows = ["# " + _plain(guide["title"]), ""]
+    rows = ["# " + plain(guide["title"]), ""]
     for n, step in enumerate(guide["steps"], 1):
-        rows.extend([f"## {n}. " + (_plain(step["chapter"]) or step["time"]), "", _plain(step["text"]), ""])
+        rows.extend([f"## {n}. " + (plain(step["chapter"]) or step["time"]), "", plain(step["text"]), ""])
         if step.get("image"):
             rows.extend([f"![Step {n}]({step['image']})", ""])
     return "\n".join(rows)

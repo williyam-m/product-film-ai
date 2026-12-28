@@ -102,6 +102,23 @@ class Api:
     def delete(self, path: str, json: Any = None, **kw: Any) -> Any:
         return self.request("DELETE", path, json=json, **kw)
 
+    def path_guide(self, path_id, *, language=None, query=None, film=None, outline=False, markdown=False):
+        """A shared path needs no workspace credentials. Never follow an address supplied in lesson text."""
+        suffix = "md" if markdown else "json"
+        url = f"{self.cfg.api_url}/learn/{path_id}/guide.{suffix}"
+        params = {"lang": language, "q": query, "film": film, "outline": "1" if outline else None}
+        mime = "text/markdown" if markdown else "application/json"
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                r = client.get(url, headers={**self._headers(auth=False), "Accept": mime},
+                               params={k: v for k, v in params.items() if v})
+        except httpx.HTTPError as exc:
+            raise ApiError(0, f"Cannot reach the product-film-ai server at {self.cfg.api_url} ({exc}).", "unreachable") from None
+        self._raise(r)
+        if r.status_code != 200 or r.headers.get("content-type", "").split(";")[0] != mime:
+            raise ApiError(r.status_code, "This server did not return a learning path guide. Check the address and server version.")
+        return r.text if markdown else r.json()
+
     def download(self, url: str, dest: Path, timeout: float = 600) -> int:
         """Save a film file (a ``/media/...`` or ``/f/...`` URL from the API) to ``dest``; returns its size.
 

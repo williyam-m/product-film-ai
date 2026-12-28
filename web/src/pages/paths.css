@@ -12,7 +12,7 @@
 .paths .path-item h2 { font-size:20px; margin:12px 0 19px }
 .paths .path-item a:hover h2 { color:inherit }
 .path-share { gap:7px }
-.path-item .path-share { padding:12px; border-top:1px solid var(--line) }
+.path-item .path-share { padding:12px; border-top:1px solid var(--line); display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
 .path-item .path-share .btn { font-size:12px; padding:7px 8px; gap:4px }
 .path-item .notice { margin:0 14px 12px }
 .paths .muted,.paths small { font-size:13px; color:var(--muted) }
@@ -25,6 +25,12 @@
 .live-bar p { margin:4px 0 0; color:var(--amber) }
 .paths .notice.err { margin-bottom:16px }
 .path-layout .stack { min-width:0; gap:18px }
+.task-notes summary { display:flex; align-items:center; gap:10px }
+.task-notes summary h2 { margin:0 auto 0 0 }
+.task-notes summary svg:first-child { transform:none }
+.task-notes .stack { margin-top:16px }
+.task-notes p { margin:0; white-space:pre-line }
+.task-notes .field textarea { min-height:70px }
 .path-picker .search { width:100%; display:block }
 .path-picker h2 { margin-bottom:6px }
 .path-picker p { margin-bottom:17px }

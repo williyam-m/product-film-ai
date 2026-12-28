@@ -43,6 +43,9 @@ def main(origin: str, first: str, second: str):
         title = p.get_by_label("Path title")
         title.fill("Get paid with Acme Invoices")
         p.get_by_label("Introduction (optional)").fill("Create an invoice, check the total and share a payment link with your customer.")
+        p.get_by_text("Task notes for AI", exact=True).click()
+        p.get_by_label("Required inputs").fill("Customer and invoice amount")
+        p.get_by_label("Side effects").fill("Send invoice shares the payment link")
         click("Add " + b)
         click("Add " + a)
         click("Move " + a + " up")
@@ -55,6 +58,8 @@ def main(origin: str, first: str, second: str):
         api = f"/api/v1/paths/{path_id}"
         public = f"/learn/{path_id}"
         assert ctx.request.get(public).status == 404
+        assert ctx.request.get(public + "/guide.md").status == 404
+        assert ctx.request.get(public + "/guide.json").status == 404
         click("Publish path")
         p.get_by_role("dialog").get_by_role("button", name="Publish", exact=True).click()
         click("Copy link")
@@ -66,6 +71,31 @@ def main(origin: str, first: str, second: str):
         click("Save draft")
         p.get_by_text("Unpublished changes").wait_for()
         assert "Private edit" not in ctx.request.get(public).text()
+        click("Copy for AI")
+        dialog = p.get_by_role("dialog")
+        preview = dialog.get_by_label("Markdown preview")
+        md = ctx.request.get(public + "/guide.md").text()
+        expect(preview).to_have_value(md)
+        assert "Private edit" not in md and "Customer and invoice amount" in md
+        click("Copy guide")
+        expect(dialog.get_by_role("status")).to_have_text("Guide copied")
+        assert p.evaluate("navigator.clipboard.readText()") == md
+        dialog.get_by_label("Guide language").select_option("es")
+        click("Copy JSON link")
+        expect(dialog.get_by_role("status")).to_have_text("JSON link copied")
+        guide_url = p.evaluate("navigator.clipboard.readText()")
+        assert guide_url == link + "/guide.json?lang=es"
+        guide = ctx.request.get(guide_url).json()
+        assert guide["lessons"][0]["title"] == "Facturas paso a paso" and guide["lessons"][1]["fallback"]
+        dialog.get_by_label("Include lessons").select_option(films[1]["slug"])
+        click("Copy Markdown link")
+        expect(dialog.get_by_role("status")).to_have_text("Markdown link copied")
+        single = p.evaluate("navigator.clipboard.readText()")
+        assert single == link + "/guide.md?lang=es&film=" + films[1]["slug"]
+        expect(preview).to_have_value(ctx.request.get(single).text())
+        assert not ctx.request.get(api).json()["stats"]
+        p.keyboard.press("Escape")
+        print("Task notes, published guide, translated JSON, single lesson, clipboard and zero player activity passed.")
         click("Restore published version")
         p.get_by_role("dialog").get_by_role("button", name="Restore", exact=True).click()
         expect(title).to_have_value("Get paid with Acme Invoices")
@@ -149,6 +179,11 @@ def main(origin: str, first: str, second: str):
         click("Continue →")
         p.get_by_label("Language", exact=True).select_option("es")
         expect(p.locator("#title")).to_have_text("Facturas paso a paso")
+        click("Copy for AI")
+        expect(preview).to_have_value(ctx.request.get(public + "/guide.md?lang=es").text())
+        expect(dialog.get_by_label("Guide language")).to_have_value("es")
+        width()
+        dialog.get_by_role("button", name="Close", exact=True).click()
         expect(p.locator("#contents")).to_contain_text("Original")
         assert "?lang=es" in p.locator("#guide").get_attribute("href")
         click("Try tour")
@@ -185,6 +220,7 @@ def main(origin: str, first: str, second: str):
         p.get_by_role("dialog").get_by_role("button", name="Withdraw", exact=True).click()
         expect(p.get_by_text("Publish path", exact=True)).to_be_visible()
         assert ctx.request.get(link + "/embed").status == ctx.request.get(link).status == 404
+        assert ctx.request.get(guide_url).status == ctx.request.get(single).status == 404
         click("Delete path")
         p.get_by_role("dialog").get_by_role("button", name="Delete", exact=True).click()
         p.wait_for_url("**/paths")

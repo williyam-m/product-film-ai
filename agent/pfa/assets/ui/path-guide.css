@@ -1,0 +1,18 @@
+dialog.path-guide { width:min(94vw,600px); padding:clamp(16px,4vw,26px); overscroll-behavior:contain }
+.path-guide .close-guide { float:right; border:0; background:transparent; color:var(--muted); padding:0; height:30px; width:30px; font:24px/1 var(--sans) }
+.path-guide p { color:var(--muted); margin:0; line-height:1.5 }
+.path-guide .guide-options,.path-guide .guide-buttons,.path-guide .guide-message { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.path-guide .guide-options { margin:18px 0 14px }
+.path-guide label { flex:1 1 130px; min-width:0; font-size:13px; font-weight:600 }
+.path-guide label:first-child { flex-grow:2; flex-basis:210px }
+.path-guide select.select { display:block; margin-top:5px; width:100%; border:1px solid var(--control-edge); border-radius:12px; padding-left:12px; font:500 14px var(--sans) }
+.path-guide textarea { width:100%; display:block; padding:14px; background:#faf9f8; color:#363538; resize:vertical; border:1px solid var(--line); border-radius:12px; font:13px/1.6 ui-monospace,monospace; height:clamp(120px,31dvh,330px) }
+.path-guide .guide-message { margin:10px 0 18px; font-size:13px; color:var(--muted) }
+.path-guide .guide-message button { border:0; padding:0; text-decoration:underline; color:var(--ink); background:transparent }
+.path-guide .guide-buttons button { padding:10px 13px; background:white; border:1px solid var(--control-edge); font:600 13px/1.4 var(--sans); border-radius:99px }
+.path-guide .guide-buttons button:last-child { margin-left:auto; background:var(--ink); border-color:var(--ink); color:white }
+.path-guide .guide-buttons button:hover { border-color:var(--ink); box-shadow:var(--control-ring) }
+@media(max-width:550px) {
+  .path-guide .guide-buttons button { flex:auto }
+  .path-guide .guide-buttons button:last-child { flex-basis:100% }
+}

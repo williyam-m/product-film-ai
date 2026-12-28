@@ -6,24 +6,36 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  Code2, Download, FileArchive, Film, Link2, ListVideo, Plus, RefreshCw, Search, Trash2, X,
+  Bot, Code2, Download, FileArchive, Film, Link2, ListVideo, Plus, RefreshCw, Search, Trash2, X,
 } from "lucide-react";
 import { ago, api, ApiError, downloadCourse, fmtTime, type FilmSummary } from "../api";
 import { copy, useLoad, useSession } from "../hooks";
+import { showPathGuide } from "../../../agent/pfa/assets/ui/path-guide.js";
+import { bindSelect } from "../../../agent/pfa/assets/ui/select.js";
+import "../../../agent/pfa/assets/ui/path-guide.css";
 import "./paths.css";
 
 type Page<T> = { items: T[]; page: number; limit: number; total: number };
-type Lesson = Pick<FilmSummary, "id" | "title" | "duration" | "poster_url" | "visibility" | "stale"> & { unavailable?: false }
+type Lesson = Pick<FilmSummary, "id" | "cut" | "title" | "duration" | "poster_url" | "visibility" | "stale"> & { unavailable?: false }
   | { id: string; unavailable: true };
-type Draft = { title: string; description: string; films: Lesson[] };
+const taskFields = [
+  ["prerequisites", "Prerequisites", "Sign in with billing access."],
+  ["inputs", "Required inputs", "Customer, due date, item, quantity and price."],
+  ["decisions", "Decision points", "Choose Save draft when the invoice needs review."],
+  ["side_effects", "Side effects", "Send invoice emails the customer a payment link."],
+  ["success", "How to verify success", "Check the invoice number, total and status in the list."],
+] as const;
+type Task = Partial<Record<typeof taskFields[number][0], string>>;
+type Draft = { title: string; description: string; films: Lesson[]; task: Task };
 type PathInfo = Draft & {
   id: string; brand: number; revision: number; updated_at: string; changed: boolean; hidden: number;
+  task_needs_review: boolean;
   activity?: { id: string; title: string; version: number; stats: Record<string, number> }[];
   published: { title: string; description: string; films: string[] } | null;
   url: string | null; embed_html: string | null; stats?: Record<string, number>;
 };
 const MAX_FILMS = 24;
-const empty: Draft = { title: "", description: "", films: [] };
+const empty: Draft = { title: "", description: "", films: [], task: {} };
 
 function summary(films: Lesson[]) {
   const seconds = films.reduce((n, f) => n + (f.unavailable ? 0 : f.duration), 0);
@@ -69,10 +81,13 @@ function Share({ path }: { path: PathInfo }) {
     <a className="btn small" href={path.url} target="_blank" rel="noopener noreferrer">Open path <ArrowUpRight size={14} /></a>
     <Button size="small" onClick={() => write(path.url!, "Path link copied")}><Link2 size={14} /> Copy link</Button>
     <Button size="small" onClick={() => write(path.embed_html!, "Embed code copied")}><Code2 size={14} /> Copy embed</Button>
+    <Button size="small" disabled={path.hidden === path.published?.films.length} aria-haspopup="dialog"
+      onClick={() => showPathGuide(path.id, bindSelect)}><Bot size={16} /> Copy for AI</Button>
   </div>;
 }
 
 function Status({ path }: { path: PathInfo }) {
+  if (path.task_needs_review) return <span className="pill stale">Review task notes</span>;
   return <span className={"pill " + (!path.published ? "" : path.changed ? "stale" : "ready")}>
     {!path.published ? "Draft" : path.changed ? "Unpublished changes" : "Live"}
   </span>;
@@ -285,7 +300,9 @@ function recover(key: string, fallback: Draft): Draft {
   try {
     const data = JSON.parse(sessionStorage.getItem(key) || "null");
     if (typeof data?.title === "string" && typeof data.description === "string" && Array.isArray(data.films) &&
-        data.films.every((f: Lesson) => typeof f?.id === "string")) return data;
+        data.films.every((f: Lesson) => typeof f?.id === "string") &&
+        (!("task" in data) || (data.task && typeof data.task === "object" && !Array.isArray(data.task) &&
+          Object.values(data.task).every(v => typeof v === "string")))) return { ...fallback, ...data };
   } catch { /* Storage can be disabled. */ }
   return fallback;
 }
@@ -296,13 +313,14 @@ function Editor({ path, edit, reload, saved }: {
   const { brand, me, toast } = useSession();
   const navigate = useNavigate();
   const key = ["pfa.path.edit", me?.id, brand?.id, path?.id ?? "new", path?.revision ?? 0].join(".");
-  const original: Draft = path ? { title: path.title, description: path.description, films: path.films } : empty;
+  const original: Draft = path ? { title: path.title, description: path.description, films: path.films, task: path.task ?? {} } : empty;
   const [draft, setDraft] = useState(() => edit ? recover(key, original) : original);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [canRecover, setCanRecover] = useState(true);
-  const { films, title, description } = draft;
+  const { films, title, description, task } = draft;
+  const noteCount = Object.values(task).filter(value => value.trim()).length;
   const dirty = JSON.stringify(original) !== JSON.stringify(draft);
   const unavailable = films.some(f => f.unavailable);
   const valid = title.trim() && films.length && !unavailable;
@@ -324,7 +342,8 @@ function Editor({ path, edit, reload, saved }: {
   async function submit(action: "save" | "publish" | "withdraw" | "revert" | "delete") {
     if (busy) return;
     const warnings = {
-      publish: "Anyone with the link can view all " + films.length + " lessons, including unlisted films. Publish this path?",
+      publish: "Anyone with the link can view all " + films.length + " lessons, including unlisted films. " +
+        (noteCount ? "Confirm that the task notes are accurate for these lessons and safe to share. " : "") + "Publish this path?",
       withdraw: "Disable the path link and embeds? Individual film links will stay active.",
       revert: "Replace the draft with the published order and text?",
       delete: "Permanently delete this path and disable its link? The films will stay in your library.",
@@ -336,7 +355,9 @@ function Editor({ path, edit, reload, saved }: {
     setError("");
     try {
       const endpoint = path ? "paths/" + path.id : "paths";
-      const body = { brand: brand?.id, revision: path?.revision, action, title, description, films: films.map(f => f.id) };
+      const body = { brand: brand?.id, revision: path?.revision, action, title, description, films: films.map(f => f.id),
+        task: noteCount || Object.keys(original.task).length ? task : undefined,
+        reviewed_cuts: action === "publish" && noteCount ? films.map(f => f.unavailable ? null : f.cut) : undefined };
       const next = await api<PathInfo>(endpoint, { method: action === "delete" ? "DELETE" : "POST", body });
       clear();
       toast({ save: "Draft saved", publish: "Path published", withdraw: "Path withdrawn", revert: "Published draft restored", delete: "Path deleted" }[action]);
@@ -356,14 +377,14 @@ function Editor({ path, edit, reload, saved }: {
       {edit && <div className="row wrap">
         {dirty && <Button variant="ghost" disabled={busy} onClick={() => setDraft(original)}>Discard edits</Button>}
         <Button variant={path ? undefined : "primary"} disabled={!valid || busy || !dirty} onClick={() => submit("save")}>Save draft</Button>
-        {path && <Button variant="primary" disabled={!valid || busy || (!dirty && !path.changed)}
+        {path && <Button variant="primary" disabled={!valid || busy || (!dirty && !path.changed && !path.task_needs_review)}
           onClick={() => submit("publish")}>{path.url ? "Publish changes" : "Publish path"}</Button>}
       </div>}
     </div>
     {dirty && !canRecover && <Notice role="alert">This tab cannot back up changes. Save your draft before leaving.</Notice>}
     {error && <Notice role="alert" tone="error">{error} {conflict && <div className="row wrap">
       <Button size="small" onClick={async () => {
-        const text = JSON.stringify({ title, description, films: films.map(f => f.id) }, null, 2);
+        const text = JSON.stringify({ title, description, task, films: films.map(f => f.id) }, null, 2);
         if (await copy(text)) toast("Edits copied"); else void showCopy("Copy edits", text);
       }}>Copy my edits</Button>
       <Button size="small" onClick={() => { clear(); reload(); }}>Reload saved path</Button>
@@ -381,6 +402,20 @@ function Editor({ path, edit, reload, saved }: {
           <label className="field">Introduction (optional)<TextArea maxLength={600} dir="auto"
             placeholder="What will someone be able to do after these lessons?" value={description} onChange={e => change({ description: e.target.value })} /></label>
         </Card> : <p dir="auto">{description}</p>}
+        {(edit || noteCount > 0) && <Card as="section" className="task-notes">
+          <details open={path?.task_needs_review || !!Object.keys(original.task).length || undefined}>
+            <summary><Bot size={20} /><h2>Task notes for AI</h2><span className="muted">{noteCount ? noteCount + " of " + taskFields.length : "Optional"}</span>
+              <ChevronDown size={17} /></summary>
+            <div className="stack">
+              <p className="muted">Explain details a viewer can see on screen. These notes appear in the published AI guide in the language you write here. Leave out private data.</p>
+              {path?.task_needs_review && <Notice>The lessons changed. Live task notes are hidden until you review and publish again.</Notice>}
+              {taskFields.map(([key, label, example]) => edit ?
+                <label className="field" key={key}>{label}<TextArea rows={2} maxLength={600} dir="auto" value={task[key] ?? ""}
+                  placeholder={example} onChange={e => change({ task: { ...task, [key]: e.target.value } })} /></label> :
+                task[key] && <div key={key}><strong>{label}</strong><p dir="auto">{task[key]}</p></div>)}
+            </div>
+          </details>
+        </Card>}
         <Card as="section" className="sequence">
           <div className="row between"><h2>Lesson order</h2><span className="muted" role="status">{summary(films)}</span></div>
           {!films.length && <div className="empty"><ListVideo size={30} /><p>Add a film to start the path.</p></div>}
@@ -423,6 +458,7 @@ function Editor({ path, edit, reload, saved }: {
 
 export default function Paths() {
   const { pathId } = useParams();
+  const [refresh, setRefresh] = useState(0);
   const { me, brand } = useSession();
   const edit = me?.role === "owner" || me?.role === "editor";
   const { data, error, reload, setData } = useLoad<PathInfo>(pathId && pathId !== "new" ? "paths/" + encodeURIComponent(pathId) : null);
@@ -432,5 +468,7 @@ export default function Paths() {
     if (data?.id !== pathId) return <p role="status">Loading path…</p>;
   }
   const path = pathId === "new" ? null : data;
-  return <Editor key={[brand?.id, pathId, path?.revision, edit].join(".")} path={path} edit={edit} reload={reload} saved={setData} />;
+  // A lesson may change without changing the path revision. Discard the rejected cut IDs on explicit reload.
+  return <Editor key={[brand?.id, pathId, path?.revision, edit, refresh].join(".")} path={path} edit={edit}
+    reload={async () => { await reload(); setRefresh(n => n + 1); }} saved={setData} />;
 }

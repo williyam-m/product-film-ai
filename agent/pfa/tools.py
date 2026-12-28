@@ -227,12 +227,26 @@ class Toolbox:
                                for row in result["items"]]
         return json.dumps(result, ensure_ascii=False), None
 
-    async def film_save_path(self, title, film_ids, description="", path_id=None, revision=None, brand_id=None, repo_dir=None) -> Result:
+    async def film_read_path(self, path_id, query=None, film=None, language=None, outline=False) -> Result:
+        guide = await asyncio.to_thread(self._call, self.api.path_guide, path_id, query=query, film=film,
+                                        language=language, outline=outline)
+        text = json.dumps(guide, ensure_ascii=False)
+        if not film and not outline and len(text) > 48000:
+            for lesson in guide["lessons"]:
+                lesson.pop("steps", None)
+            guide.update(outline=True, hint="Long result. Use film with a lesson slug to read its steps.")
+            text = json.dumps(guide, ensure_ascii=False)
+        return text, None
+
+    async def film_save_path(self, title, film_ids, description="", path_id=None, revision=None, brand_id=None, repo_dir=None,
+                             task=None) -> Result:
         if bool(path_id) != (revision is not None):
             raise ToolFailure("For an update pass pathId and revision together from film_paths. Omit both to create a draft.")
         params = self._brand_params(brand_id, repo_dir)
         body = {"action": "save", "title": title, "description": description, "films": film_ids,
                 "brand": params.get("brandId"), "repoRemote": params.get("repoRemote"), "revision": revision}
+        if task is not None:
+            body["task"] = task
         saved = await asyncio.to_thread(self._call, self.api.post, f"paths/{path_id}" if path_id else "paths", body)
         return (f"Saved path draft {saved['id']}, revision {saved['revision']}. Review and publish in Learning paths. "
                 "Live links and film permissions are unchanged."), None

@@ -101,6 +101,9 @@ def test_release_identity_survives_draft_edits_and_tracks_live_translations(owne
     path.save()
     LanguageTrack.objects.update(draft={"title": "new draft"})
     assert es["release"] == c.get(check, {"lang": "es"}).json()["release"]
+    path.published.update(task={"inputs": "Customer"}, task_cuts=[film.published_version_id for film in films[::-1]])
+    path.save()
+    assert es["release"] == c.get(check, {"lang": "es"}).json()["release"]
     LanguageTrack.objects.update(published=None)
     assert c.get(export, {"release": es["release"], "lang": "es"}).status_code == 409
     assert c.get(check).json()["release"] == original["release"]

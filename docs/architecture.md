@@ -37,7 +37,7 @@ flowchart LR
 
 | Module | What it does |
 |---|---|
-| `mcp_server.py` | The MCP server (`pfa serve`): 38 tools and 6 prompts, with argument schemas and read/write annotations. |
+| `mcp_server.py` | The MCP server (`pfa serve`): 39 tools and 6 prompts, with argument schemas and read/write annotations. |
 | `tools.py` | Every tool as a plain async method. The MCP server, the shell route and `pfa run` all go through the MCP server's own `call_tool`, so arguments are validated the same way everywhere. |
 | `session.py` | One take from `film_start` to `film_finish`: recorder, beats, persona swaps, review, upload, clean-up. |
 | `recorder/web.py` | Headless Chromium over CDP: screencast footage at device scale, steps with where they acted, the outbound guard. |
@@ -107,6 +107,12 @@ Studio obtains a publication report from `films/impact.py` and sends its digest 
 publish endpoint. The server checks the digest again under the film lock. The check covers
 all affected paths, including those beyond the preview, and the released translations.
 Other resources can still change independently after the check.
+
+`films/path_guides.py` uses the viewer's playlist to produce the shared Markdown and
+JSON guides. The path stores optional task notes in its draft and published snapshots.
+Only the published snapshot records the approved cut IDs. If those no longer match,
+the guide hides the notes until the reviewed cuts return or the path is republished.
+The public reader never enters the player or writes analytics.
 
 `films/paths.py` builds a release report using the live snapshot, eligible films and
 selected published translations. `films/courses.py` uses the same report before and after

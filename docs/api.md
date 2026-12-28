@@ -311,7 +311,7 @@ tokens and GitHub Action keys cannot access these endpoints.
 | --- | --- |
 | `GET /films?shareable=1&brand=1&page=1` | Eligible public or unlisted films with a ready published version. Combine with `search` and `limit`. |
 | `GET /paths?brand=1&page=1&search=setup` | Returns `items`, `total`, `page` and `limit`. Searches draft titles. Each page holds up to 12 paths. |
-| `POST /paths` | Create a workspace draft with `brand`, `title` (1–120 characters), optional `description` (up to 600), and `films` (1–24 distinct film IDs in order). Returns 201 and revision 1. |
+| `POST /paths` | Create a workspace draft with `brand`, `title` (1–120 characters), optional `description` (up to 600), optional `task` notes and `films` (1–24 distinct film IDs in order). Returns 201 and revision 1. |
 | `GET /paths/{id}` | Returns draft title, description, ordered film summaries, `revision`, live snapshot in `published` or null, `changed`, hidden live lesson count in `hidden`, `url`, `embed_html`, lifetime path event counts in `stats` and current lesson counts in `activity` (ordered `id, title, version, stats`). |
 | `POST /paths/{id}` | Pass `revision` and `action`. Send complete content for `save` or `publish`. Use `revert` to copy the live snapshot to the draft or `withdraw` to disable the shared link while keeping the draft. |
 | `GET /paths/{id}/check?lang=es` | Live readiness report. Add `draft=1` to check the saved draft. Omit `lang` to skip translation checks. Returns `ready`, revision and ordered `lessons` with issues. |
@@ -319,6 +319,13 @@ tokens and GitHub Action keys cannot access these endpoints.
 | `DELETE /paths/{id}` | JSON body with `revision`. Removes the path and detaches its events. Individual films and their stats remain. |
 
 Writes increment the revision. A conflicting write returns 409 with `path_changed`.
+The optional `task` object accepts strings up to 600 characters each in `prerequisites`,
+`inputs`, `decisions`, `side_effects` and `success`. Supplying the object replaces all
+notes. Omit it to preserve the draft or send `{}` to clear it. To publish a path with
+notes, include `reviewed_cuts` with the integer `cut` values from the selected film
+summaries in order. A missing or mismatched list returns 409 with `cuts_changed`.
+Check `task_needs_review` on the path after replacing a film.
+
 Supplying an ineligible film returns 400 with `film_unavailable`. Readiness issues include
 `unavailable`, `video_missing`, `storage_unavailable`, `stale` and `translation_missing`.
 An unpublished path fails the live check with `unpublished`. A failed readiness check
@@ -328,6 +335,33 @@ A ready live check includes a 64-character `release` ID, `video_bytes` and `expo
 The final ZIP size includes additional assets. The export can return HTTP 409
 (`release_changed`), 413 (`course_too_large`), 429 (six attempts per minute per user) or
 503 (`course_unavailable`). Request a fresh check before retrying a release conflict.
+
+### Published path guides
+
+Use `GET /learn/{id}/guide.md` for Markdown or `GET /learn/{id}/guide.json` for JSON
+at the server root. The unlisted link grants read access to published material. Both
+routes accept the following filters.
+
+| Query parameter | Result |
+| --- | --- |
+| `lang=es` | Select released Spanish text where available. Each untranslated lesson uses the original text and sets `fallback` to true. |
+| `outline=1` | Omit step details. Use the returned lesson slugs to narrow a later request. |
+| `film={slug}` | Select one visible lesson. The path introduction and any approved task notes still apply to the whole path. |
+| `q=payment+link` | Case-insensitive substring search, up to 120 characters. Returns matching chapters and steps. If only a title matches, returns the whole lesson. |
+
+JSON schema 1 includes `title`, `description`, `url`, requested `language`, available
+`languages`, `task`, `task_needs_review`, `incomplete`, `outline`, `filtered`, `content_id`
+and ordered `lessons`. Each lesson has its current `cut`, `slug`, language, `stale` flag,
+guide link and optional tour link. Step IDs are scoped to the cut. Steps include their
+original number, chapter, text, start and end in seconds, a timed URL and an optional
+`image_url`. Timestamps can move on a replacement cut. Compare `content_id` across reads
+of the same language to detect changes to the full visible guide, independent of filters.
+This identifier is separate from the offline course release.
+
+An unsupported language or overlong search returns 400. A missing, withdrawn or empty
+path or a missing lesson slug returns 404. No search matches returns an empty lesson list.
+If any lesson is unavailable, `incomplete` is true. Task notes are withheld when the
+visible cuts differ from those reviewed at publication. No request creates a view event.
 
 ## Comments and the booth
 
@@ -393,6 +427,7 @@ These live at the site root, not under `/api/v1/`, and need no account unless th
 | Path | |
 |---|---|
 | `/learn/{id}` · `/learn/{id}/embed` | Unlisted learning path and embed. Choose a lesson with `?film={slug}`. Supports `lang`, `t` and `tour=1`. Withdrawing the path or hiding all lessons returns 404. |
+| `/learn/{id}/guide.md` · `/learn/{id}/guide.json` | [Published path guides](#published-path-guides) with optional task notes and timed step links. |
 | `/example/tour.html` · `/example/index.html` · `/example/acme-guide.zip` | Bundled Acme tour, illustrated guide and portable example. |
 | `/f/{slug}` | The share page. `?t=<seconds>` or `?s=<docs section id>` starts at a moment. |
 | `/embed/{slug}` | The embeddable player (may be framed anywhere). Same `?t=` and `?s=`. Private films never play in embeds. |

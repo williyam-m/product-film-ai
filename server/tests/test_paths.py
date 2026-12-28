@@ -229,3 +229,119 @@ def test_browser_progress_is_per_cut_and_storage_is_optional(live_server, films,
         expect(page.get_by_role("status")).to_have_text("1 of 4 done")
         assert not errors
         browser.close()
+
+
+def test_guides_follow_only_the_live_playlist_without_events(owner, films, live, django_assert_max_num_queries):
+    base = f"/learn/{live}"
+    first, second = films
+    v = first.published_version
+    v.timeline["segments"][1].update(say="hidden speech", caption="Click </script> ![x](https://example.org)",
+                                      url_path="/internal", steps=[{"intent": "private intent"}])
+    v.guide_images = {"1": "not/a/public/path.jpg"}
+    v.save()
+    Film.objects.filter(pk=second.pk).update(stale=True)
+    LanguageTrack.objects.create(version=v, code="es", draft={"title": "DRAFT LANGUAGE"}, published={
+        "title": "Primero", "lines": {"b1": "Hola", "b2": "Siguiente"}, "chapters": {"b1": "Inicio"}})
+    LanguageTrack.objects.create(version=v, code="de", draft={"title": "DRAFT LANGUAGE"})
+    member = APIClient()
+    member.force_login(owner.user)
+    visitor = APIClient()
+    with django_assert_max_num_queries(4):
+        response = visitor.get(base + "/guide.json?lang=es")
+    doc = response.json()
+    assert doc["languages"] == {"es": "Español"}
+    a, b = doc["lessons"]
+    assert a["title"] == "Primero" and not a["fallback"] and a["language"] == "es"
+    assert a["guide_url"] == f"http://testserver/f/{first.slug}/guide?lang=es"
+    assert a["steps"][0] == {
+        "id": "b1", "number": 1, "text": "Hola", "chapter": "Inicio", "time": "0:03", "start": 3, "end": 6.5,
+        "url": f"http://testserver{base}?film={first.slug}&lang=es&t=3.0",
+        "image_url": f"http://testserver/f/{first.slug}/steps/{v.pk}/1.jpg",
+    }
+    assert b["language"] == "original" and b["fallback"] and b["stale"] and "?" not in b["guide_url"]
+    md = visitor.get(base + "/guide.md?lang=es")
+    assert md["Content-Type"].startswith("text/markdown") and a["steps"][0]["url"].encode() in md.content
+    assert b"translation unavailable" in md.content and b"out of date" in md.content
+    assert visitor.get(base + "/guide.json").json()["content_id"] != doc["content_id"]
+    post(owner.client(), f"{API}/{live}", revision=2, title="DRAFT TITLE", films=[second.public_id], task={"success": "DRAFT NOTE"})
+    assert visitor.get(base + "/guide.json?lang=es").json() == doc
+    assert b"![x](" not in visitor.get(base + "/guide.md").content
+    for suffix in ("guide.md", "guide.json"):
+        raw = member.get(base + "/" + suffix)
+        assert raw["Cache-Control"] == "private, no-store" and raw["X-Robots-Tag"] == "noindex"
+        assert raw["Referrer-Policy"] == "same-origin"
+        for secret in ("hidden speech", "/internal", "private intent", "not/a/public", "DRAFT", first.public_id, "stats"):
+            assert secret.encode() not in raw.content
+    assert not first.view_events.exists() and not second.view_events.exists()
+
+
+def test_guide_filters_language_updates_and_disappearing_lessons(owner, films, live):
+    a, b = films
+    c = APIClient()
+    url = f"/learn/{live}/guide.json"
+    full = c.get(url).json()
+    outline = c.get(url, {"outline": 1}).json()
+    assert outline["content_id"] == full["content_id"] and all("steps" not in f for f in outline["lessons"])
+    filtered = c.get(url, {"film": b.slug, "q": "PAYMENT link"}).json()
+    lesson, = filtered["lessons"]
+    assert lesson["number"] == 2 and lesson["steps"] == full["lessons"][1]["steps"][1:]
+    assert filtered["content_id"] == full["content_id"] and filtered["filtered"]
+    assert c.get(url + "?q=SECOND").json()["lessons"] == full["lessons"][1:]
+    Film.objects.filter(pk=b.pk).update(title="Share the payment link")
+    result = c.get(url, {"q": "payment link", "film": b.slug}).json()
+    assert [s["number"] for s in result["lessons"][0]["steps"]] == [2]
+    assert c.get(url + "?q=absent").json()["lessons"] == []
+    assert c.get(url + "?lang=x").status_code == c.get(url, {"q": "x" * 121}).status_code == 400
+    assert c.get(url + "?film=unknown").status_code == 404
+    assert c.post(url).status_code == 405
+    es = {"title": "Uno", "lines": {"b1": "Primero", "b2": "Segundo"}, "chapters": {}}
+    track = LanguageTrack.objects.create(version=a.published_version, code="es", draft=es, published=es)
+    before = c.get(url + "?lang=es").json()["content_id"]
+    track.published["lines"]["b1"] = "Nuevo"
+    track.save()
+    assert c.get(url + "?lang=es").json()["content_id"] != before
+    c.force_login(owner.user)
+    Film.objects.filter(pk=a.pk).update(visibility=Film.PRIVATE)
+    assert c.get(url, {"film": a.slug}).status_code == 404
+    assert c.get(url).json()["incomplete"]
+    for suffix in ("json", "md"):
+        response = c.get(f"/learn/{live}/guide.{suffix}?lang=es")
+        assert a.slug.encode() not in response.content and b"Nuevo" not in response.content
+    Film.objects.filter(pk=b.pk).update(deleted_at=timezone.now())
+    assert c.get(url).status_code == 404
+
+
+def test_task_notes_review_and_withdrawal(owner, films, live):
+    c, visitor = owner.client(), APIClient()
+    api, url = f"{API}/{live}", f"/learn/{live}/guide."
+    data = {"title": "Send invoices", "films": [f.public_id for f in films]}
+    for invalid in (None, [], {"actions": "bad field"}, {"success": 1}, {"inputs": "x" * 601}, {"inputs": fake("ghp_", "x" * 36)}):
+        assert post(c, api, revision=2, task=invalid, **data).status_code == 400
+    task = {"prerequisites": "Signed in", "inputs": "Customer", "decisions": "Save or send",
+            "side_effects": "Sends email", "success": "Check the draft row"}
+    draft = post(c, api, revision=2, task=task, **data).json()
+    assert draft["task"] == task and visitor.get(url + "json").json()["task"] == {}
+    assert post(c, api, revision=3, **data).json()["task"] == task
+    cuts = [f["cut"] for f in draft["films"]]
+    assert post(c, api, revision=4, action="publish", reviewed_cuts=cuts[::-1], **data).status_code == 409
+    assert post(c, api, revision=4, action="publish", **data).status_code == 409
+    published = post(c, api, revision=4, action="publish", reviewed_cuts=cuts, **data).json()
+    assert not published["changed"] and not published["task_needs_review"]
+    assert visitor.get(url + "json").json()["task"] == task
+    assert b"Check the draft row" in visitor.get(url + "md").content
+    assert post(c, api, revision=5, task={}, **data).json()["task"] == {}
+    assert post(c, api, revision=6, action="revert").json()["task"] == task
+    fresh = Version.objects.create(take=films[0].latest_take, status=Version.READY, number=2, timeline=deepcopy(TIMELINE))
+    Film.objects.filter(pk=films[0].pk).update(published_version=fresh)
+    assert c.get(api).json()["task_needs_review"]
+    doc = visitor.get(url + "json").json()
+    assert doc["task_needs_review"] and doc["task"] == {} and b"Check the draft row" not in visitor.get(url + "md").content
+    cuts[0] = fresh.pk
+    assert post(c, api, revision=7, action="publish", reviewed_cuts=cuts, **data).status_code == 200
+    assert visitor.get(url + "json").json()["task"] == task
+    Film.objects.filter(pk=films[0].pk).update(visibility=Film.PRIVATE)
+    assert visitor.get(url + "json").json()["task"] == {}
+    assert post(c, api, revision=8, action="withdraw").status_code == 200
+    for suffix in ("md", "json"):
+        gone = visitor.get(url + suffix)
+        assert gone.status_code == 404 and gone["Cache-Control"] == "private, no-store"

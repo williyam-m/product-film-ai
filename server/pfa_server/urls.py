@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 
 from accounts import views as acc
-from films import courses, editions, paths, public
+from films import courses, editions, path_guides, paths, public
 from films import views as fv
 from integrations.views import github_webhook
 
@@ -98,6 +98,8 @@ urlpatterns = [
     path("example/<path:name>", site.example),
     path("learn/<str:path_id>", paths.page),
     path("learn/<str:path_id>/embed", paths.embed),
+    path("learn/<str:path_id>/guide.md", path_guides.guide, {"markdown": True}),
+    path("learn/<str:path_id>/guide.json", path_guides.guide),
     path("f/<str:slug>", public.share_page, name="share"),
     path("f/<str:slug>/event", public.event),
     path("f/<str:slug>/guide", public.guide),

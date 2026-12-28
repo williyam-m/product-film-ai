@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import httpx
 import pytest
 
 from pfa import cli, term
@@ -445,3 +446,26 @@ def test_video_download_pins_only_the_published_dub(fake, tmp_path, monkeypatch)
     track["published_dub"] = "b" * 32
     assert run(*args, "es") == 0
     assert downloads == [("/api/v1/versions/7/languages/es/" + "b" * 32 + ".mp4?released=1", tmp_path / "s1.es.v2.mp4")]
+
+
+def test_read_path_uses_the_public_url_without_workspace_credentials(monkeypatch, capsys):
+    key = "path_" + "x" * 20
+    monkeypatch.setenv("PFA_TOKEN", "pfa_private")
+    monkeypatch.setenv("PFA_API_URL", "https://guide.test")
+
+    def reply(req):
+        assert "authorization" not in req.headers and req.method == "GET"
+        assert req.url.host == "guide.test"
+        if req.url.path == f"/learn/{key}/guide.json":
+            assert dict(req.url.params) == {"lang": "es", "q": "total & tax", "outline": "1"}
+            return httpx.Response(200, json={"lessons": [{"slug": "abc"}]})
+        assert req.url.path == f"/learn/{key}/guide.md" and req.url.params["film"] == "abc"
+        return httpx.Response(200, text="# Invoices\n", headers={"content-type": "text/markdown; charset=utf-8"})
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(reply), **kw))
+    assert run("paths", "read", key, "--lang", "es", "--search", "total & tax", "--outline", "--json") == 0
+    assert json.loads(capsys.readouterr().out)["lessons"][0]["slug"] == "abc"
+    assert run("paths", "read", key, "--film", "abc") == 0
+    assert capsys.readouterr().out == "# Invoices\n"
+    assert run("paths", "read", "../x") == 2

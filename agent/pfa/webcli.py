@@ -347,6 +347,13 @@ def cmd_paths(ctx: Ctx, a) -> int:
     else:
         if not re.fullmatch(r"path_[a-z0-9]{20}", a.path):
             raise CliError("Choose a path ID from `pfa paths`.")
+        if action == "read":
+            guide = ctx.api.path_guide(a.path, language=a.lang, query=a.search, film=a.film, outline=a.outline, markdown=not t.is_json())
+            if t.is_json():
+                t.out_json(guide)
+            else:
+                print(guide, end="")
+            return 0
         endpoint = f"paths/{a.path}"
         if action == "export":
             return _course_export(ctx, a, endpoint)
@@ -380,6 +387,8 @@ def cmd_paths(ctx: Ctx, a) -> int:
                 body.update(title=path["title"], description=path["description"], films=[f["id"] for f in path["films"]])
                 if action == "edit":
                     body.update({key: getattr(a, key) for key in ("title", "description", "films") if getattr(a, key) is not None})
+                elif path.get("task"):
+                    body["reviewed_cuts"] = [f.get("cut") for f in path["films"]]
             if action == "delete":
                 confirm(a, "Delete the path? Individual films will remain available.")
                 ctx.api.delete(endpoint, {"revision": a.revision})
@@ -389,13 +398,17 @@ def cmd_paths(ctx: Ctx, a) -> int:
                     t.success("Path deleted.")
                 return 0
             if action != "edit":
-                confirm(a, {"publish": "Share all lessons, including unlisted films, with anyone who has the link?",
+                confirm(a, {"publish": "Share all lessons, including unlisted films and any task notes, with anyone who has the link?",
                             "withdraw": "Withdraw the path link and embed?", "revert": "Replace the draft with the live version?"}[action])
             path = ctx.api.post(endpoint, body)
     if t.is_json():
         t.out_json(path)
         return 0
     t.header(path["title"], f"Learning path · {path['id']} · revision {path['revision']}", path["description"])
+    if path.get("task"):
+        t.kv([(k.replace("_", " ").capitalize(), v) for k, v in path["task"].items()])
+    if path.get("task_needs_review"):
+        t.notice("The live task notes are hidden. Review the current lessons before republishing.")
     t.table(["#", "Film", "Title", "Status"], [[n, f["id"], f.get("title", "Unavailable"),
                                                "Out of date" if f.get("stale") else f.get("visibility", "Hidden")]
                                               for n, f in enumerate(path["films"], 1)], flex=2)
@@ -2055,6 +2068,12 @@ def register(sub, common: argparse.ArgumentParser) -> None:
     for parser in (paths, _p(commands, "list", common, "Browse paths in this brand.", cmd_paths)):
         parser.add_argument("--search", help="Search draft titles.")
         parser.add_argument("--page", type=int, default=1)
+    s = _p(commands, "read", common, "Read a shared learning path as Markdown or JSON. No login required.", cmd_paths)
+    s.add_argument("path", help="Published path ID from the /learn/ link.")
+    s.add_argument("--lang", help="Preferred language code, e.g. es.")
+    s.add_argument("--search", help="Find a phrase in lesson titles, chapters and steps.")
+    s.add_argument("--film", help="One lesson slug from the outline.")
+    s.add_argument("--outline", action="store_true", help="Omit step details.")
     s = _p(commands, "check", common, "Check live lessons for availability, stale content and missing translations.", cmd_paths)
     s.add_argument("path", help="Path ID from pfa paths.")
     s.add_argument("--draft", action="store_true", help="Check the saved draft instead of the live path.")

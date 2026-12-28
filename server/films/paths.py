@@ -27,6 +27,10 @@ from .views import _deny_capture, _int
 
 MAX_FILMS = 24
 PAGE_SIZE = 12
+TASK_FIELDS = {
+    "prerequisites": "Prerequisites", "inputs": "Required inputs", "decisions": "Decision points",
+    "side_effects": "Side effects", "success": "How to verify success",
+}
 
 
 def _available(brand_id, ids):
@@ -34,7 +38,7 @@ def _available(brand_id, ids):
                                visibility__in=(Film.UNLISTED, Film.PUBLIC), published_version__status=Version.READY)
 
 
-def _content(data, brand_id):
+def _content(data, brand_id, previous=None):
     title = data.get("title")
     description = data.get("description", "")
     ids = data.get("films")
@@ -46,24 +50,45 @@ def _content(data, brand_id):
         raise ValidationError({"films": f"Choose 1–{MAX_FILMS} film IDs in playback order."})
     if len(set(ids)) != len(ids):
         raise ValidationError({"films": "Choose each film only once."})
-    if _available(brand_id, ids).count() != len(ids):
+    cuts = dict(_available(brand_id, ids).values_list("public_id", "published_version_id"))
+    if len(cuts) != len(ids):
         raise ValidationError({"detail": "Choose published, public or unlisted films from this brand. Check for removed films.",
                                "code": "film_unavailable"})
     title, description = " ".join(title.split()), description.strip()
-    if SecretScanner().scan(f"{title}\n{description}", "path"):
-        raise ValidationError({"detail": "The title or description appears to contain a secret.", "code": "secret"})
-    return {"title": title, "description": description, "films": ids}
+    # Older clients may edit a draft without knowing about task notes. An explicit {} clears them.
+    task = data.get("task", (previous or {}).get("task", {}))
+    if not isinstance(task, dict) or task.keys() - TASK_FIELDS.keys() or any(
+        not isinstance(v, str) or len(v) > 600 for v in task.values()
+    ):
+        raise ValidationError({"task": "Use up to 600 characters per task note and only supported fields."})
+    task = {k: v.strip() for k, v in task.items() if v.strip()}
+    if SecretScanner().scan("\n".join([title, description, *task.values()]), "path"):
+        raise ValidationError({"detail": "The path appears to contain a secret.", "code": "secret"})
+    draft = {"title": title, "description": description, "films": ids}
+    if task:
+        draft["task"] = task
+    return draft, [cuts[i] for i in ids]
+
+
+def _editable(snapshot):
+    return {k: v for k, v in snapshot.items() if k != "task_cuts"} if snapshot else None
+
+
+def task_needs_review(snapshot, cuts):
+    return bool(snapshot and snapshot.get("task") and snapshot.get("task_cuts") != cuts)
 
 
 def _summary(path, films):
     data = path.draft
     url = f"{settings.PFA_PUBLIC_URL}/learn/{path.public_id}"
-    live = path.published
+    live = _editable(path.published)
     html = (f'<iframe src="{escape(url)}/embed" title="{escape(live["title"])}" loading="lazy" allowfullscreen '
             'style="width:100%;height:750px;border:0"></iframe>') if live else None
     return {
         "id": path.public_id, "brand": path.brand_id, "revision": path.revision, "updated_at": path.updated_at,
         "title": data["title"], "description": data["description"],
+        "task": data.get("task", {}),
+        "task_needs_review": task_needs_review(path.published, [films.get(i, {}).get("cut") for i in live["films"]]) if live else False,
         "films": [films.get(i, {"id": i, "unavailable": True}) for i in data["films"]],
         "published": live, "changed": live != data, "url": url if live else None, "embed_html": html,
         "hidden": sum(i not in films for i in live["films"]) if live else 0,
@@ -75,7 +100,7 @@ def _summaries(paths, brand_id):
     ids = {i for path in paths for snapshot in (path.draft, path.published) if snapshot for i in snapshot["films"]}
     films = {
         f.public_id: {"id": f.public_id, "title": f.title, "visibility": f.visibility, "stale": f.stale,
-                      "duration": f.published_version.duration, "poster_url": f"/f/{f.slug}/poster.jpg"}
+                      "cut": f.published_version_id, "duration": f.published_version.duration, "poster_url": f"/f/{f.slug}/poster.jpg"}
         for f in _available(brand_id, ids).select_related("published_version").only(
             "public_id", "slug", "title", "visibility", "stale", "published_version__duration")
     }
@@ -169,7 +194,9 @@ def release(path, code, *, draft=False, for_export=False):
     if report["ready"] and not draft:
         # Keep the release stable across unrelated draft saves. Include the released translation,
         # which editors can replace without changing either the path revision or the cut ID.
-        identity = [path.public_id, path.brand.name, snapshot, code, report["lessons"], translated]
+        # Agent task notes aren't packaged in the offline course.
+        course = {key: snapshot[key] for key in ("title", "description", "films")}
+        identity = [path.public_id, path.brand.name, course, code, report["lessons"], translated]
         report["release"] = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return report, films, translated
 
@@ -182,7 +209,8 @@ def index(request):
         brand = brand_for(request, request.data.get("brand"), request.data.get("repoRemote"))
         if request.data.get("action", "save") != "save":
             raise ValidationError({"action": "Create a draft before publishing."})
-        path = LearningPath.objects.create(brand=brand, draft=_content(request.data, brand.id))
+        draft, _ = _content(request.data, brand.id)
+        path = LearningPath.objects.create(brand=brand, draft=draft)
         return Response(_detail(path), status=201)
 
     params = request.query_params
@@ -210,13 +238,19 @@ def detail(request, path_id):
     changes = {}
     if request.method != "DELETE":
         if action in ("save", "publish"):
-            changes["draft"] = _content(request.data, path.brand_id)
+            changes["draft"], cuts = _content(request.data, path.brand_id, path.draft)
             if action == "publish":
-                changes["published"] = changes["draft"]
+                changes["published"] = changes["draft"].copy()
+                if changes["draft"].get("task"):
+                    reviewed = request.data.get("reviewed_cuts")
+                    if reviewed != cuts or any(type(c) is not int for c in reviewed):
+                        return Response({"code": "cuts_changed", "detail": "Review the task notes with the current lessons before publishing."},
+                                        status=409)
+                    changes["published"]["task_cuts"] = cuts
         elif action == "withdraw" and path.published:
             changes["published"] = None
         elif action == "revert" and path.published:
-            changes["draft"] = path.published
+            changes["draft"] = _editable(path.published)
         else:
             raise ValidationError({"action": "Save or publish a draft. Only a live path can be withdrawn or reverted."})
     with transaction.atomic():
@@ -232,11 +266,11 @@ def detail(request, path_id):
         return Response(_detail(path))
 
 
-def _playlist(path, code):
+def playlist(path, code, *, for_guide=False):
     ids = path.published["films"]
     # Even signed-in members see only what an anonymous visitor may see here.
     films = _available(path.brand_id, ids).select_related("published_version").only(
-        "public_id", "slug", "title", "published_version__duration", "published_version__timeline", "published_version__guide_images"
+        "public_id", "slug", "title", "stale", "published_version__duration", "published_version__timeline", "published_version__guide_images"
     ).in_bulk(field_name="public_id")
     if not films:
         raise Http404()
@@ -245,7 +279,7 @@ def _playlist(path, code):
     available = {c: languages.LANGUAGES[c] for c in tracks.order_by("code").values_list("code", flat=True).distinct()
                  if c in languages.LANGUAGES}
     translations = dict(tracks.filter(code=code).values_list("version_id", "published")) if code in available else {}
-    playlist = []
+    lessons = []
     for key in ids:
         film = films.get(key)
         if not film:
@@ -253,22 +287,25 @@ def _playlist(path, code):
         version = film.published_version
         content = translations.get(version.pk)
         lines = languages.lines(version, content)
-        playlist.append({
+        if for_guide:
+            guides.step_images(film, version, lines)
+        lessons.append({
             "slug": film.slug, "cut": version.pk, "duration": version.duration, "length": languages.time_label(version.duration),
             "title": content["title"] if content else film.title, "lang": code if content else "",
             "tour": bool(guides.slides(film, version, lines)), "lines": lines,
+            **({"stale": film.stale} if for_guide else {}),
         })
-    return playlist, available
+    return lessons, available
 
 
 @require_GET
 def page(request, path_id, embed=False):
     path = get_object_or_404(LearningPath.objects.select_related("brand"), public_id=path_id, published__isnull=False)
     code = request.GET.get("lang", "")
-    playlist, available = _playlist(path, code)
+    lessons, available = playlist(path, code)
     response = render(request, "films/path.html", {
-        "path": path, "playlist": playlist, "languages": available, "code": code if code in available else "",
-        "embed": embed, "duration": languages.time_label(sum(f["duration"] for f in playlist)),
+        "path": path, "playlist": lessons, "languages": available, "code": code if code in available else "",
+        "embed": embed, "duration": languages.time_label(sum(f["duration"] for f in lessons)),
     })
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex"

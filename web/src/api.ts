@@ -138,6 +138,7 @@ export interface TakeBeat {
 
 export interface FilmSummary {
   id: string;
+  cut?: number | null;
   slug: string;
   title: string;
   kind: string;

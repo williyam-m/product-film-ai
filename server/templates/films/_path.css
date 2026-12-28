@@ -71,9 +71,9 @@ footer { padding:12px 20px; border-top:1px solid var(--line); gap:4px; color:var
 @media(max-width:600px) {
   .brand { flex-basis:100% }
   header { gap:12px }
-  #copy,select,.toolbar,.modes button,.actions button { font-size:13px; padding:9px 10px }
+  #copy,#copy-ai,select,.toolbar,.modes button,.actions button { font-size:13px; padding:9px 10px }
+  header #language { flex-basis:100%; max-width:100% }
   #copy { margin-left:auto }
-  select { max-width:44% }
   .toolbar { padding:0; gap:12px }
   input { font-size:16px }
   .intro { margin-bottom:18px }

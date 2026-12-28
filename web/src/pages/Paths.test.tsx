@@ -7,7 +7,7 @@ import { reply, session, WithSession } from "../test/helpers";
 import Paths from "./Paths";
 
 const films = ["Find customers", "Send invoice"].map((title, index) => ({
-  id: "film_" + index, title, duration: 12, visibility: "unlisted", stale: false, poster_url: null,
+  id: "film_" + index, cut: index + 7, title, duration: 12, visibility: "unlisted", stale: false, poster_url: null,
 }));
 const path = { title: "Get started", id: "path_1", revision: 1, description: "", films, brand: 3, updated_at: new Date().toISOString(), changed: true };
 
@@ -18,7 +18,7 @@ function show(location: string, role = "editor", write = vi.fn((_body: object) =
     if (url.includes("/check?")) return reply(200, { ready: true, revision: 1, languages: { es: "Spanish" }, lessons: [],
       release: url.includes("lang=es") ? "translated" : "original", video_bytes: 100, export_limit: 200 });
     if (url.includes("/films?")) return reply(200, { items: films, page: 1, limit: 8, total: 2 });
-    if (live) return reply(200, { ...path, url: "/learn/path_1", published: path, stats: { play: 9 },
+    if (live) return reply(200, { ...path, url: "/learn/path_1", embed_html: "<iframe>", hidden: 0, published: path, stats: { play: 9 },
       activity: [{ ...films[0], stats: { play: 4, complete: 3, tour: 5, tour_end: 1 } }] });
     return reply(200, path);
   });
@@ -105,4 +105,49 @@ it("warns about unsaved work when tab storage is blocked", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("Save your draft");
   fireEvent.click(screen.getByText("Discard edits"));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("ties task notes to the cuts in reviewed order and keeps draft guides private", async () => {
+  const { write } = show("/paths/path_1");
+  fireEvent.click(await screen.findByText("Task notes for AI"));
+  expect(screen.queryByText("Copy for AI")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Required inputs"), { target: { value: "Invoice amount" } });
+  fireEvent.click(screen.getByLabelText("Move Send invoice up"));
+  fireEvent.click(screen.getByText("Publish path"));
+  expect(screen.getByText(/Confirm that the task notes/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+  await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({
+    action: "publish", task: { inputs: "Invoice amount" }, reviewed_cuts: [8, 7],
+  })));
+});
+
+it("copies the published guide or a language link and clears the preview on failure", async () => {
+  const copy = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
+  show("/paths/path_1", "viewer", undefined, true);
+  const open = await screen.findByText("Copy for AI");
+  await screen.findByText("All lessons are ready.");
+  const outline = { languages: { es: "Español" }, lessons: [{ slug: "a", number: 1, title: "Live" }], url: "https://guide.test/learn/path_1" };
+  const read = vi.fn(async (url: string | URL) => String(url).includes("guide.json") ? Response.json(outline) :
+    new Response(String(url).includes("lang=es") ? "Publicado" : "Published", { headers: { "Content-Type": "text/markdown" } }));
+  vi.stubGlobal("fetch", read);
+  fireEvent.click(open);
+  const preview = screen.getByLabelText("Markdown preview") as HTMLTextAreaElement;
+  await waitFor(() => expect(preview.value).toBe("Published"));
+  fireEvent.click(screen.getByText("Copy guide"));
+  expect(copy).toHaveBeenCalledWith("Published");
+  fireEvent.change(screen.getByLabelText("Guide language"), { target: { value: "es" } });
+  await waitFor(() => expect(preview.value).toBe("Publicado"));
+  fireEvent.click(screen.getByText("Copy JSON link"));
+  expect(copy).toHaveBeenLastCalledWith("https://guide.test/learn/path_1/guide.json?lang=es");
+  read.mockResolvedValueOnce(new Response("", { status: 404 }));
+  fireEvent.change(screen.getByLabelText("Include lessons"), { target: { value: "a" } });
+  await screen.findByText(/Couldn’t load this guide/);
+  expect(preview.value).toBe("");
+  expect((screen.getByText("Copy guide") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByText("Retry"));
+  await waitFor(() => expect(preview.value).toBe("Publicado"));
+  fireEvent.click(screen.getByText("Copy Markdown link"));
+  expect(copy).toHaveBeenLastCalledWith("https://guide.test/learn/path_1/guide.md?lang=es&film=a");
+  fireEvent(screen.getByRole("dialog"), new Event("close"));
 });

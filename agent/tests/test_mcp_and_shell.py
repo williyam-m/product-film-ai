@@ -14,7 +14,7 @@ from pfa import mcp_server
 async def test_tools_are_annotated_for_agents():
     tools = await mcp_server.server.list_tools()
     names = {t.name for t in tools}
-    assert len(tools) == 38
+    assert len(tools) == 39
     assert {"film_guide", "film_check", "film_start", "film_beat", "film_review", "film_upload", "film_finish",
             "film_docs", "film_record_on_runner", "film_list"} <= names
     for t in tools:
@@ -24,7 +24,7 @@ async def test_tools_are_annotated_for_agents():
     assert {"film_guide", "film_check", "film_features", "film_list"} <= read_only
     assert "film_translation" in read_only and "film_save_translation" in names - read_only
     assert "film_impact" in read_only
-    assert "film_paths" in read_only and "film_save_path" in names - read_only
+    assert {"film_read_path", "film_paths"} <= read_only and "film_save_path" in names - read_only
     assert "film_upload" not in read_only and "film_start" not in read_only
 
 
@@ -60,14 +60,34 @@ async def test_learning_path_tools_can_only_save_a_draft(monkeypatch):
     args = {"filmIds": ["film_a", "film_b"], "title": "Onboarding", "brandId": "5"}
     ok, text, _ = await mcp_server.call("film_save_path", {**args, "pathId": key})
     assert not ok and "revision" in text and not writes
-    ok, text, _ = await mcp_server.call("film_save_path", {**args, "pathId": key, "revision": 1})
+    ok, text, _ = await mcp_server.call("film_save_path", {**args, "pathId": key, "revision": 1, "task": {"inputs": "Customer"}})
     assert ok and "revision 2" in text
     endpoint, body = writes[0]
+    assert body["task"]["inputs"] == "Customer"
     assert endpoint == "paths/" + key and body["action"] == "save" and body["films"] == args["filmIds"] and body["brand"] == "5"
     ok, _, _ = await mcp_server.call("film_paths", {"pathId": "../films"})
     assert not ok
     prompt = await mcp_server.server.get_prompt("learning_path", {"goal": "Send invoices"})
     assert "film_save_path" in prompt.messages[0].content.text and "Send invoices" in prompt.messages[0].content.text
+
+
+async def test_read_published_path_and_bound_long_results(monkeypatch):
+    calls = []
+
+    def guide(path_id, **params):
+        calls.append((path_id, params))
+        return {"lessons": [{"slug": "abc", "steps": [{"text": "x" * 50000}]}]}
+
+    monkeypatch.setattr(mcp_server.box.api, "path_guide", guide)
+    key = "path_" + "a" * 20
+    for invalid in ({"pathId": "../films"}, {"pathId": key, "query": "a" * 121}, {"pathId": key, "film": "a/b"}):
+        assert not (await mcp_server.call("film_read_path", invalid))[0]
+    assert not calls
+    ok, text, _ = await mcp_server.call("film_read_path", {"pathId": key})
+    assert ok and json.loads(text)["outline"] and "steps" not in json.loads(text)["lessons"][0]
+    ok, text, _ = await mcp_server.call("film_read_path", {"pathId": key, "film": "abc", "query": "X", "language": "es"})
+    assert ok and json.loads(text)["lessons"][0]["steps"]
+    assert calls[-1] == (key, {"film": "abc", "language": "es", "query": "X", "outline": False})
 
 
 async def test_guide_works_offline_and_says_the_server_is_down():

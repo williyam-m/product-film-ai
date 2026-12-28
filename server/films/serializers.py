@@ -124,6 +124,7 @@ def _film_status(f: Film) -> str:
 
 class FilmListSerializer(serializers.ModelSerializer):
     id = serializers.CharField(source="public_id", read_only=True)
+    cut = serializers.IntegerField(source="published_version_id", read_only=True)
     status = serializers.SerializerMethodField()
     published = serializers.SerializerMethodField()
     comments_open = serializers.IntegerField(read_only=True)
@@ -137,7 +138,7 @@ class FilmListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Film
         fields = ["id", "slug", "title", "kind", "brand", "visibility", "published", "comments_open", "status", "progress", "stale", "poster_url",
-                  "duration", "share_url", "studio_url", "views", "created_at", "updated_at", "deleted_at"]
+                  "cut", "duration", "share_url", "studio_url", "views", "created_at", "updated_at", "deleted_at"]
 
     def get_published(self, o):
         return o.published_version_id is not None

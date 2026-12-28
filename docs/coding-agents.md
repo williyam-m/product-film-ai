@@ -4,6 +4,7 @@ Everything in product-film-ai can be done from the coding agent you already use.
 writes the script with its own model, drives a throwaway copy of your app with product-film-ai's
 MCP tools, and uploads the take; your server does the rest.
 
+- [Read a shared learning path](#read-a-shared-learning-path)
 - [Set up](#set-up)
 - [Ask for a film](#ask-for-a-film)
 - [What the agent does](#what-the-agent-does)
@@ -11,6 +12,17 @@ MCP tools, and uploads the take; your server does the rest.
 - [Agents without MCP: the shell route](#agents-without-mcp-the-shell-route)
 - [Runners: films with nobody at the keyboard](#runners-films-with-nobody-at-the-keyboard)
 - [Troubleshooting](#troubleshooting)
+
+## Read a shared learning path
+
+To ask about a product shown in a path, choose [Copy for AI](learning-paths.md#give-a-path-to-an-ai-assistant)
+on its shared page. Paste the text or give the assistant a guide link it can reach.
+Anyone with that link can read the published lessons. Reading requires no installation.
+
+If you already have the MCP server, try “Use `film_read_path` on this path to find
+the payment link step. Show me the prerequisites and cite the video timestamp.”
+For a long path start with `outline=true` and use `film` with one returned slug.
+If the tool is missing, update the agent package from your server and reload MCP.
 
 ## Set up
 

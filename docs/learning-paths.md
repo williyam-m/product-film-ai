@@ -58,6 +58,53 @@ Use `pfa paths show "$PATH_ID" --json` to read the same counts in `activity`.
 To distribute a fixed copy with videos, guides and practice, [export a course](courses.md).
 Offline viewing and LMS activity are separate from these counters.
 
+## Give a path to an AI assistant
+
+Choose **Copy for AI** on a published path, in the editor or in the path list. Pick all
+lessons or one lesson and choose a language. Review the Markdown preview before sharing.
+
+- **Copy guide** copies the text and timed links to your clipboard. Paste it into your
+  assistant if it cannot reach the server, for example when the server runs on localhost.
+- **Copy Markdown link** and **Copy JSON link** follow the latest published content.
+  Anyone with either link can access the entire path, even when you select one lesson.
+  A selection filters the response. It provides no access restriction.
+
+Copying sends nothing to an AI service. Withdrawing a path disables its guide links.
+Text already pasted elsewhere and individual film links can remain available.
+Guide requests do not count as playback. Following a link into the player can count.
+
+Try asking “How do I prepare an invoice for review? Cite the step where I should stop.
+Leave the invoice unsent.” A path provides reference material. An assistant still needs
+its own access to the product and your permission to act.
+
+### Add task notes
+
+In the editor, expand **Task notes for AI** to explain prerequisites, required inputs,
+decisions, side effects and how to verify success. For example, describe when to choose
+**Save draft** and what the invoice list shows afterward. Use field names and examples
+that are safe to share. Each optional field accepts up to 600 characters.
+
+Save a draft, review the notes alongside the lessons, then publish. Notes stay in the
+language you write them in. A new published cut or an unavailable lesson hides the notes
+from the AI guide. Review the current sequence and publish again to update them. Restoring
+the exact reviewed sequence also restores its notes. The offline course omits task notes.
+
+### Read from a terminal or agent
+
+Use the path ID from the shared link on your configured server. No workspace login is
+needed to read a published guide.
+
+```bash
+pfa paths read "$PATH_ID" --outline --json
+pfa paths read "$PATH_ID" --search "payment link"
+pfa paths read "$PATH_ID" --film "$LESSON_SLUG" --lang es --json
+```
+
+With MCP, call `film_read_path` with `pathId`. Set `outline=true` to get lesson slugs,
+`query` to search or `film` to read one lesson. The tool returns an outline for long
+results so you can request individual lessons. Check warnings before relying on a
+step and cite its `url`. See the [guide API](api.md#published-path-guides).
+
 ## Access and withdrawal
 
 The published path is unlisted. Anyone with its link can open or embed it. A film that
